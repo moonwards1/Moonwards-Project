@@ -125,6 +125,17 @@ test("[:text](Wikipedia URL) is a preview link; other colon links drop the colon
 	assert.match(renderMarkdown("[plain](https://en.wikipedia.org/wiki/Moon)"), /<a href="https:\/\/en\.wikipedia\.org\/wiki\/Moon" target="_blank" rel="noopener">plain<\/a>/);
 });
 
+test("link addresses may hold brackets", function () {
+	var h = renderMarkdown("[:baguette](https://fr.wikipedia.org/wiki/Baguette_(pain)) and [x](https://e.org/a_(b)).");
+	assert.match(h, /href="https:\/\/fr\.wikipedia\.org\/wiki\/Baguette_\(pain\)" data-lore-wiki="1"[^>]*>baguette<\/a> and/);
+	assert.match(h, /href="https:\/\/e\.org\/a_\(b\)"[^>]*>x<\/a>\./);
+});
+
+test("escaped brackets in an address are plain brackets", function () {
+	var h = renderMarkdown("[:SOI](https://en.wikipedia.org/wiki/Sphere_of_influence_\\(astrodynamics\\)) sphere");
+	assert.match(h, /href="https:\/\/en\.wikipedia\.org\/wiki\/Sphere_of_influence_\(astrodynamics\)" data-lore-wiki="1"[^>]*>SOI<\/a> sphere/);
+});
+
 test("raw HTML lines pass through", function () {
 	assert.equal(renderMarkdown('<iframe src="x"></iframe>'), '<iframe src="x"></iframe>');
 });

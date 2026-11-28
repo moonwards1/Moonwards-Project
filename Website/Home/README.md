@@ -66,11 +66,12 @@ the **workbench**, and the **apps**.
 
 - **Apps** — tabs over the site's full-page apps (Mission Planner, Earth–Moon
   Traffic and Mars System Traffic), each shown in a frame
-  of the same site so it shares its own page's saved work. Nothing loads with
-  the home page: the Mission Planner tab is selected on arrival but shows an
-  introduction until clicked, and each app loads the first time its tab is
-  clicked, then stays loaded while another tab shows. **Pop out** moves the
-  selected app into a window of its own and **Bring back** returns it; only
+  of the same site so it shares its own page's saved work. The Mission Planner
+  tab is selected on arrival and its app loads when the section scrolls into
+  view; each other app loads the first time its tab is clicked. A loaded app
+  stays loaded while another tab shows. **Pop out** moves the
+  selected app into a window of its own and **Bring back** returns it (as does
+  closing that window); only
   one copy of an app is ever live, since two Mission Planners would overwrite
   each other's saved missions. All calculators is a plain link.
 

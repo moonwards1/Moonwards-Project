@@ -347,7 +347,9 @@ A foot at a higher altitude might be worth it for the lighter tether, simpler fo
 
 ## Mission Planner {#app-mission-planner tier=3}
 
-Here is an exact representation of the planets' voyages around the sun. Each orbit changes from light to dark at the point it crosses the [:ecliptic](https://en.wikipedia.org/wiki/Ecliptic) plane.
+Here is an exact representation of the solar system to scale. With it you can build the flights ships make between worlds. They will be quite close to what they'd be in real life - especially if you start a mission from the sketch you do first in the Ephemeris tab. 
+
+Each orbit changes from light to dark at the point it crosses the [:ecliptic](https://en.wikipedia.org/wiki/Ecliptic) plane. Once you've chosen a celestial body as an origin or destination, you can click on the POV (point of view) button for either and see it zoomed in with the equator and the [:SOI](https://en.wikipedia.org/wiki/Sphere_of_influence_\(astrodynamics\)) marked.
 
 ## Earth–Moon Traffic {#app-earth-moon-traffic tier=3}
 

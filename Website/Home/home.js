@@ -593,6 +593,6 @@ render();
 mountApps({
 	tabs: document.getElementById("appTabs"),
 	work: document.getElementById("appWork"),
-	intro: document.getElementById("appIntro"),
+	away: document.getElementById("appAway"),
 	pop: document.getElementById("btnPop")
 });

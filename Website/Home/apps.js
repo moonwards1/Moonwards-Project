@@ -2,32 +2,29 @@
 // an iframe on the same site (so an app reads and writes the same local
 // storage as on its own page).
 //
-// An app loads the first time its tab is clicked, and its frame is kept
-// (hidden) while another tab is showing, so work in one app survives a look
-// at another. The first tab is selected on arrival but shows its intro until
-// clicked: nothing heavy loads with the home page.
+// The first tab is selected on arrival, and its app loads when the section
+// scrolls into view, so nothing heavy loads for a visitor who stays further
+// up the page. Every other app loads the first time its tab is clicked. A
+// frame is kept (hidden) while another tab is showing, so work in one app
+// survives a look at another.
 //
 // Pop out moves the selected app into a window of its own. The frame is
 // removed as the window opens, so only one copy of an app is ever live: two copies of the
 // Mission Planner would each save their missions on closing, and the later
 // save would overwrite the earlier. While an app is out, its tab offers to
-// bring it back; closing that window returns the tab to its unloaded state.
+// bring it back; closing that window loads the app here again.
 //
 // ES module, imported by home.js; DOM only, no shared state with the page.
 
 var APPS = [
 	{
-		id: "planner", label: "Mission Planner", note: "app-mission-planner", url: "MissionPlanner/planner.html",
-		intro: "<p>Plan a trip between bodies through the infrastructure at each end: a skyhook or space elevator releases the ship, it coasts, and infrastructure at the destination catches it. Change any stage and the whole mission recomputes.</p>" +
-			"<p>It shows how permanent infrastructure cuts the propellant a ship must carry, and makes launch windows longer and more frequent. Rockets and space tugs are modelled alongside, for comparison and for supporting roles.</p>"
+		id: "planner", label: "Mission Planner", note: "app-mission-planner", url: "MissionPlanner/planner.html"
 	},
 	{
-		id: "emtraffic", label: "Earth–Moon Traffic", note: "app-earth-moon-traffic", url: "Calculators/Earth-Moon-Traffic-Plotter/earthMoonTraffic.html",
-		intro: "<p>To-scale 3D Earth–Moon system with its skyhooks turning on one clock, and the path of a ship released from either. Flights between facilities are being added.</p>"
+		id: "emtraffic", label: "Earth–Moon Traffic", note: "app-earth-moon-traffic", url: "Calculators/Earth-Moon-Traffic-Plotter/earthMoonTraffic.html"
 	},
 	{
-		id: "marstraffic", label: "Mars System Traffic", note: "app-mars-system-traffic", url: "Calculators/Mars-System-Traffic-Plotter/marsSystemTraffic.html",
-		intro: "<p>To-scale 3D Mars system on one clock: Mars turning, Phobos and Deimos on their orbits, and a skyhook built on Phobos that lets a ship go toward Mars, into orbit or away. A hanging skyhook, a space elevator and a mass driver, and the flights between them, are being added.</p>"
+		id: "marstraffic", label: "Mars System Traffic", note: "app-mars-system-traffic", url: "Calculators/Mars-System-Traffic-Plotter/marsSystemTraffic.html"
 	}
 ];
 var POP_FEATURES = "popup,width=1440,height=900";
@@ -52,13 +49,10 @@ export function mountApps(els) {
 		APPS.forEach(function (b) { if (state[b.id].frame) state[b.id].frame.hidden = b.id !== sel; });
 		els.pop.textContent = s.win ? "Bring back" : "Pop out";
 		els.pop.title = s.win ? "Close " + a.label + "'s own window and show it here again" : "Open " + a.label + " in a window of its own";
-		if (s.frame) { els.intro.hidden = true; return; }
-		els.intro.hidden = false;
-		els.intro.innerHTML = '<div><b>' + a.label + '</b>' + a.intro +
-			(s.win
-				? '<p class="hm-app-note">Open in its own window.</p><button class="hm-btn" type="button" data-act="back">Bring it back here</button>'
-				: '<button class="hm-btn hm-pri" type="button" data-act="load">Open ' + a.label + '</button>') +
-			'</div>';
+		els.away.hidden = !s.win;
+		els.away.innerHTML = s.win
+			? '<div><b>' + a.label + '</b>Open in its own window.<br><button class="hm-btn" type="button">Bring it back here</button></div>'
+			: "";
 	}
 
 	function load(id) {
@@ -85,7 +79,12 @@ export function mountApps(els) {
 		unload(id);   // synchronous, so its save lands before the window's copy starts
 		s.win = w;
 		s.poll = setInterval(function () {
-			if (!s.win || s.win.closed) { clearInterval(s.poll); s.win = null; render(); }
+			if (!s.win || s.win.closed) {
+				clearInterval(s.poll);
+				s.win = null;
+				if (id === sel) load(id);   // another tab's app loads when its tab is clicked
+				render();
+			}
 		}, 800);
 		render();
 	}
@@ -110,17 +109,21 @@ export function mountApps(els) {
 		var b = e.target.closest("[data-app]");
 		if (!b) return;
 		sel = b.dataset.app;
-		if (!state[sel].win) load(sel);
+		load(sel);
 		render();
 	});
-	els.intro.addEventListener("click", function (e) {
-		var b = e.target.closest("[data-act]");
-		if (!b) return;
-		if (b.dataset.act === "load") { load(sel); render(); }
-		else bringBack(sel);
+	els.away.addEventListener("click", function (e) {
+		if (e.target.closest("button")) bringBack(sel);
 	});
 	els.pop.addEventListener("click", function () {
 		if (state[sel].win) bringBack(sel); else popOut(sel);
 	});
 	render();
+	var watch = new IntersectionObserver(function (entries) {
+		if (!entries.some(function (e) { return e.isIntersecting; })) return;
+		watch.disconnect();
+		load(sel);
+		render();
+	});
+	watch.observe(els.work);
 }

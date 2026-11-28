@@ -146,6 +146,12 @@ function media(src, caption, base) {
 	return '<figure class="lore-figure">' + el + (cap ? "<figcaption>" + inline(cap, base, true) + "</figcaption>" : "") + "</figure>";
 }
 
+// A link or image address may hold one level of brackets, as Wikipedia
+// titles do ("Baguette_(pain)"); the ")" that closes the link is the first
+// one outside them. Markdown's escaped brackets, "\(" and "\)", mean the
+// same plain brackets (left in, a browser would read the "\" as "/").
+function unescapeUrl(url) { return url.replace(/\\([()])/g, "$1"); }
+
 // Inline Markdown → HTML. Code spans and maths are set aside first so their
 // contents stay literal.
 function inline(text, base, already) {
@@ -160,10 +166,12 @@ function inline(text, base, already) {
 		return stash('<span class="lore-math" data-tex="' + escAttr(t) + '">' + escAttr(t) + "</span>");
 	});
 	if (!already) s = escText(s);
-	s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, function (_, alt, src) {
+	s = s.replace(/!\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)/g, function (_, alt, src) {
+		src = unescapeUrl(src);
 		return stash('<img class="lore-inline-img" src="' + escAttr(resolve(src, base)) + '" alt="' + escAttr(alt) + '">');
 	});
-	s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (_, label, href) {
+	s = s.replace(/\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g, function (_, label, href) {
+		href = unescapeUrl(href);
 		// A leading colon on the text asks for an in-place expansion (Nutshell's
 		// syntax); for a Wikipedia article that is its preview.
 		var colon = /^:\s*/.exec(label);
@@ -192,8 +200,8 @@ export function renderMarkdown(md, opts) {
 		if (!para.length) return;
 		var text = para.join(" ").trim();
 		para = [];
-		var m = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/.exec(text);
-		if (m) { out.push(media(m[2], m[3] || m[1], base)); return; }
+		var m = /^!\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)$/.exec(text);
+		if (m) { out.push(media(unescapeUrl(m[2]), m[3] || m[1], base)); return; }
 		m = /^\$\$([^$]+)\$\$$/.exec(text);
 		if (m) {
 			var t = m[1].trim();
