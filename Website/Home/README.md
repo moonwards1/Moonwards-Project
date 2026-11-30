@@ -21,8 +21,9 @@ the **workbench**, and the **apps**.
 - **Workbench** — four tabs in working order: Architecture, Logistics,
   Engineering, Economy, all on the same three-column layout (inputs, drawing,
   results; each side column headed by its name, card count and fold/unfold-all)
-  for the selected body and installation. Each installation has one calculator
-  serving all four tabs; every card belongs to a tab. An installation with its own
+  for the selected body and installation, except Economy, which covers the
+  whole design. Each installation has one calculator serving Architecture,
+  Logistics and Engineering; every card belongs to a tab. An installation with its own
   calculator (today: the hanging skyhook, the Phobos skyhook, the standard
   space elevator, the Moon's L1 and L2 elevators and the off-equator Mars
   elevator) shows its cards on the tabs they
@@ -34,6 +35,25 @@ the **workbench**, and the **apps**.
   its title: ticked cards have their marks in the drawing, unticked ones
   don't (clicking the title still glides the drawing to the card). The ticks
   are saved with the design.
+- **Economy** — one calculator for the whole design (`economy.js`), since the
+  economy is all of its traffic. Its inputs are a card per body with a Δv
+  budget: the most a flight between that body and Earth or Mars may take.
+  Earth and the Moon share one Earth–Moon card and column.
+  Its drawing is a timetable of launch windows (`timetable-chart.js`): a
+  column per body (unticking a body's card leaves its column out), a lane
+  per route (to and from Earth, to and from Mars),
+  dates running down over the ephemeris span, 2030–2130, opening on
+  2080–2090. A date is shaded where the cheapest direct flight leaving then
+  fits the column's budget, strongest at each window's cheapest date. A
+  flight's Δv is v∞,out + v∞,in, the excess speeds as it leaves and arrives,
+  with arrival at a facility in the Earth–Moon system counted as a flat
+  0.5 km/s for now. The wheel zooms and dragging pans, along the dates; the
+  date line is dragged to any date in view, or jumps to a double-clicked date, and the results card gives every
+  lane's Δv on its date. The budgets, the date line and the view are saved
+  with the design (`economy`). Costs are computed on the page a year at a
+  time, nearest the view first, and kept: changing a budget only re-shades.
+  Bodies without a heliocentric orbit fitted (Callisto, Titan) show an empty
+  column.
 - **Ships** — support ships are not a family of their own: each installation
   needs some of three roles (`shipRolesFor` in `design-model.js`: surface
   launchers shuttles; launchers on an elevator or skyhook, and elevators and
@@ -49,8 +69,7 @@ the **workbench**, and the **apps**.
   by payload in kt and HS for a heat shield ("CHS" for a crude one), and any freighter card can
   switch among them. A ship with a heat shield also has its diameter: the ship
   is taken to be capsule-shaped, the shield its whole face and the engines
-  opposite, and the card shows the ballistic coefficient that follows. The Economy skeleton cards take payload and
-  propellant per flight from the installation's first role.
+  opposite, and the card shows the ballistic coefficient that follows.
 - **Save design** keeps the design, its ship classes, every mounted
   calculator's settings and the current selection in the browser's local storage, and the page reopens
   on it. **Export** is a menu of two files: **Design file**, the same as a
@@ -90,13 +109,19 @@ the **workbench**, and the **apps**.
   and heliocentric-orbit numbers the skeleton cards use
 - `design-outline.js` — the outline document, pure: the design plus each
   installation's `CalcShell.outline()` in, Markdown out
-- `skeleton.js` — skeleton cards for every tab: `addSkeletonCards(shell, ctx,
+- `economy.js` — the Economy tab's calculator: budget cards, the date-line
+  results, and the on-page computation of route costs
+- `timetable-model.js` — the timetable, pure: lanes per body, the date grid,
+  route costs, windows and shading, date ticks
+- `timetable-chart.js` — the timetable's canvas: drawing, zoom and pan, the
+  date line
+- `skeleton.js` — skeleton cards for the installation tabs: `addSkeletonCards(shell, ctx,
   tabs)` fills tabs on an existing calculator, `mountSkeleton(root, opts)`
   builds a calculator of skeleton cards only
 - `workbench-math.js` — the skeleton's arithmetic, pure: rocket equation,
   launch-window spacing, minimum-energy transfer time, stationary orbit,
   circular and escape speed, track exit speed
-- `tests/` — `node --test Website/Home/tests/*.test.js` (design rules, the skeleton's arithmetic, the outline document)
+- `tests/` — `node --test Website/Home/tests/*.test.js` (design rules, the skeleton's arithmetic, the outline document, the timetable model)
 
 ## Mounting a calculator
 

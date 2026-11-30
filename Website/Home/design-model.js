@@ -13,13 +13,15 @@
 //     savedAt: ISO string or null,
 //     bodies: [ { body: "Moon", inst: [ { id, fam, v, state? }, … ] }, … ],
 //     ships: { classes, use },               // optional; Shared/ships.js createFleet
+//     economy: { fields, … },                // optional; the Economy tab's settings
 //     selected: { body, inst, tab }          // optional; restores the view
 //   }
 // `fam` is an infrastructure family (FAMILIES key), `v` one of its variants.
 // `state`, when present, is the installation's calculator settings as that
 // calculator's getState() returned them (CalcShell.getState).
 // `ships` is the design's ship classes and which one each installation uses
-// for each role; it belongs to the design, not to any one calculator.
+// for each role; it belongs to the design, not to any one calculator, as does
+// `economy`, the Economy calculator's getState() (economy.js).
 
 import { systems } from "../Shared/orbit.js";
 import { applies } from "../Shared/body-profiles.js";
@@ -105,17 +107,19 @@ export function isSpecial(fam, v) {
 	});
 }
 
-// Workbench tabs, in the order a user works through them.
+// Workbench tabs, in the order a user works through them. A `design` tab is
+// one calculator for the whole design (Economy: all of its traffic); the
+// others show the selected installation's calculator.
 export const TABS = [
 	{ id: "arch", label: "Architecture" },
 	{ id: "log", label: "Logistics" },
 	{ id: "eng", label: "Engineering" },
-	{ id: "eco", label: "Economy" }
+	{ id: "eco", label: "Economy", design: true }
 ];
 
 // The calculator an installation has: a key in home.js's CALCULATORS, or null
 // when it has none yet (the workbench then shows skeleton cards on every tab).
-// One calculator serves all four tabs; its cards say which tab they're on.
+// One calculator serves the installation tabs; its cards say which tab they're on.
 export function calcFor(inst) {
 	if (!inst) return null;
 	if (inst.fam === "skyhook" && inst.v === "hanging") return "hanging-skyhook";
@@ -258,6 +262,7 @@ export function parseDesign(obj) {
 		savedAt: typeof obj.savedAt === "string" ? obj.savedAt : null,
 		bodies: bodies,
 		ships: obj.ships && typeof obj.ships === "object" ? obj.ships : null,
+		economy: obj.economy && typeof obj.economy === "object" ? obj.economy : null,
 		selected: s ? { body: s.body, inst: s.inst, tab: s.tab } : null
 	};
 }
@@ -266,7 +271,7 @@ export function parseDesign(obj) {
 export function serializeDesign(design, selected) {
 	var out = {
 		kind: DESIGN_KIND, version: DESIGN_VERSION, name: design.name, savedAt: design.savedAt,
-		bodies: design.bodies, ships: design.ships || null, selected: selected || null
+		bodies: design.bodies, ships: design.ships || null, economy: design.economy || null, selected: selected || null
 	};
 	return JSON.stringify(out, null, 1);
 }

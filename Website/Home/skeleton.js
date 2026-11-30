@@ -1,6 +1,8 @@
-// Skeleton cards for the home page's workbench: the first layout of each tab
-// (Architecture, Logistics, Engineering, Economy) for installations, or tabs,
-// that don't have a calculator of their own yet. ES module:
+// Skeleton cards for the home page's workbench: the first layout of the
+// installation tabs (Architecture, Logistics, Engineering) for installations,
+// or tabs, that don't have a calculator of their own yet. The Economy tab is
+// one calculator for the whole design (economy.js), not an installation's.
+// ES module:
 //   import { addSkeletonCards, mountSkeleton } from "./skeleton.js";
 //
 // Input cards are wired to result cards (`feeds`, and one recalculation on
@@ -15,12 +17,9 @@
 //       cards, for installations with no calculator yet. Same options and
 //       return value as a calculator's mount function.
 //
-// ctx / opts: { body, inst, partners, fleet, instId, shipRoles } — the body
-// name, the installation { fam, v }, the other bodies in the design (default
-// trading partners), and the design's ship classes with this installation's id
-// and ship roles. The ship cards themselves are Shared/ship-card.js, added by
-// the workbench to every installation; the Economy cards read the first
-// role's class for payload and propellant.
+// ctx / opts: { body, inst } — the body name and the installation { fam, v }.
+// The ship cards are Shared/ship-card.js, added by the workbench to every
+// installation.
 //
 // Every skeleton card's id starts "sk-": the design outline (design-outline.js
 // isPlaceholder) leaves them out by that when asked.
@@ -29,15 +28,13 @@ import { systems } from "../Shared/orbit.js";
 import { CalcShell, ShellColors as C } from "../Shared/calc-shell.js";
 import { addMaterialCard } from "../Shared/material-card.js";
 import { WM, G0 } from "./workbench-math.js";
-import { SHIP_ROLES } from "../Shared/ships.js";
 import { BODY_FACTS } from "./body-facts.js";
-import { BODY_ORDER, instLabel } from "./design-model.js";
+import { instLabel } from "./design-model.js";
 
 var PENDING = "—";
 
 function num(x, d) { return isFinite(x) ? x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : PENDING; }
 function val(input, fallback) { var v = parseFloat(input.value); return isFinite(v) ? v : fallback; }
-function days(d) { return !isFinite(d) ? [PENDING, ""] : d >= 400 ? [num(d / 365.256, 2), "yr"] : [num(d, 0), "d"]; }
 
 // Body numbers: GM and radius from Shared/orbit.js; rotation and heliocentric
 // orbit from body-facts.js.
@@ -49,15 +46,10 @@ function bodyData(name) {
 // ---------------------------------------------------------------------------
 export function addSkeletonCards(shell, ctx, tabs) {
 	var body = bodyData(ctx.body), inst = ctx.inst;
-	var partners = (ctx.partners || []).filter(function (n) { return n !== ctx.body; });
-	var others = BODY_ORDER.filter(function (n) { return n !== ctx.body; });
-	var partnerDefault = partners[0] || others[0];
 	var want = {};
 	(tabs || []).forEach(function (t) { want[t] = true; });
 	var calcs = [];
 	var F = {};   // fields and lines, by name
-	var shipRole = ctx.fleet && ctx.instId && (ctx.shipRoles || [])[0];
-	function shipClass() { return shipRole ? ctx.fleet.classFor(ctx.instId, shipRole) : null; }
 
 	// ---------- Architecture (only for installations without a calculator) ----------
 	if (want.arch) buildArch();
@@ -224,68 +216,10 @@ export function addSkeletonCards(shell, ctx, tabs) {
 		});
 	}
 
-	// ---------- Economy ----------
-	if (want.eco) {
-		var route = shell.addCard({ id: "sk-route", tab: "eco", side: "in", title: "Route", short: "Route", color: C.sky, feeds: ["sk-win", "sk-ev"] });
-		F.dest = shell.selectField(route, { label: "Destination", options: others.map(function (n) { return { value: n, label: n }; }), value: partnerDefault });
-		var vol = shell.addCard({ id: "sk-vol", tab: "eco", side: "in", title: "Annual trade volume", short: "Volume", color: C.teal, feeds: ["sk-ev", "sk-sup"] });
-		F.out = shell.numberField(vol, { label: "Outbound", unit: "t/yr", value: 50000, min: 0 });
-		F.in = shell.numberField(vol, { label: "Inbound", unit: "t/yr", value: 8000, min: 0 });
-		var fleet = shell.addCard({ id: "sk-fleet", tab: "eco", side: "in", title: "Fleet", short: "Fleet", color: C.teal, feeds: ["sk-ev"] });
-		if (!shipRole) F.payE = shell.numberField(fleet, { label: "Payload per flight", unit: "t", value: 100, min: 0.001 });
-		else shell.note(fleet, "Payload and propellant per flight come from the " + SHIP_ROLES[shipRole].label + " card on the Logistics tab.");
-		F.ships = shell.numberField(fleet, { label: "Ships in service", value: 12, min: 0 });
-		F.cycles = shell.numberField(fleet, { label: "Round trips per ship per year", value: 1, min: 0.01, step: "0.1" });
-		var tt = shell.addCard({ id: "sk-tt", tab: "eco", side: "in", title: "Timetable", short: "Timetable", color: C.teal, feeds: ["sk-ev"] });
-		shell.note(tt, "The destination is set on the Route card.");
-
-		var win = shell.addCard({ id: "sk-win", tab: "eco", side: "out", title: "Launch windows", short: "Windows", color: C.sky });
-		var hw = shell.hero(win, [{ label: "Window every" }, { label: "Transfer time" }]);
-		var lWin = shell.line(win, { label: "Route" });
-		shell.note(win, "Window spacing S = 1 / |1/T₁ − 1/T₂| from the two orbital periods; transfer time t = π √(a³ / μ☉), a minimum-energy ellipse.");
-
-		var ev = shell.addCard({ id: "sk-ev", tab: "eco", side: "out", title: "Launch events", short: "Launches", color: C.teal });
-		var hev = shell.hero(ev, [{ label: "Flights per year" }, { label: "Per window" }]);
-		var lShips = shell.line(ev, { label: "Ships needed" });
-		var lPerWin = shell.line(ev, { label: "Window spacing" });
-		var sup = shell.addCard({ id: "sk-sup", tab: "eco", side: "out", title: "Fuel & supplies", short: "Supplies", color: C.ochre });
-		var lProp = shell.line(sup, { label: "Propellant per year", unit: "t" });
-		var lSpare = shell.line(sup, { label: "Spares & consumables per year", unit: "t" });
-		lSpare.set(PENDING);
-		shell.note(sup, "How fuel and power needs vary through each window comes with the Logistics models.");
-
-		calcs.push(function () {
-			var cls = shipClass();
-			var pay = cls ? cls.payload : val(F.payE, 100);
-			var flights = Math.max(val(F.out, 50000), val(F.in, 8000)) / Math.max(pay, 1e-3);
-			var partner = bodyData(F.dest.value), w = windowFor(body, partner);
-			hev[0].set(num(Math.ceil(flights), 0));
-			hev[1].set(w.same ? "continuous" : num(Math.ceil(flights * w.synodic / 365.256), 0));
-			var cyc = Math.min(val(F.cycles, 1), w.same ? Infinity : 365.256 / w.synodic);
-			lShips.set(num(Math.ceil(flights / Math.max(cyc, 1e-3)), 0), "Round trips per ship are capped at one per window on an interplanetary route.");
-			var S = days(w.synodic), T = days(w.transfer);
-			hw[0].set(w.same ? "any time" : S[0] + " " + S[1]); hw[1].set(w.same ? PENDING : T[0] + " " + T[1]);
-			lWin.set(body.name + " → " + partner.name, w.same ? "Same planetary system: no planetary window applies." : "");
-			route.setSummary(body.name + " → " + partner.name);
-			win.setSummary(w.same ? "any time" : "every " + S[0] + " " + S[1]);
-			lPerWin.set(w.same ? "same system" : S[0] + " " + S[1]);
-			lProp.set(cls ? num(flights * cls.tank, 0) : PENDING, cls ? "A full load of propellant per flight." : null);
-			vol.setSummary(num(val(F.out, 50000), 0) + " t/yr out");
-			ev.setSummary(num(Math.ceil(flights), 0) + " flights/yr");
-			fleet.setSummary(num(val(F.ships, 12), 0) + " ships");
-			tt.setSummary(body.name + " ↔ " + partner.name);
-		});
-	}
-
 	function update() { calcs.forEach(function (fn) { fn(); }); }
 	shell.onInput(update);
 	update();
 	return { update: update };
-}
-
-function windowFor(a, b) {
-	var same = a.system === b.system || a.system === b.name || b.system === a.name;
-	return { same: same, synodic: same ? NaN : WM.synodicDays(a.periodD, b.periodD), transfer: same ? NaN : WM.hohmannDays(a.aAU, b.aAU) };
 }
 
 // ---------------------------------------------------------------------------
@@ -296,7 +230,7 @@ export function mountSkeleton(root, opts) {
 		title: label.charAt(0).toUpperCase() + label.slice(1),
 		overline: o.overline, embedded: !!o.embedded, stageLabel: "Drawing (to come)"
 	});
-	addSkeletonCards(shell, o, ["arch", "log", "eng", "eco"]);
+	addSkeletonCards(shell, o, ["arch", "log", "eng"]);
 	if (o.state) shell.setState(o.state);
 	return { shell: shell, getState: function () { return shell.getState(); } };
 }

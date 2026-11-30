@@ -393,6 +393,18 @@ never when it started.
   the arrival arc followed in the tether's turning frame for its nearest pass,
   a catch within 1 km anywhere along the tether, at that point's speed; a miss
   says how far, where and how fast in the ship card's note.
+- **`modules/equatorial-elevator/`** — the standard space elevator TECHNOLOGY
+  PLATFORM, both roles: one straight tether from a rocky body's equator at its
+  prime meridian (`Shared/body-orientation.js`), out past synchronous orbit to
+  a counterweight. Offered where the body has a spin pole and prime meridian
+  in `orbit.js` and its synchronous orbit is well clear of the ground and
+  inside its Hill sphere — Ceres and Vesta; Mars keeps its off-equator
+  elevator, and Earth is left out. The card sets the counterweight distance
+  (default twice synchronous radius), the release altitude (refused below
+  escape, ∛2 × synchronous radius) and the **release time**, which aims it as
+  the Mars elevator's does, over one sidereal day of the body. Module ids
+  `equatorial-elevator` and `arrival-equatorial-elevator`; it lets go on its
+  own (`alone`).
 - **`modules/departure-leg/`** — HEADLESS (`plainCard`): the integrated
   geocentric flight (Earth + Moon + Sun, real ephemerides, RK4) from carrier
   release to Earth-SOI exit, for Earth-origin missions. Applies up to 2

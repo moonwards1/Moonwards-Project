@@ -318,6 +318,15 @@ class System{
 	get pole(){
 		return this.properties.pole || null
 	}
+	// The prime meridian, turned about the spin pole by the IAU angle
+	//   W = W0 + rate * t
+	// W0 rad, rate rad/s, t seconds from J2000.0; W is measured along the
+	// body's equator from where it rises through Earth's (ICRF) equator (the
+	// pole's right ascension + 90 deg). null where no prime meridian is
+	// carried here. Shared/body-orientation.js turns it into axes.
+	get meridian(){
+		return this.properties.meridian || null
+	}
 	get satellites(){
 		return (this.properties.satellites || []).map(e => systems.get(e) || e)
 	}
@@ -1607,6 +1616,8 @@ vp^2 = mu * (2/P - 1/a)
 	density: 2.162e3,
 	axialTilt: 4*(Math.PI/180),
 	pole: { ra: 291.428*(Math.PI/180), dec: 66.760*(Math.PI/180) },
+	// IAU WGCCRE 2015 (Archinal et al. 2018): W = 170.650 + 952.1532635 deg/day.
+	meridian: { W0: 170.650*(Math.PI/180), rate: 952.1532635*(Math.PI/180)/86400 },
 	color: "#a25fe0",
 	
 	orbit: {
@@ -1699,6 +1710,8 @@ vp^2 = mu * (2/P - 1/a)
 	period: 5.342*3600,
 	axialTilt: 27*(Math.PI/180),
 	pole: { ra: 309.03*(Math.PI/180), dec: 42.23*(Math.PI/180) },
+	// IAU WGCCRE 2015 (Archinal et al. 2018, Claudia system): W = 285.39 + 1617.3329428 deg/day.
+	meridian: { W0: 285.39*(Math.PI/180), rate: 1617.3329428*(Math.PI/180)/86400 },
 	color: "#e87fae",
 	orbit: {
 		system: "Sun",

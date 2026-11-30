@@ -79,6 +79,14 @@ export const OrbitalMath = {
 			return Math.cbrt(GM / (omega * omega));
 		},
 
+		// The lowest radius at which a point turning with a body at omega moves
+		// at escape speed there: omega*r = sqrt(2GM/r), so
+		//   r = cbrt(2GM / omega^2) = cbrt(2) * synchronous radius.
+		// A space elevator lets a ship go free of the body only beyond it.
+		corotatingEscapeRadius: function (GM, omega) {
+			return Math.cbrt(2 * GM / (omega * omega));
+		},
+
 		// Synodic period between two orbits of periods T1, T2 (same units out).
 		synodicPeriod: function (T1, T2) {
 			return 1 / Math.abs(1 / T1 - 1 / T2);
@@ -825,6 +833,42 @@ export const OrbitalMath = {
 				v2: [(gdot*r2[0] - r1[0]) / g, (gdot*r2[1] - r1[1]) / g, (gdot*r2[2] - r1[2]) / g],
 				dt: dtc
 			};
+		},
+
+		// The cheapest direct transfer from body A to body B leaving on `jd`, over
+		// flights of tofMin..tofMax days: a scan of `steps` flight times, then a
+		// golden-section search between the best sample's neighbours. The cost is
+		//   cost = |v1 - vA| + arrival,   arrival = |v2 - vB|, or `arrive` (m/s) when given
+		// — the hyperbolic excess speeds at each end of a zero-revolution prograde
+		// Lambert arc between the bodies' heliocentric positions (bodyStateAtJD
+		// orbits). The arc is one plane: any plane change is inside the cost.
+		// Returns { tof (days), dep, arr, cost } in m/s, or null if no arc solves.
+		cheapestTransfer: function (gm, orbitA, orbitB, jd, tofMin, tofMax, arrive, steps) {
+			var O = OrbitalMath, a = O.bodyStateAtJD(gm, orbitA, jd), n = steps || 16;
+			var fixed = typeof arrive === "number";
+			function at(tof) {
+				var b = O.bodyStateAtJD(gm, orbitB, jd + tof);
+				var s = O.lambert(gm, a.r, b.r, tof * 86400, true);
+				if (!s) { return null; }
+				var dep = O.vMag(O.vSub(s.v1, a.v)), arr = fixed ? arrive : O.vMag(O.vSub(s.v2, b.v));
+				return { tof: tof, dep: dep, arr: arr, cost: dep + arr };
+			}
+			var h = (tofMax - tofMin) / (n - 1), best = null, bi = -1;
+			for (var k = 0; k < n; k++) {
+				var c = at(tofMin + k * h);
+				if (c && (!best || c.cost < best.cost)) { best = c; bi = k; }
+			}
+			if (!best) { return null; }
+			var lo = tofMin + Math.max(bi - 1, 0) * h, hi = tofMin + Math.min(bi + 1, n - 1) * h;
+			var g = (Math.sqrt(5) - 1) / 2;
+			var x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), f1 = at(x1), f2 = at(x2);
+			for (var it = 0; it < 12; it++) {
+				var c1 = f1 ? f1.cost : Infinity, c2 = f2 ? f2.cost : Infinity;
+				if (c1 < c2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - g * (hi - lo); f1 = at(x1); }
+				else { lo = x1; x1 = x2; f1 = f2; x2 = lo + g * (hi - lo); f2 = at(x2); }
+			}
+			[f1, f2].forEach(function (f) { if (f && f.cost < best.cost) { best = f; } });
+			return best;
 		},
 
 		// Mean motion (rad/s) for semi-major axis a (uses |a| so it works for

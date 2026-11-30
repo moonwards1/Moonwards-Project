@@ -114,9 +114,13 @@ A hanging skyhook is a tether thousands of kilometers long, hanging in orbit aro
 
 That's what makes a skyhook useful. Its foot moves far slower than orbital speed, so a vessel from the surface needs much less speed to reach it than to reach orbit. Its top moves faster than orbital speed, so a ship released there goes into a higher orbit, or escapes the body altogether, using no propellant of its own. And various other tricks save fuel needed by ships that come and go. But each arrival or departure changes the orbit of the whole skyhook by either removing or adding momentum. Ships arriving from offworld raise momentum and thus raise the orbit, ships departing lower momentum and lower the orbit. Ideally this can be balanced, but traffic is never that smooth.
 
-Boost engines at the skyhook top add or remove momentum as needed. Since it's fine if these engines are very heavy, and they don't need to have high thrust, they can be built to be a lot more efficient than rocket engines. VASIMR engines are the top choice. In Moonwards' world, most skyhooks orbit bodies that host other transport facilities, that can toss mass between them solely to provide momentum. This is used where it makes sense.
+Boost engines at the skyhook top add or remove momentum as needed. Since it's fine if these engines are very heavy, and they don't need to have high thrust, they can be built to be a lot more efficient than rocket engines. [VASIMR](#vasimr) engines are the top choice. In Moonwards' world, most skyhooks orbit bodies that host other transport facilities, that can toss mass between them solely to provide momentum. This is used where it makes sense.
 
 Rotating skyhooks are different. They are stretched taut by spinning in orbit.
+
+## VASIMR engines {#vasimr}
+
+Engines that propel ions for thrust are able to run for thousands of hours, which is what a skyhook needs. The advantage of [:VASIMR engines](https://en.wikipedia.org/wiki/Variable_Specific_Impulse_Magnetoplasma_Rocket) in particular is that they can be designed to use oxygen as fuel, which is the cheapest possible fuel. It's plentiful on every body and produced as a byproduct of metal production. They would need ceramic linings to protect from stray ions that escape the magnetic funnel of the engine. This is fine in fixed infrastructure that's maintained.
 
 <!-- Basics card -->
 
@@ -347,7 +351,7 @@ A foot at a higher altitude might be worth it for the lighter tether, simpler fo
 
 ## Mission Planner {#app-mission-planner tier=3}
 
-Here is an exact representation of the solar system to scale. With it you can build the flights ships make between worlds. They will be quite close to what they'd be in real life - especially if you start a mission from the sketch you do first in the Ephemeris tab. 
+Here is an exact representation of the solar system to scale. With it you can build the flights ships make between worlds. The model calculates trajectories very accurately, building them They will be quite close to what they'd be in real life - especially if you start a mission from the sketch you do first in the Ephemeris tab. 
 
 Each orbit changes from light to dark at the point it crosses the [:ecliptic](https://en.wikipedia.org/wiki/Ecliptic) plane. Once you've chosen a celestial body as an origin or destination, you can click on the POV (point of view) button for either and see it zoomed in with the equator and the [:SOI](https://en.wikipedia.org/wiki/Sphere_of_influence_\(astrodynamics\)) marked.
 

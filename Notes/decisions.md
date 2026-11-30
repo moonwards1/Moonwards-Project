@@ -323,7 +323,7 @@ In the Mission Planner a Lagrange elevator rides the Moon's base platform and no
 
 ### The Mars space elevator is aimed by its release time
 
-The Mission Planner's space elevator (`modules/space-elevator/`) is the Mars System Traffic Plotter's off-equator elevator, one shape for both (`Shared/mars-elevator.js`); the Deimos dodge schedule stays in the plotter, so in the planner the tether stands at rest. Mars only: elsewhere the "Space elevator" option stays future.
+The Mission Planner's space elevator (`modules/space-elevator/`) is the Mars System Traffic Plotter's off-equator elevator, one shape for both (`Shared/mars-elevator.js`); the Deimos dodge schedule stays in the plotter, so in the planner the tether stands at rest. At other rocky bodies the "Space elevator" option is the equatorial one, below; where neither stands it stays future.
 
 Being fixed to the ground, its release point's motion turns once a sidereal day, so the hour of release is its aiming control. The card's release time moves the departure leg's `releaseJd` up to half a sidereal day either side of the epoch it stood at when the elevator was added (`releaseBaseJd`), through the platform's `release.epoch` hook: the leg's epoch is set first, then the elevator's own params, so the chain recomputes from the carrier down with the epoch in place. This is the one control that moves the release epoch after adopt; the free release phase of the other carriers is unchanged. Why: a free phase here would put the anchor at a longitude it is not at.
 
@@ -346,6 +346,10 @@ The Phobos skyhook's altitudes are stated with Phobos at its mean distance; the 
 Where the two tethers share altitudes, the hanging skyhook's passes through the plane of Phobos's orbit are timed to miss the Phobos tether (`core/clearance.js`). A period in resonance with Phobos holds that timing by itself: with p orbits to q turns of Phobos against the skyhook's node line, the passes find the Phobos tether in D fixed directions, D the denominator of (p − q)/(2p) in lowest terms, and the gap is 180°/D (4:1 → 22.5°, 3:1 → 60°). Any other period is allowed and is re-timed by **sidesteps**: ballast out along the tether, held, and home again (`core/ballast.js`). Angular momentum is unchanged while ballast moves, so the skyhook only turns faster or slower while the ballast is away and the orbit returns with it: a sidestep owes thrusters nothing. Why not thrusters: the timing has to be changed within a day or two, and ballast does that without propellant.
 
 A tilt under 20° or over 160° is refused while the tethers share altitudes: that near the equator the tether stays beside Phobos's plane for too much of each orbit for timing to separate them. With no shared altitude any tilt is allowed.
+
+### Elsewhere, the space elevator stands on the equator at the prime meridian
+
+At a rocky body other than Mars (`modules/equatorial-elevator/`), the elevator is one straight tether anchored on the equator at the prime meridian, placed by the body's IAU rotation (`meridian` in `orbit.js`, `Shared/body-orientation.js`). It is offered only where `orbit.js` carries a spin pole and prime meridian, synchronous orbit clears the ground by 10%, and five times synchronous radius (the farthest counterweight) lies inside a third of the Hill sphere: Ceres and Vesta today. Earth is left out by choice, Mars because its moons cross the equator. It is aimed by its release time over one sidereal day, by the same `release.epoch` hook as the Mars elevator. Why the prime meridian: an anchor has to be somewhere on the ground for the hour to mean a direction, and the release-time sweep covers every direction, so any one longitude serves.
 
 ### In the Mars system, the space elevator limits the Phobos tether, and dodges Deimos on the clock
 
@@ -387,3 +391,9 @@ links to its own file page for its licence.
 ### Problems with the inputs show as alerts beside what they concern
 
 A calculator reports its problems with `shell.setAlerts([{ at, text }])`, `at` the field, card or element the problem is about, and each shows as a solid red-orange "i" beside it (flashing a few seconds when new) that opens its text in the info pop-up. A collapsed card carries its body's alerts on its title, and the workbench marks any other tab whose cards have one, so no alert is out of sight. There is no warnings block. Why: one block joined every message, from every tab, into a run of text that said what was wrong but not where.
+
+### The workbench's Economy tab is one calculator for the whole design
+
+The Economy tab is not an installation's: `Home/economy.js` is mounted once for the design (rebuilt when its bodies change) and its settings are saved as `design.economy`. Installations' calculators and skeleton cards cover Architecture, Logistics and Engineering only. Why: the economy is all of the design's traffic, and the installations' requirements follow from it.
+
+Its timetable counts a flight as Δv = v∞,out + v∞,in, the cheapest direct Lambert arc leaving that day (`OrbitalMath.cheapestTransfer`), with plane changes inside the figure. An arrival at a facility in the Earth–Moon system counts a flat 500 m/s (`EARTH_ARRIVAL`, `Home/timetable-model.js`), a placeholder for the aerobrake and the trim after it. A body's budget is the most any of its flights may take, and its column is shaded against that budget alone.

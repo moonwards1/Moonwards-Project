@@ -626,7 +626,11 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 			var sliderRow = document.createElement("div"); sliderRow.className = "mp-phase-slider-row";
 			var slider = document.createElement("input");
 			slider.type = "range";
-			slider.min = p.min; slider.max = p.max; slider.step = p.step;
+			// A range may depend on the stage's params (a per-body range).
+			var range = fullParams();
+			slider.min = typeof p.min === "function" ? p.min(range) : p.min;
+			slider.max = typeof p.max === "function" ? p.max(range) : p.max;
+			slider.step = p.step;
 			slider.value = paramToDisplay(p, fullParams()[p.name]);
 			sliderRow.appendChild(slider);
 			attachFineDrag(slider);

@@ -131,6 +131,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hm-btn.hm-pri { background: var(--hm-core); color: var(--hm-core-ink); border-color: transparent; }
 .hm-work { position: relative; height: clamp(620px, 88vh, 900px); background: var(--hm-paper); border-radius: 0 16px 16px 16px; overflow: hidden; }
 .hm-calc { height: 100%; }
+/* the Economy tab's timetable canvas (timetable-chart.js), filling the drawing panel */
+.hm-tt { position: absolute; inset: 0; display: block; touch-action: none; }
 /* the mounted calculator runs inputs | results | drawing here, with the
    drawing taking the spare width and full height on the right, and the
    overline spanning inputs and results (wide windows only; narrower ones keep

@@ -164,6 +164,9 @@
  *   scale     stored SI value = shown value × scale (altitudes are stored in
  *             metres and shown in km, so scale is 1e3). Default 1.
  *   decimals  digits shown. Default 0.
+ *   min, max  a "slider"'s range, in shown units; either may instead be
+ *             fn(params) -> number, asked once when the card is built, for a
+ *             range that depends on the body (the equatorial elevator's).
  *   roles     which roles show this control, e.g. ["release"]. Default both.
  *   labelFor  per-role label override, e.g. { catch: "catch altitude" }.
  *   showWhen  optional fn(params) -> bool: the control shows only while it

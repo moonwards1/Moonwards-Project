@@ -1,7 +1,10 @@
 // Home page: the design band (bodies × giant infrastructure, plus the
 // selected body's facts) drives the workbench below it. The workbench shows
-// the selected installation's calculator — one three-column shell serving all
-// four tabs, whose cards each belong to a tab (CalcShell.setTab).
+// the selected installation's calculator — one three-column shell serving the
+// installation tabs, whose cards each belong to a tab (CalcShell.setTab).
+// The Economy tab is instead one calculator for the whole design (economy.js),
+// rebuilt when the design's bodies change, its settings kept in
+// design.economy.
 //
 // An installation with its own calculator (calcFor) mounts it, and skeleton
 // cards (skeleton.js) fill the tabs it has no cards on; one without gets a
@@ -38,6 +41,7 @@ import {
 } from "./design-model.js";
 import { BODY_FACTS, FACT_ROWS } from "./body-facts.js";
 import { addSkeletonCards, mountSkeleton } from "./skeleton.js";
+import { mountEconomy } from "./economy.js";
 import { designOutline } from "./design-outline.js";
 import { createFleet } from "../Shared/ships.js";
 import { addShipCards } from "../Shared/ship-card.js";
@@ -89,6 +93,7 @@ var CALCULATORS = {
 	}
 };
 var mounted = {};   // installation id → { el, handle, instId, body }
+var economy = null; // the Economy calculator: { el, handle }
 
 var design = sampleDesign();
 var fleet = createFleet(null);
@@ -264,7 +269,15 @@ function renderBench() {
 			(n ? ' title="Builds on ' + TABS[n - 1].label + '"' : "") + '><i>' + (n + 1) + '</i>' + t.label + '</button>';
 	}).join("");
 	var inst = findBody(design, ui.body) ? currentInst() : null;
-	Object.keys(mounted).forEach(function (k) { mounted[k].el.hidden = !inst || k !== inst.id; });
+	var whole = TABS.find(function (t) { return t.id === ui.tab; }).design && design.bodies.length > 0;
+	Object.keys(mounted).forEach(function (k) { mounted[k].el.hidden = whole || !inst || k !== inst.id; });
+	if (economy) economy.el.hidden = !whole;
+	if (whole) {
+		el.empty.hidden = true;
+		showEconomy();
+		paintTabAlerts();
+		return;
+	}
 	if (inst) {
 		el.empty.hidden = true;
 		if (!mounted[inst.id]) mountCalculator(inst, ui.body);
@@ -278,6 +291,25 @@ function renderBench() {
 		: ui.body + " · " + instLabel(inst) + " · " + tab;
 	var why = "Click one of its chips in the table above, or add one from a column menu.";
 	el.empty.innerHTML = '<div><b>' + esc(what) + '</b>' + esc(why) + '</div>';
+}
+
+// The Economy calculator, built for the design's bodies as they stand: a
+// change of bodies rebuilds it, keeping its settings.
+function showEconomy() {
+	var names = design.bodies.map(function (b) { return b.body; });
+	if (economy && economy.handle.bodies.join("|") === names.join("|")) { economy.el.hidden = false; return; }
+	var state = economy ? economy.handle.getState() : design.economy;
+	dropEconomy();
+	var box = document.createElement("div");
+	box.className = "hm-calc";
+	el.work.appendChild(box);
+	economy = { el: box, handle: mountEconomy(box, { bodies: names, state: state }) };
+}
+function dropEconomy() {
+	if (!economy) return;
+	economy.handle.dispose();
+	economy.el.remove();
+	economy = null;
 }
 
 function showTab(entry) {
@@ -311,7 +343,6 @@ function mountCalculator(inst, body, hidden) {
 	var ctx = {
 		body: body, inst: inst, lockBody: true, embedded: true,
 		overline: body + " · " + instLabel(inst),   // e.g. "Moon · Hanging skyhook"
-		partners: design.bodies.map(function (b) { return b.body; }),
 		fleet: fleet, instId: inst.id, shipRoles: shipRolesFor(inst, body),
 		// the other installations at this body, as the design stands when asked
 		neighbours: function () {
@@ -324,7 +355,7 @@ function mountCalculator(inst, body, hidden) {
 		? CALCULATORS[key].load().then(function (mount) {
 			var h = mount(box, Object.assign({}, ctx, CALCULATORS[key].opts || {}));
 			var have = h.shell.cardTabs();
-			addSkeletonCards(h.shell, ctx, TABS.map(function (t) { return t.id; }).filter(function (t) { return have.indexOf(t) < 0; }));
+			addSkeletonCards(h.shell, ctx, TABS.filter(function (t) { return !t.design && have.indexOf(t.id) < 0; }).map(function (t) { return t.id; }));
 			return h;
 		})
 		: Promise.resolve(mountSkeleton(box, ctx));
@@ -355,8 +386,10 @@ function pruneMounted(all) {
 	});
 }
 
-// Copy each mounted calculator's settings into its installation.
+// Copy each mounted calculator's settings into its installation, and the
+// Economy calculator's into the design.
 function collectStates() {
+	if (economy) design.economy = economy.handle.getState();
 	Object.keys(mounted).forEach(function (k) {
 		var m = mounted[k];
 		if (!m.handle) return;
@@ -418,7 +451,8 @@ function snapshot() {
 }
 function loadDesign(parsed) {
 	pruneMounted(true);
-	design = { kind: parsed.kind, version: parsed.version, name: parsed.name, savedAt: parsed.savedAt, bodies: parsed.bodies };
+	dropEconomy();
+	design = { kind: parsed.kind, version: parsed.version, name: parsed.name, savedAt: parsed.savedAt, bodies: parsed.bodies, economy: parsed.economy };
 	fleet = createFleet(parsed.ships);
 	var s = parsed.selected || {};
 	selectBody(findBody(design, s.body) ? s.body : (design.bodies[0] ? design.bodies[0].body : null));

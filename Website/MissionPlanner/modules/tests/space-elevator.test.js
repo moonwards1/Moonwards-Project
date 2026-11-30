@@ -28,13 +28,13 @@ function within(actual, expected, tol, label) {
 	assert.ok(Math.abs(actual - expected) <= tol, label + ": " + actual + " not within " + tol + " of " + expected);
 }
 
-test("the space elevator is offered at Mars only, in both roles; elsewhere it is still future", function () {
+test("the off-equator space elevator is offered at Mars only, in both roles; where no elevator is built it is still future", function () {
 	var dep = techOptionsFor("Mars").filter(function (o) { return o.label === "Space elevator"; });
 	assert.deepEqual(dep.map(function (o) { return o.id; }), ["space-elevator"]);
 	assert.ok(!dep[0].future);
-	var ceres = techOptionsFor("Ceres").filter(function (o) { return o.label === "Space elevator"; });
-	assert.equal(ceres.length, 1);
-	assert.ok(ceres[0].future);
+	var psyche = techOptionsFor("Psyche").filter(function (o) { return o.label === "Space elevator"; });
+	assert.equal(psyche.length, 1);
+	assert.ok(psyche[0].future);
 	assert.ok(arrivalTechOptionsFor("Mars").some(function (o) { return o.id === "arrival-space-elevator" && !o.future; }));
 	assert.ok(!arrivalTechOptionsFor("Venus").some(function (o) { return o.id === "arrival-space-elevator"; }));
 	assert.equal(geometryFor({ body: "Earth" }).diagnostic.code, "wrong-body");

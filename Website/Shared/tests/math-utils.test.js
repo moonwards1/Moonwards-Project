@@ -4,7 +4,8 @@
 // Coverage here is the waypoint "snap to" helpers promoted from the
 // Solar-System-Trajectory-Plotter for Mission Planner task D2
 // (apsisFromBurn, nodeInfo, snapTargetNu, timeToTrueAnomaly, snapTau),
-// plus burnComponents (task D3 — the Lambert-targeting decomposition).
+// plus burnComponents (task D3 — the Lambert-targeting decomposition) and
+// cheapestTransfer (the Economy timetable's launch windows).
 // math-utils.js's older functions predate this suite (see Shared/README.md,
 // "Testing") and aren't re-covered here.
 
@@ -12,6 +13,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { OrbitalMath as O } from "../math-utils.js";
+import { systems } from "../orbit.js";
 
 var GM_SUN = 1.32712440018e20;
 var AU = 149597870700;
@@ -722,4 +724,36 @@ test("sunSyncMaxRadius: cos i is exactly -1 there, and out of range beyond it", 
 test("sunSyncCosInclination: a retrograde-sensed node rate gives a prograde inclination", function () {
 	var c = O.sunSyncCosInclination(GM_EARTH, J2_EARTH, RE_EARTH, RE_EARTH + 700e3, -SUN_RATE);
 	assert.ok(c > 0 && c < 1);
+});
+
+// ---- cheapestTransfer ----------------------------------------------------
+
+test("cheapestTransfer: no worse than a fine scan of flight times, and close to its minimum", () => {
+	var E = systems.get("Earth").orbit, M = systems.get("Mars").orbit;
+	[2480764.5, 2480850.5, 2481100.5].forEach(function (jd) {
+		var got = O.cheapestTransfer(GM_SUN, E, M, jd, 120, 390);
+		var fine = Infinity;
+		for (var t = 120; t <= 390; t += 1) {
+			var a = O.bodyStateAtJD(GM_SUN, E, jd), b = O.bodyStateAtJD(GM_SUN, M, jd + t);
+			var s = O.lambert(GM_SUN, a.r, b.r, t * DAY, true);
+			if (s) fine = Math.min(fine, O.vMag(O.vSub(s.v1, a.v)) + O.vMag(O.vSub(s.v2, b.v)));
+		}
+		assert.ok(got && got.tof >= 120 && got.tof <= 390);
+		assert.ok(got.cost <= fine + 150, "within 150 m/s of a 1-day scan (" + got.cost + " vs " + fine + ")");
+		assert.ok(Math.abs(got.cost - got.dep - got.arr) < 1e-6);
+	});
+});
+
+test("cheapestTransfer: a fixed arrival figure replaces the arrival excess speed", () => {
+	var E = systems.get("Earth").orbit, M = systems.get("Mars").orbit;
+	var got = O.cheapestTransfer(GM_SUN, M, E, 2481000.5, 120, 390, 500);
+	assert.equal(got.arr, 500);
+	assert.ok(Math.abs(got.cost - got.dep - 500) < 1e-6);
+});
+
+test("corotatingEscapeRadius: where a point turning with the body reaches escape speed", function () {
+	var GM = 6.26325e10, w = 2 * Math.PI / (9.07417 * 3600);   // Ceres
+	var r = O.corotatingEscapeRadius(GM, w);
+	assert.ok(Math.abs(w * r - O.escapeVelocity(GM, r)) < 1e-9 * w * r);
+	assert.ok(Math.abs(r / O.synchronousRadius(GM, w) - Math.cbrt(2)) < 1e-12);
 });

@@ -24,6 +24,7 @@ their conventions. All are ES modules with **named exports**.
 | `mars-elevator.js` | `elevatorShape`, `elevatorAt`, `pointAt`, … | the off-equator Mars elevator's shape, lean and Phobos check, and its points on the clock; used by the Mars traffic plotter (which adds the Deimos dodges) and the planner's space elevator platform |
 | `meridian-tether.js` | `oblateField`, `solveMeridianTether`, `heightAtRadius`, `northSouthModes`, … | a tether anchored off a spinning body's equator, bowing toward the equatorial plane (the off-equator Mars elevator): shape, tensions, pulls, north–south swings |
 | `material-card.js` / `counterweight-card.js` | `addMaterialCard` / `addCounterweightCard` | the tether calculators' shared cards |
+| `body-orientation.js` | `bodyOrientation`, `surfaceState` | a body's spin pole and prime meridian on the clock, for the bodies `orbit.js` gives a `meridian` (Ceres, Vesta) |
 | `mars-ephemeris.js` | `MarsEphemeris` | the Mars system on a clock: Mars's orientation, Phobos and Deimos, the Sun, Mars-centred |
 | `frames.js` | `Frames` | converts ship-state VECTORS between frames (not to be confused with MissionPlanner's `scene-frames.js`, which builds renderable scenes) |
 | `exchange.js` / `exchange-types.js` | `Exchange` / `PacketTypes` | the calculator-to-calculator mailbox and its versioned payload registry |

@@ -60,6 +60,9 @@ var MODULE_URLS = [
 	// The off-equator Mars space elevator, in both roles.
 	"./modules/space-elevator/space-elevator-departure.js",
 	"./modules/space-elevator/space-elevator-arrival.js",
+	// The equatorial space elevator (Ceres, Vesta), in both roles.
+	"./modules/equatorial-elevator/equatorial-elevator-departure.js",
+	"./modules/equatorial-elevator/equatorial-elevator-arrival.js",
 	// The two integrated departure flights: geocentric (Earth+Moon+Sun) and
 	// generic body-centric (body+Sun).
 	"./modules/departure-leg/departure-leg.js",

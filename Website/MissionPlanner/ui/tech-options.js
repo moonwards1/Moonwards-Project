@@ -24,13 +24,14 @@
 // applicability, so where a technology can be used is decided once, beside its
 // physics. Only `future` entries carry a hand-written list, having no platform
 // to ask yet. A technology built for some bodies and not yet for others has a
-// future entry too, naming the built one in `untilBuilt`: it shows only where
-// the built entry does not apply.
+// future entry too, naming the built ones in `untilBuilt` (an id or a list of
+// ids): it shows only where none of them applies.
 
 import { platformAppliesTo } from "../modules/platform/platform-spec.js";
 import { SKYHOOK } from "../modules/skyhook/skyhook.js";
 import { L1_ELEVATOR, L2_ELEVATOR } from "../modules/elevator/elevator.js";
 import { SPACE_ELEVATOR } from "../modules/space-elevator/space-elevator.js";
+import { EQUATORIAL_ELEVATOR } from "../modules/equatorial-elevator/equatorial-elevator.js";
 
 // Does `opt` apply at `body`, in `list`? Built entries ask their platform;
 // future entries use their own list, and stand aside where the entry they
@@ -38,8 +39,9 @@ import { SPACE_ELEVATOR } from "../modules/space-elevator/space-elevator.js";
 function optionAppliesTo(opt, body, list) {
 	if (opt.platform) { return platformAppliesTo(opt.platform, body); }
 	if (opt.untilBuilt) {
-		var built = list.find(function (o) { return o.id === opt.untilBuilt; });
-		if (built && optionAppliesTo(built, body, list)) { return false; }
+		var ids = [].concat(opt.untilBuilt);
+		var built = list.some(function (o) { return ids.indexOf(o.id) !== -1 && optionAppliesTo(o, body, list); });
+		if (built) { return false; }
 	}
 	return opt.bodies === "*" || opt.bodies.indexOf(body) !== -1;
 }
@@ -54,10 +56,14 @@ export var DEPARTURE_TECH_OPTIONS = [
 	  moduleId: "l1-elevator", moduleUrl: "../modules/elevator/l1-elevator-departure.js" },
 	{ id: "l2-elevator", label: "L2 elevator", platform: L2_ELEVATOR,
 	  moduleId: "l2-elevator", moduleUrl: "../modules/elevator/l2-elevator-departure.js" },
-	// The off-equator Mars elevator (modules/space-elevator); elsewhere, future.
+	// The off-equator Mars elevator (modules/space-elevator), the equatorial
+	// one at Ceres and Vesta (modules/equatorial-elevator); elsewhere, future.
 	{ id: "space-elevator", label: "Space elevator", platform: SPACE_ELEVATOR,
 	  moduleId: "space-elevator", moduleUrl: "../modules/space-elevator/space-elevator-departure.js" },
-	{ id: "space-elevator-future", label: "Space elevator", bodies: "*", future: true, untilBuilt: "space-elevator" },
+	{ id: "equatorial-elevator", label: "Space elevator", platform: EQUATORIAL_ELEVATOR,
+	  moduleId: "equatorial-elevator", moduleUrl: "../modules/equatorial-elevator/equatorial-elevator-departure.js" },
+	{ id: "space-elevator-future", label: "Space elevator", bodies: "*", future: true,
+	  untilBuilt: ["space-elevator", "equatorial-elevator"] },
 	{ id: "mass-driver", label: "Mass driver", bodies: "*", future: true },
 	{ id: "chemical-rocket", label: "Chemical rocket", bodies: "*", future: true }
 ];
@@ -75,13 +81,16 @@ export function techOptionsFor(body) {
 // The ARRIVAL technologies — same catalog shape, filtered against the adopted
 // plan's arrival body instead of the chain's base. The built entries are the
 // departure platforms in their arrival role: the skyhook's tether run in
-// reverse, and the Mars elevator catching on its tether.
+// reverse, and the space elevators catching on their tethers.
 export var ARRIVAL_TECH_OPTIONS = [
 	{ id: "arrival-skyhook", label: "Skyhook", platform: SKYHOOK,
 	  moduleId: "arrival-skyhook", moduleUrl: "../modules/skyhook/skyhook-arrival.js" },
 	{ id: "arrival-space-elevator", label: "Space elevator", platform: SPACE_ELEVATOR,
 	  moduleId: "arrival-space-elevator", moduleUrl: "../modules/space-elevator/space-elevator-arrival.js" },
-	{ id: "space-elevator-catch", label: "Space elevator", bodies: "*", future: true, untilBuilt: "arrival-space-elevator" },
+	{ id: "arrival-equatorial-elevator", label: "Space elevator", platform: EQUATORIAL_ELEVATOR,
+	  moduleId: "arrival-equatorial-elevator", moduleUrl: "../modules/equatorial-elevator/equatorial-elevator-arrival.js" },
+	{ id: "space-elevator-catch", label: "Space elevator", bodies: "*", future: true,
+	  untilBuilt: ["arrival-space-elevator", "arrival-equatorial-elevator"] },
 	{ id: "ring-mass-driver", label: "Ring mass driver", bodies: "*", future: true },
 	{ id: "tugs", label: "Tugs", bodies: "*", future: true }
 ];
