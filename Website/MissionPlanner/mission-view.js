@@ -2229,14 +2229,17 @@ export function createMissionView(opts) {
 			f.pass ? "The excess speed the ship still carries at closest approach"
 			       : "This flight never reaches " + (destName || "the destination"));
 
-		// THE HEADLINE. Graded, because this one does have a standard.
+		// THE HEADLINE. Graded, because this one does have a standard. An
+		// impact says so, and is never graded as a good pass.
 		var alt = f.pass ? f.pass.altitude : Infinity;
-		var passOk = checkPassAltitude(alt).ok;
+		var impacts = !!(f.pass && f.pass.impacts);
+		var passOk = !impacts && checkPassAltitude(alt).ok;
 		approachChipEl.className = "mp-approach-chip " + (passOk ? "ok" : "warn");
-		approachValueEl.textContent = cbarKm(alt);
-		approachChipEl.title = destName
-			? passAltitudeReason(checkPassAltitude(alt), destName)
-			: "This mission commits to no destination.";
+		approachValueEl.textContent = impacts ? "Impact" : cbarKm(alt);
+		approachChipEl.title = !destName ? "This mission commits to no destination."
+			: impacts ? "Flown from the delivered hand-off the ship impacts " + destName +
+				(isFinite(f.pass.speed) ? " at " + cbarKms(f.pass.speed) : "") + "."
+			: passAltitudeReason(checkPassAltitude(alt), destName);
 
 		updateGates = { onCourse: onCourseNow() };
 		syncUpdateBtn();
@@ -2740,9 +2743,10 @@ export function createMissionView(opts) {
 		// approach states. An impacting flight's trail ends at atmosphere entry,
 		// so there the row says Impact and the speed is the entry speed the
 		// impact diagnostic reports.
-		var impacts = !!(leg.impact && leg.impact.body === dest);
+		var hit = desc.impactOn(leg, dest);
+		var impacts = !!hit;
 		shipCard.setApproach({ altitudeKm: pass.altitude / 1000, impacts: impacts,
-			speedKms: (impacts ? leg.impact.entry.v : pass.speed) / 1000 });
+			speedKms: (impacts ? hit.entry.v : pass.speed) / 1000 });
 
 		// The approach geometry comes off nearestApproach's own measurement —
 		// it hands back the body-relative state it already found. null when the
@@ -2752,20 +2756,16 @@ export function createMissionView(opts) {
 		if (!bp) { shipCard.setBPlane(null); return; }
 		// The dot's height is the same closest approach. It lies on the B
 		// bearing: periapsis is in the plane of the pass, on B's side of the
-		// body. For an impact the measured figure is the entry height, not a
-		// periapsis; there the approach hyperbola's own periapsis,
-		// rp = b·sqrt((e-1)/(e+1)), gives the below-surface depth that puts the
-		// dot on the disc.
+		// body. An impact has no pass to mark, so the square shows no dot.
 		var R = systems.get(dest).radius;
-		var rp = impacts ? bp.b * Math.sqrt((bp.e - 1) / (bp.e + 1)) : pass.rmin;
-		var altKm = (rp - R) / 1000;
+		var altKm = impacts ? null : (pass.rmin - R) / 1000;
 		// The body's spin on the disc, from its spin pole (the same one the
 		// scene's equator ring and arrowheads use). None for a body with no
 		// published pole.
 		var pole = systems.get(dest).pole;
 		var spin = pole ? spinLayout(O.poleVectorEcliptic(pole.ra, pole.dec), bp, BPLANE_SCALE.bodyR)
 			: null;
-		shipCard.setBPlane({ angleDeg: bp.angleDeg, altitudeKm: altKm, spin: spin,
+		shipCard.setBPlane({ angleDeg: bp.angleDeg, altitudeKm: altKm, impacts: impacts, spin: spin,
 			label: "Where the ship passes " + dest + ", seen coming in with ecliptic " +
 				"north up. " + (impacts ? "It impacts the surface."
 					: "Closest approach " + Math.round(altKm).toLocaleString("en-US") +

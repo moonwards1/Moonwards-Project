@@ -24,8 +24,8 @@ page.
 The page opens on a design for heavy traffic, all three facilities in it:
 
 - **Space elevator:** anchored on the summit of Olympus Mons, early carbon
-  nanotube at a safety factor of 2.4, a 700 kt counterweight 55,000 km from
-  Mars's centre, carrying 150 kg/s (about 4.7 Mt a year). It carries up to
+  nanotube at a safety factor of 2.4, a 700 kt counterweight at 51,610.5 km
+  altitude, carrying 150 kg/s (about 4.7 Mt a year). It carries up to
   about 626 kg/s; at 150 it leans 7.8° west at the anchor and leaves it 34.5°
   above level.
 - **Phobos skyhook:** foot 260 km, top 6,800 km (the elevator allows up to
@@ -39,7 +39,7 @@ The worked figures elsewhere in this README are for fixed **study designs**,
 the ones the Node tests pin (`core/tests/studies.js`): the Phobos skyhook's
 top at 10,000 km; the hanging skyhook on 4:1 with Phobos, top 2,400 km, 30 kt
 of upper ballast at the top; the elevator in early nanotube at 2.5, its
-counterweight at 51,000 km of the mass that holds it up three times over
+counterweight at 47,610.5 km altitude, of the mass that holds it up three times over
 (151 kt), carrying 1 kg/s.
 
 ## Files
@@ -55,8 +55,9 @@ counterweight at 51,000 km of the mass that holds it up three times over
   `place(jd, viewId)` puts everything where the clock has it.
 - `core/clock.js` — `CLOCK_EPOCH` (2080-01-01) and `SPAN_DAYS`. Pure.
 - `core/facilities.js` — the facilities as data, and their kinematics on the
-  clock: the Phobos skyhook's figures, limits and tether points, and the
-  functions that read either skyhook the same way. Pure.
+  clock: the Phobos skyhook's figures, limits and tether points (from
+  `Shared/moon-skyhook.js`, with the space elevator's limit on its top), and
+  the functions that read either skyhook the same way. Pure.
 - `core/hanging-skyhook.js` — the hanging skyhook: its figures, its masses,
   its resonances with Phobos, and where it is on the clock. Pure.
 - `core/ballast.js` — what moving ballast along a hanging skyhook does to its
@@ -319,7 +320,7 @@ ground's own height is left out) and no stations.
 
 The card sets the anchor's latitude (within 20° of the equator) and longitude,
 the cable (early carbon nanotube at a safety factor of 1.5 to 3, or mature at
-1.5 to 4), the counterweight's distance from Mars's centre and its mass, and
+1.5 to 4), the counterweight's altitude (above Mars's mean radius) and its mass, and
 the net flow of cargo up the tether.
 An empty mass takes the counterweight that holds the cable and its track up
 three times over; one too light to hold 1.5×, or to leave the anchor 10° above
@@ -357,7 +358,7 @@ anchor's meridian, y east, z north):
   the last term is the cargo's push west, `2 mdot w` per metre of distance
   from the spin axis it climbs
 
-The counterweight is held at its design distance from Mars's centre, as in
+The counterweight is held at its design altitude, as in
 the sizing, the tether taking up or paying out whatever length that needs;
 where on that sphere it hangs is solved for, from the counterweight's net
 pull down the tether to the anchor (Newton's method on the counterweight's

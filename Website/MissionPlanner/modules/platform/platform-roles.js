@@ -636,7 +636,7 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 			// slider for coarse aiming by eye.
 			var num = document.createElement("input");
 			num.type = "number"; num.step = p.step;
-			num.value = paramToDisplay(p, fullParams()[p.name]);
+			num.value = paramToDisplay(p, fullParams()[p.name], fullParams());
 			attachModifierStep(num, p.spinStep || p.step);
 			wrap.appendChild(num);
 			wrap.appendChild(unitSpan(p.unit || ""));
@@ -649,7 +649,7 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 			var setRange = function (full) {
 				slider.min = typeof p.min === "function" ? p.min(full) : p.min;
 				slider.max = typeof p.max === "function" ? p.max(full) : p.max;
-				slider.value = paramToDisplay(p, full[p.name]);
+				slider.value = paramToDisplay(p, full[p.name], full);
 			};
 			slider.step = p.step;
 			setRange(fullParams());
@@ -657,7 +657,7 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 			sliderRow.appendChild(slider);
 			attachFineDrag(slider);
 			syncs.push(function () {
-				var shown = paramToDisplay(p, fullParams()[p.name]);
+				var shown = paramToDisplay(p, fullParams()[p.name], fullParams());
 				num.value = shown; slider.value = shown;
 			});
 
@@ -668,17 +668,17 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 				var v = parseFloat(slider.value);
 				if (!isFinite(v)) { return; }
 				num.value = v;
-				setParam(p.name, paramFromDisplay(p, v), { transient: true });
+				setParam(p.name, paramFromDisplay(p, v, fullParams()), { transient: true });
 			});
 			slider.addEventListener("change", function () {
 				var v = parseFloat(slider.value);
-				if (isFinite(v)) { setParam(p.name, paramFromDisplay(p, v)); }
+				if (isFinite(v)) { setParam(p.name, paramFromDisplay(p, v, fullParams())); }
 			});
 			num.addEventListener("change", function () {
 				var v = parseFloat(num.value);
 				if (!isFinite(v)) { return; }
 				slider.value = v;
-				setParam(p.name, paramFromDisplay(p, v));
+				setParam(p.name, paramFromDisplay(p, v, fullParams()));
 			});
 
 			el.appendChild(wrap);
@@ -693,7 +693,7 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 			var nNum = document.createElement("input");
 			nNum.type = "number"; nNum.step = p.step;
 			var current = fullParams()[p.name];
-			nNum.value = paramToDisplay(p, current);
+			nNum.value = paramToDisplay(p, current, fullParams());
 			attachModifierStep(nNum, p.spinStep || p.step);
 			wrap.appendChild(nNum);
 			wrap.appendChild(unitSpan(p.unit || ""));
@@ -708,18 +708,18 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 			nudgeRow.appendChild(leftArrow); nudgeRow.appendChild(nudge); nudgeRow.appendChild(rightArrow);
 			syncs.push(function () {
 				current = fullParams()[p.name];
-				nNum.value = paramToDisplay(p, current);
+				nNum.value = paramToDisplay(p, current, fullParams());
 			});
 
 			nNum.addEventListener("change", function () {
 				var v = parseFloat(nNum.value);
 				if (!isFinite(v)) { return; }
-				current = paramFromDisplay(p, v);
+				current = paramFromDisplay(p, v, fullParams());
 				setParam(p.name, current);
 			});
 			attachNudgeSlider(nudge, function (deltaSI) {
 				current += deltaSI;
-				nNum.value = paramToDisplay(p, current);
+				nNum.value = paramToDisplay(p, current, fullParams());
 				setParam(p.name, current, { transient: true });
 			}, function () {
 				setParam(p.name, current);
@@ -732,13 +732,13 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 		} else {
 			var inp = document.createElement("input");
 			inp.type = "number"; inp.step = p.step;
-			inp.value = paramToDisplay(p, fullParams()[p.name]);
-			syncs.push(function () { inp.value = paramToDisplay(p, fullParams()[p.name]); });
+			inp.value = paramToDisplay(p, fullParams()[p.name], fullParams());
+			syncs.push(function () { inp.value = paramToDisplay(p, fullParams()[p.name], fullParams()); });
 			wrap.appendChild(inp);
 			wrap.appendChild(unitSpan(p.unit || ""));
 			inp.addEventListener("change", function () {
 				var v = parseFloat(inp.value);
-				if (isFinite(v)) { setParam(p.name, paramFromDisplay(p, v)); }
+				if (isFinite(v)) { setParam(p.name, paramFromDisplay(p, v, fullParams())); }
 			});
 		}
 

@@ -11,17 +11,16 @@
  *
  * Which installation fills which card, and how:
  *
- *   skyhook (release)   the body's hanging skyhooks, and at Mars the Phobos
- *                       skyhook. comAlt is the balance point (for Phobos, the
- *                       moon's own orbit, Shared/body-profiles.js anchorConfig);
- *                       relAlt is the release deck when it is ticked, the top
- *                       otherwise.
+ *   skyhook (release)   the body's hanging skyhooks. comAlt is the balance
+ *                       point; relAlt is the release deck when it is ticked,
+ *                       the top otherwise.
  *   skyhook (catch)     the same installations; relAlt (the catch altitude) is
  *                       the top.
+ *   phobos-skyhook      the Phobos skyhook. footAlt and topAlt are its foot
+ *                       and top; relAlt (release only) as a hanging skyhook's.
  *   l1-elevator,        the Moon's elevator through that point. cwAlt is the
- *   l2-elevator         counterweight's distance from the Moon's centre less
- *                       the Moon's radius; relAlt is the counterweight, where
- *                       the workbench's "Orbit after release" lets go.
+ *   l2-elevator         counterweight's altitude; relAlt is the counterweight,
+ *                       where the workbench's "Orbit after release" lets go.
  *
  * The release or catch phase is never imported: it aims the mission, and the
  * workbench has no mission to aim.
@@ -33,24 +32,24 @@
  */
 
 import { parseDesign, instLabel } from "../../Home/design-model.js";
-import { anchorConfig } from "../../Shared/body-profiles.js";
-import { systems } from "../../Shared/orbit.js";
 
 export var WORKBENCH_STORE_KEY = "mw-design";
 
 // The workbench calculators' field keys this file reads.
 var KEY = {
 	top: "geo/Top altitude",
+	foot: "geo/Foot altitude",
 	centre: "geo/Centre of mass altitude",
 	releaseUsed: "st/Release deck used",
 	release: "st/Release deck",
-	counterweight: "cw/Counterweight distance"
+	counterweight: "cw/Counterweight altitude"
 };
 
 // Which workbench installations can fill a platform's card: [fam, variant]
 // pairs, keyed by platform id (modules/platform/platform-spec.js `id`).
 var SOURCES = {
-	"skyhook": [["skyhook", "hanging"], ["skyhook", "phobos"]],
+	"skyhook": [["skyhook", "hanging"]],
+	"phobos-skyhook": [["skyhook", "phobos"]],
 	"l1-elevator": [["elevator", "l1"]],
 	"l2-elevator": [["elevator", "l2"]]
 };
@@ -78,9 +77,21 @@ function km(x) { return Math.round(x).toLocaleString("en-US") + " km"; }
 // One installation's settings as a card's params (SI), or null when they
 // don't read. `detail` says in words what will be set.
 function paramsFrom(platformId, inst, role) {
+	if (platformId === "phobos-skyhook") {
+		var pTop = field(inst, KEY.top), pFoot = field(inst, KEY.foot), pDeck = field(inst, KEY.release);
+		var pUseDeck = role !== "catch" && inst.state.fields[KEY.releaseUsed] === "1" && pDeck > 0;
+		if (!(pTop > 0 && pFoot > 0)) { return null; }
+		var pp = { footAlt: pFoot * 1e3, topAlt: pTop * 1e3 };
+		if (role !== "catch") { pp.relAlt = (pUseDeck ? pDeck : pTop) * 1e3; }
+		return {
+			params: pp,
+			detail: "foot " + km(pFoot) + ", top " + km(pTop) + (role === "catch" ? ""
+				: ", release altitude " + km(pUseDeck ? pDeck : pTop) + (pUseDeck ? " (release deck)" : " (top)"))
+		};
+	}
 	if (platformId === "skyhook") {
 		var top = field(inst, KEY.top);
-		var centre = inst.v === "phobos" ? anchorConfig("Phobos").centre : field(inst, KEY.centre);
+		var centre = field(inst, KEY.centre);
 		var deck = field(inst, KEY.release);
 		var useDeck = role !== "catch" && inst.state.fields[KEY.releaseUsed] === "1" && deck > 0;
 		var rel = useDeck ? deck : top;
@@ -92,13 +103,11 @@ function paramsFrom(platformId, inst, role) {
 		};
 	}
 	if (platformId === "l1-elevator" || platformId === "l2-elevator") {
-		var dist = field(inst, KEY.counterweight);
-		if (!(dist > 0)) { return null; }
-		var cwAlt = dist * 1e3 - Number(systems.get("Moon").radius);
+		var alt = field(inst, KEY.counterweight);
+		if (!(alt > 0)) { return null; }
 		return {
-			params: { cwAlt: cwAlt, relAlt: cwAlt },
-			detail: "counterweight " + km(dist) + " from the Moon's centre (" + km(cwAlt / 1e3) +
-				" up), release at the counterweight"
+			params: { cwAlt: alt * 1e3, relAlt: alt * 1e3 },
+			detail: "counterweight altitude " + km(alt) + ", release at the counterweight"
 		};
 	}
 	return null;

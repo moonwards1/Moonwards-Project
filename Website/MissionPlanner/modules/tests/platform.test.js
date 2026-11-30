@@ -128,6 +128,10 @@ test("paramsForRole: role filtering and per-role labels", function () {
 test("param display conversion: stored SI in, card units out, and back", function () {
 	var km = { name: "comAlt", scale: 1e3 };
 	assert.equal(paramToDisplay(km, 9376e3), 9376);
+	// An offset shows a distance from the centre as an altitude, and back.
+	var alt = { name: "rCW", scale: 1e3, offset: function (p) { return p.R; } };
+	assert.equal(paramToDisplay(alt, 2380e3, { R: 470e3 }), 1910);
+	assert.equal(paramFromDisplay(alt, 1910, { R: 470e3 }), 2380e3);
 	assert.equal(paramFromDisplay(km, 9376), 9376e3);
 	var plain = { name: "dv" };
 	assert.equal(paramToDisplay(plain, 500), 500);

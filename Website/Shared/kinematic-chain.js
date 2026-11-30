@@ -19,7 +19,10 @@
  *     This is hardware that hangs through a Lagrange point: the L1 and L2
  *     elevators. Unlike a rotor it does not turn at a steady rate — the line
  *     turns faster near perigee and slower near apogee — so it is its own
- *     kind rather than a rotor with a rate (see lineFrame below).
+ *     kind rather than a rotor with a rate (see lineFrame below). A line may
+ *     instead be measured from the PARTNER (`from: "partner"`): the point
+ *     keeps its distance from the partner, as a tether hanging from a moon
+ *     does (the Phobos skyhook, Shared/moon-skyhook.js).
  *   - an IMPULSE — a plain Δv, no position and no motion of its own. This is
  *     hardware that pushes: a linear mass driver's track, a tug, a rocket.
  *     A surface launcher is normally both — a rotor of the body's radius
@@ -38,7 +41,7 @@
  * Chain shape (plain, serializable data):
  *   { base: "Moon" | "Earth" | <any origin body>,
  *     rotors:   [ { normal: [x,y,z], ref: [x,y,z], radius, rate, phase0, epoch, offset? }
- *                 | { kind: "line", body, partner, distance }, ... ],
+ *                 | { kind: "line", body, partner, distance, from? }, ... ],
  *     impulses: [ { dv: [x,y,z] }, ... ] }
  * `rotors` holds every element that places the payload — rotors and lines —
  * and `impulses` every one that only pushes it.
@@ -63,6 +66,7 @@
 import { systems } from "./orbit.js";
 import { OrbitalMath } from "./math-utils.js";
 import { LunarEphemeris } from "./lunar-ephemeris.js";
+import { MarsEphemeris } from "./mars-ephemeris.js";
 
 var O = OrbitalMath;
 var LE = LunarEphemeris;
@@ -76,12 +80,18 @@ var DAY = 86400;
 // orbits the body directly, no satellite modelled). The Moon is the one
 // exception: a lunar departure rides the Moon AROUND Earth, so base "Moon"
 // carries the Moon's real geocentric ephemeris state onto which the skyhook
-// rotor adds.
+// rotor adds. Mars's moons are likewise in Mars's frame, which is what a line
+// from Mars to Phobos reads.
+function marsMoon(name) {
+	return function (jd) { var s = MarsEphemeris.moonState(name, jd); return { r: s.r, v: s.v }; };
+}
 var BASE_STATES = {
 	Moon: function (jd) {
 		var ms = LE.moonState(jd);
 		return { r: O.vScale(ms.r, 1e3), v: O.vScale(ms.v, 1e3) };
-	}
+	},
+	Phobos: marsMoon("Phobos"),
+	Deimos: marsMoon("Deimos")
 };
 
 export function baseState(name, jd) {
@@ -152,8 +162,21 @@ export function lineFrame(body, partner, jd) {
 // is carried round as the line turns.
 //
 //     r = distance * u        v = distance * du/dt
+//
+// Measured from the partner (`from: "partner"`), the point keeps its distance
+// `distance` beyond the partner (negative: back toward the body), so it rises
+// and falls with the partner as well as turning with the line:
+//
+//     r = (D + distance) * u        v = dD/dt * u + (D + distance) * du/dt
 function addLine(parent, line, jd) {
 	var f = lineFrame(line.body, line.partner, jd);
+	if (line.from === "partner") {
+		var d = f.D + line.distance;
+		return {
+			r: O.vAdd(parent.r, O.vScale(f.u, d)),
+			v: O.vAdd(parent.v, O.vAdd(O.vScale(f.u, f.dDot), O.vScale(f.uDot, d)))
+		};
+	}
 	return {
 		r: O.vAdd(parent.r, O.vScale(f.u, line.distance)),
 		v: O.vAdd(parent.v, O.vScale(f.uDot, line.distance))
@@ -207,9 +230,14 @@ export function rotorElement(normal, ref, radius, rate, phase0, epoch, offset) {
 
 // A line element: the point `distance` metres from `body`'s centre along the
 // line to `partner` (negative: beyond the body, away from the partner). It
-// rides on `body`, so it belongs on a chain whose base is that body.
-export function lineElement(body, partner, distance) {
-	return { kind: "line", body: body, partner: partner, distance: distance };
+// rides on `body`, so it belongs on a chain whose base is that body. With
+// `from` "partner" the distance is measured on from the partner's centre
+// instead (negative: back toward the body) — a point of a tether hanging
+// from the partner.
+export function lineElement(body, partner, distance, from) {
+	var el = { kind: "line", body: body, partner: partner, distance: distance };
+	if (from === "partner") { el.from = "partner"; }
+	return el;
 }
 
 // An impulse element: a Δv (m/s) in the chain's own ecliptic-aligned axes.

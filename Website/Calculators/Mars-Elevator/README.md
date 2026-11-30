@@ -275,7 +275,7 @@ $$
 
 A vessel let go at the counterweight moves east at $\omega r_c$, above
 circular speed there, so release is the periapsis of its orbit about Mars,
-or it escapes if $\omega r_c > \sqrt{2GM/r_c}$ (from about 25,700 km out).
+or it escapes if $\omega r_c > \sqrt{2GM/r_c}$ (above about 22,300 km altitude).
 The counterweight's small height off the plane is left out.
 
 ## In the workbench
@@ -285,9 +285,9 @@ the calculator shell.
 
 - **Inputs:** Anchor (latitude and height above the areoid, default the
   Olympus Mons summit); Tether materials (the shared card, early CNT ×2.5);
-  Counterweight & stations (`Shared/counterweight-card.js`; default 51,000 km
-  from Mars's centre, station altitudes measured above the anchor's distance
-  from the centre); Deimos dodge (Deimos's tilt, the trigger band, the dodge
+  Counterweight & stations (`Shared/counterweight-card.js`; default 47,610.5 km
+  altitude, above Mars's mean radius; station altitudes are measured above the
+  anchor's distance from the centre); Deimos dodge (Deimos's tilt, the trigger band, the dodge
   swing); Climber traffic (the pumping stretch, build-up cycles, climber
   speeds, the cargo flow for the lean).
 - **Results:** Cable properties, Forces, Path and the moons, Orbit after
@@ -296,9 +296,9 @@ the calculator shell.
 - **No cargo yet.** As on the other workbench elevators, the cable carries its
   track and stations but no cargo; the multiple leaves room for it.
 - **The two studies.** Run bare (no track, 10 MN hold-down) the model gives the
-  studies' figures, which the Node test pins. Beyond Deimos (51,000 km): 38°
+  studies' figures, which the Node test pins. Beyond Deimos (47,610.5 km altitude): 38°
   departure, 119 kt counterweight, 485 kt tether, taper 6.68, 370 km off the
-  plane at Phobos's radius and 291 km at Deimos's. Below Deimos (22,820 km):
+  plane at Phobos's radius and 291 km at Deimos's. Below Deimos (19,430.5 km altitude):
   2,043 kt counterweight, 206 kt tether, 305 km at Phobos's radius. With the
   track, the defaults leave the anchor lower (about 17°) and pass Phobos
   closer (about 100 km clear), because the track's weight bends the bottom of

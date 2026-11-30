@@ -194,3 +194,16 @@ test("ships survive a save and load", () => {
 	assert.deepEqual(parseDesign(JSON.parse(serializeDesign(d))).ships, { classes: [], use: {} });
 	assert.equal(parseDesign(JSON.parse(serializeDesign(sampleDesign()))).ships, null);
 });
+
+test("a saved elevator counterweight distance is read as its altitude", function () {
+	function read(fam, v, body, fields) {
+		return parseDesign({ kind: "moonwards-design", version: 1, name: "t",
+			bodies: [{ body: body, inst: [{ id: "e", fam: fam, v: v, state: { fields: fields } }] }] }).bodies[0].inst[0].state.fields;
+	}
+	var old = { "cw/Counterweight distance": "222100", "mat/Safety factor": "3" };
+	assert.deepEqual(read("elevator", "l1", "Moon", old), { "cw/Counterweight altitude": "220362.9", "mat/Safety factor": "3" });
+	assert.equal(old["cw/Counterweight distance"], "222100", "the input is not changed");
+	assert.deepEqual(read("elevator", "offequator", "Mars", { "cw/Counterweight distance": "51000" }), { "cw/Counterweight altitude": "47610.5" });
+	assert.deepEqual(read("elevator", "l2", "Moon", { "cw/Counterweight distance": "" }), { "cw/Counterweight altitude": "" });
+	assert.deepEqual(read("elevator", "l1", "Moon", { "cw/Counterweight altitude": "200000" }), { "cw/Counterweight altitude": "200000" });
+});

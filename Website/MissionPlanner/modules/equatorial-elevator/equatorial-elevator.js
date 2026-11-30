@@ -154,20 +154,20 @@ export function geometryFor(params) {
 	}
 	if (!isFinite(p.rCW) || !isFinite(p.relAlt) || !isFinite(p.releaseHours)) {
 		return { ok: false, diagnostic: makeDiagnostic("bad-params",
-			"The space elevator needs a number for the counterweight distance, the release altitude and the release time.",
+			"The space elevator needs a number for the counterweight altitude, the release altitude and the release time.",
 			{ values: { rCW: p.rCW, relAlt: p.relAlt, releaseHours: p.releaseHours } }) };
 	}
 	if (p.rCW <= b.rSync) {
 		return { ok: false, diagnostic: makeDiagnostic("cw-below-sync",
-			"The counterweight at " + km(p.rCW) + " from " + b.name + "'s centre is inside synchronous orbit (" +
-			km(b.rSync) + "): it would pull the tether down rather than hold it up.",
-			{ values: { rCW: p.rCW, rSync: b.rSync }, fix: "Set the counterweight beyond " + km(b.rSync) + "." }) };
+			"The counterweight at " + km(p.rCW - b.R) + " altitude is below synchronous orbit (" +
+			km(b.rSync - b.R) + " altitude): it would pull the tether down rather than hold it up.",
+			{ values: { rCW: p.rCW, rSync: b.rSync }, fix: "Set the counterweight above " + km(b.rSync - b.R) + " altitude." }) };
 	}
 	if (p.rCW > b.cwMax) {
 		return { ok: false, diagnostic: makeDiagnostic("cw-range",
-			"The counterweight is set past " + km(b.cwMax) + " from " + b.name + "'s centre, a third of its Hill sphere: " +
+			"The counterweight is set above " + km(b.cwMax - b.R) + " altitude, a third of " + b.name + "'s Hill sphere from its centre: " +
 			"out there the Sun's pull rivals " + b.name + "'s, and it no longer holds the counterweight.",
-			{ values: { rCW: p.rCW, cwMax: b.cwMax }, fix: "Bring the counterweight in to " + km(b.cwMax) + " or less." }) };
+			{ values: { rCW: p.rCW, cwMax: b.cwMax }, fix: "Lower the counterweight to " + km(b.cwMax - b.R) + " altitude or less." }) };
 	}
 	var want = b.R + p.relAlt, rRel = Math.max(b.R, Math.min(p.rCW, want));
 	var vRel = b.omega * rRel;
@@ -190,7 +190,7 @@ export function escapeGate(geo) {
 		{ values: { vRel: geo.vRel, vEscBody: geo.vEscBody, relAlt_km: (geo.rRel - geo.R) / 1e3 },
 		  fix: geo.rEsc < geo.rCW
 			? "Raise the release altitude to at least ~" + Math.ceil((geo.rEsc - geo.R) / 1e4) * 10 + " km."
-			: "Set the counterweight beyond " + km(geo.rEsc) + " from the centre: no point of this tether moves at escape speed." });
+			: "Raise the counterweight above " + km(geo.rEsc - geo.R) + " altitude: no point of this tether moves at escape speed." });
 }
 
 // The release point at Julian date jd: { r, v } from the body's centre
@@ -308,6 +308,8 @@ function hoursText(h) { return (h >= 0 ? "+" : "−") + Math.abs(h).toFixed(2) +
 // Slider ranges for the stage's body, in shown units (km above the ground, h).
 function bodyOf(p) { return p && p.body ? elevatorBody(p.body) : null; }
 function relAltMin(p) { var b = bodyOf(p); return b ? Math.floor((b.rSync - b.R) / 1e4) * 10 : 0; }
+// The counterweight is stored from the centre and shown as an altitude.
+function radiusOf(p) { var b = bodyOf(p); return b ? b.R : 0; }
 // The release altitude runs up to the counterweight as set.
 function relAltMax(p) {
 	var b = bodyOf(p);
@@ -332,7 +334,7 @@ export var EQUATORIAL_ELEVATOR = {
 	defaultsFor: defaultsFor,
 
 	params: [
-		{ name: "rCW", label: "counterweight distance", unit: "km from the centre", scale: 1e3, step: 10 },
+		{ name: "rCW", label: "counterweight altitude", unit: "km", scale: 1e3, offset: radiusOf, step: 10 },
 		{ name: "relAlt", label: "release altitude", unit: "km", scale: 1e3, kind: "slider",
 		  min: relAltMin, max: relAltMax, step: 1, spinStep: 10, roles: ["release"] },
 		{ name: "releaseHours", label: "release time", unit: "h", kind: "slider",

@@ -145,7 +145,7 @@ importing a design replaces them all. Save and Export copy each calculator's
 next mount. The Mission Planner reads the saved design too, to fill its
 skyhook and L1/L2 elevator cards (`MissionPlanner/core/workbench-import.js`):
 it reads the hanging skyhook's top, balance-point and release-deck fields and
-the Lagrange elevators' counterweight distance by their saved keys, so keep
+the Lagrange elevators' counterweight altitude by their saved keys, so keep
 those keys stable.
 
 ## Dependencies

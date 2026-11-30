@@ -76,7 +76,7 @@ test("a release below escape is refused, with the lowest altitude that escapes",
 	assert.equal(escapeGate(geometryFor({ body: "Vesta", relAlt: b.rEsc - b.R + 1e3 })), null);
 	// A counterweight short of the escape radius has no escaping point at all.
 	var short = geometryFor({ body: "Vesta", rCW: 1.2 * b.rSync, relAlt: 1e7 });
-	assert.match(escapeGate(short).fix, /^Set the counterweight beyond/);
+	assert.match(escapeGate(short).fix, /^Raise the counterweight above [\d,]+ km altitude/);
 });
 
 test("the chain element is the tether point turning with the body, on the prime meridian at the equator", function () {

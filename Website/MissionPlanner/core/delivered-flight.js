@@ -31,7 +31,7 @@
 import { OrbitalMath } from "../../Shared/math-utils.js";
 import { Frames } from "../../Shared/frames.js";
 import { systems } from "../../Shared/orbit.js";
-import { computeLeg, nearestApproach } from "../modules/transfer-leg/transfer-leg.js";
+import { computeLeg, nearestApproach, impactOn } from "../modules/transfer-leg/transfer-leg.js";
 
 var O = OrbitalMath;
 
@@ -93,7 +93,7 @@ export function signatureOf(spec) {
  *
  * Returns:
  *   { ok, vInfOut, coastDv, legDays,
- *     pass: { altitude, speed, vInf, jd, insideSoi, rRel, vRel } | null,
+ *     pass: { altitude, speed, vInf, jd, insideSoi, rRel, vRel, impacts } | null,
  *     leg,                       // the flown leg, for anything wanting the arc
  *     reason }                   // why not, when ok is false
  *
@@ -140,17 +140,22 @@ export function deliveredFlight(spec) {
 
 	if (!spec.destination) { return out; }        // no destination: no pass to find
 
-	// An outright impact IS the closest approach — altitude 0 — and
-	// nearestApproach has no minimum to find past the surface.
-	if (leg.impact && leg.impact.body === spec.destination) {
-		out.pass = { altitude: 0, speed: (leg.impact.entry || {}).v, vInf: NaN,
-		             jd: leg.impact.jd, insideSoi: true, rRel: null, vRel: null };
+	var ca = nearestApproach(leg, spec.destination);
+	var sys = systems.get(spec.destination);
+	// An outright impact — on the leg, or just past its end on the drawn
+	// overrun — IS the closest approach: altitude 0, impacts true, and the
+	// speed at entry. nearestApproach has no minimum past the surface; what it
+	// finds is the trail's end at entry, whose state still gives v∞ (the
+	// integration stops there, so the energy is the approach's own).
+	var hit = impactOn(leg, spec.destination);
+	if (hit) {
+		out.pass = { altitude: 0, speed: (hit.entry || {}).v, jd: hit.jd,
+		             insideSoi: true, rRel: null, vRel: null, impacts: true,
+		             vInf: (sys && ca) ? vInfOf(sys.GM, ca.rRel, ca.vRel) : NaN };
 		return out;
 	}
 
-	var ca = nearestApproach(leg, spec.destination);
 	if (ca) {
-		var sys = systems.get(spec.destination);
 		out.pass = { altitude: ca.altitude, speed: ca.speed, jd: ca.jd,
 		             insideSoi: ca.insideSoi, rRel: ca.rRel, vRel: ca.vRel,
 		             vInf: (sys && ca.rRel && ca.vRel) ? vInfOf(sys.GM, ca.rRel, ca.vRel) : NaN };

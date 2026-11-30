@@ -234,6 +234,26 @@ export function removeInstallation(design, body, id) {
 	return Object.assign({}, design, { bodies: bodies });
 }
 
+// The elevators whose calculators take the counterweight's altitude, and the
+// body whose mean radius it is measured above.
+var CW_BODY = { l1: "Moon", l2: "Moon", offequator: "Mars" };
+var CW_DISTANCE = "cw/Counterweight distance", CW_ALTITUDE = "cw/Counterweight altitude";
+
+// An installation's saved settings, in the fields its calculator has. A saved
+// counterweight distance (km from the body's centre) is read as its altitude
+// (km above the mean radius).
+function readState(fam, v, state) {
+	var f = state.fields;
+	if (fam !== "elevator" || !CW_BODY[v] || !f || typeof f[CW_DISTANCE] !== "string") return state;
+	var fields = Object.assign({}, f), r = parseFloat(f[CW_DISTANCE]);
+	if (!(CW_ALTITUDE in fields)) {
+		var alt = r - Number(systems.get(CW_BODY[v]).radius) / 1e3;
+		fields[CW_ALTITUDE] = isFinite(alt) ? String(+alt.toFixed(3)) : "";
+	}
+	delete fields[CW_DISTANCE];
+	return Object.assign({}, state, { fields: fields });
+}
+
 // Read a design from parsed JSON. Throws an Error with a readable message
 // when the data isn't a design this version understands. Unknown bodies,
 // families and variants are dropped rather than refused.
@@ -251,7 +271,7 @@ export function parseDesign(obj) {
 			return i && FAMILIES[i.fam] && FAMILIES[i.fam].vars[i.v];
 		}).map(function (i) {
 			var out = { id: typeof i.id === "string" ? i.id : newId(), fam: i.fam, v: i.v };
-			if (i.state && typeof i.state === "object") out.state = i.state;
+			if (i.state && typeof i.state === "object") out.state = readState(i.fam, i.v, i.state);
 			return out;
 		}) };
 	});

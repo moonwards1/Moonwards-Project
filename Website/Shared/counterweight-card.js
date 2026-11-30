@@ -8,7 +8,7 @@
 //
 //   var cw = addCounterweightCard(shell, {
 //       id: "cw", tab: "arch", feeds: ["prop"],
-//       position: { label: "Counterweight distance", hint: "from the Moon's centre", unit: "km", value: 222100, min: 1 },
+//       position: { label: "Counterweight altitude", hint: "above the mean radius", unit: "km", value: 220362.9, min: 0 },
 //       balance: "L1",                                         // the balance point's name
 //       names: { in: "Moon side", out: "Earth side" },         // the two sides of it
 //       pull: { in: "toward the Moon", out: "toward Earth" }   // which way a station there is pulled

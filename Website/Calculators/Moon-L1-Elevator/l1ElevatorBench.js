@@ -30,7 +30,7 @@ import { L1Elevator } from "./l1ElevatorModel.js";
 var TRACK_MIN = 0.4;        // kg/m, track minimum gauge everywhere
 var TRACK_GRAV = 1.2;       // kg/m at the surface, traction reinforcement ∝ local gravity
 var ENTRY_INTERFACE = 122e3;   // m above Earth's surface
-var DEFAULT_CW = { L1: 222100, L2: 100000 };   // km from the Moon's centre
+var DEFAULT_CW = { L1: 220362.9, L2: 98262.9 };   // km altitude, above the Moon's mean radius
 
 // Link a stylesheet (path relative to this file) unless the document has it.
 function ensureStylesheet(path) {
@@ -68,7 +68,8 @@ export function mountMoonLagrangeElevator(root, opts) {
 	var omega = L1Elevator.omega(sys);
 	var field = earthMoonField(side, { GMm: sys.GMm, GMe: sys.GMe, D: D, xb: D - sys.baryE, omega: omega, Rmoon: sys.Rmoon });
 	var Rearth = Number(earth.radius);
-	var rBkm = field.rBalance / 1e3, hBkm = (field.rBalance - sys.Rmoon) / 1e3;
+	var Rmean = Number(moon.radius);   // the counterweight's altitude is above this
+	var hBkm = (field.rBalance - Rmean) / 1e3;
 
 	// ---------- input cards ----------
 	var mat = addMaterialCard(shell, { id: "mat", tab: "arch", feeds: ["prop", "frc"], value: "mwcnt", safety: 3 });
@@ -76,11 +77,11 @@ export function mountMoonLagrangeElevator(root, opts) {
 	var lTaperC = mat.addTaperLine("Taper ratio (" + side + " / counterweight)");
 
 	var cw = addCounterweightCard(shell, { id: "cw", tab: "arch", feeds: ["prop", "frc", "orb"],
-		position: { label: "Counterweight distance", hint: "from the Moon's centre", unit: "km", value: DEFAULT_CW[side], min: 1 },
+		position: { label: "Counterweight altitude", hint: "above the mean radius", unit: "km", value: DEFAULT_CW[side], min: 0 },
 		balance: side,
 		names: near ? { in: "Moon side", out: "Earth side" } : { in: "Moon side", out: "Far side" },
 		pull: near ? { in: "toward the Moon", out: "toward Earth" } : { in: "toward the Moon", out: "away from the Moon" } });
-	cw.posNote.textContent = "Must sit beyond " + side + ", " + num(rBkm, 0) + " km from the Moon's centre (" + num(hBkm, 0) + " km altitude), so it pulls the structure up.";
+	cw.posNote.textContent = "Must sit above " + side + ", " + num(hBkm, 0) + " km altitude, so it pulls the structure up.";
 
 	// ---------- result cards ----------
 	var propCard = shell.addCard({ id: "prop", tab: "arch", side: "out", title: "Cable properties", short: "Cable", color: C.core });
@@ -144,7 +145,7 @@ export function mountMoonLagrangeElevator(root, opts) {
 
 	function calc() {
 		var m = mat.read(moon.GM / (Number(moon.radius.equator) * Number(moon.radius.equator)));
-		var rCW = field_(cw.posIn, DEFAULT_CW[side]) * 1e3;
+		var rCW = Rmean + field_(cw.posIn, DEFAULT_CW[side]) * 1e3;
 
 		// Orbit after release depends on the position alone.
 		releaseCard(rCW);
@@ -154,7 +155,7 @@ export function mountMoonLagrangeElevator(root, opts) {
 		if (!ok) {
 			shell.setAlerts([{ at: cw.posIn, text: rCW > field.rBalance
 				? "The counterweight must sit between L1 and Earth, where the net force on it points toward Earth."
-				: "The counterweight must sit beyond " + side + ", " + num(rBkm, 0) + " km from the Moon's centre, to pull the structure up." }]);
+				: "The counterweight must sit above " + side + ", " + num(hBkm, 0) + " km altitude, to pull the structure up." }]);
 			cw.blank(); blank(cableLines);
 			propCard.setSummary("—"); frcCard.setSummary("—");
 			return;

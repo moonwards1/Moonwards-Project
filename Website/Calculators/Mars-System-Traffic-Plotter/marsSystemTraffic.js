@@ -946,14 +946,14 @@ function buildElevatorCard() {
 	r.safety.step = "0.1";
 	r.safetyLabel = r.safety.previousSibling;
 	var a3 = c.body.appendChild(el("div", "mst-fieldpair"));
-	r.rcw = numberField(a3, "mst-elev-rcw", "Counterweight at (km)", set("rCW", 1e3));
+	r.cwAlt = numberField(a3, "mst-elev-cwalt", "Counterweight altitude (km)", function (v) { if (isFinite(v)) { P.rCW = R_MARS + v * 1e3; refresh(); } });
 	r.mass = numberField(a3, "mst-elev-mass", "Its mass (kt)", function (v) { P.cwMass = isFinite(v) && v > 0 ? v * 1e6 : null; refresh(); });
 	var a4 = c.body.appendChild(el("div", "mst-fieldpair mst-tilt-line"));
 	r.flowIn = numberField(a4, "mst-elev-flow", "Cargo flow up (kg/s)", set("cargoFlow", 1));
 	r.flowIn.min = 0;
 	r.flowYear = a4.appendChild(el("div", "mst-field mst-muted mst-flow-year"));
 	r.error = c.body.appendChild(el("div", "mst-error"));
-	c.body.appendChild(el("div", "mst-muted", "The anchor starts at the summit of Olympus Mons; the ground's own height is left out. The counterweight's distance is from Mars's centre. Leave its mass empty for the one that holds the cable and its track up three times over."));
+	c.body.appendChild(el("div", "mst-muted", "The anchor starts at the summit of Olympus Mons; the ground's own height is left out. The counterweight's altitude is above Mars's mean radius. Leave its mass empty for the one that holds the cable and its track up three times over."));
 
 	var ro = c.body.appendChild(el("div", "mst-readouts"));
 	r.length = readout(ro, "Tether length");
@@ -978,7 +978,7 @@ function buildElevatorCard() {
 	r.leanPeak = readout(lr, "Peak tension, loaded");
 	r.leanLimit = readout(lr, "Most flow this tether carries");
 	r.leanNote = c.body.appendChild(el("div", "mst-guide"));
-	c.body.appendChild(el("div", "mst-muted", "Cargo climbing the tether is brought up to the speed of the ground beneath it, and the tether does that by pushing it east; the cargo pushes the tether west in return. The tether stands nearly as a turn of the whole of it about Mars's axis, west of its anchor's meridian, held by the sideways part of the tension at the anchor. The cargo's weight also bows the bottom of the tether down toward the ground; by the most flow the two together have brought it down nearly to the ground. Worked out in full in three dimensions, the counterweight held at its distance. Everything below is with the cargo aboard: the drawing, Phobos's clearance, Deimos's crossings and the hanging skyhook's passes. Climbers at "
+	c.body.appendChild(el("div", "mst-muted", "Cargo climbing the tether is brought up to the speed of the ground beneath it, and the tether does that by pushing it east; the cargo pushes the tether west in return. The tether stands nearly as a turn of the whole of it about Mars's axis, west of its anchor's meridian, held by the sideways part of the tension at the anchor. The cargo's weight also bows the bottom of the tether down toward the ground; by the most flow the two together have brought it down nearly to the ground. Worked out in full in three dimensions, the counterweight held at its altitude. Everything below is with the cargo aboard: the drawing, Phobos's clearance, Deimos's crossings and the hanging skyhook's passes. Climbers at "
 		+ num(TRAFFIC.vFull) + " m/s; the flow is net, up less down."));
 
 	c.body.appendChild(el("div", "mst-subhead", "Keeping clear of Phobos"));
@@ -1047,7 +1047,7 @@ function fillElevatorCard() {
 	r.included.checked = on;
 	elevCard.el.classList.toggle("mst-card-off", !on);
 	show(r.lat, String(P.lat)); show(r.lon, String(P.lon)); show(r.safety, String(P.safety));
-	show(r.rcw, kmField(P.rCW)); show(r.mass, P.cwMass == null ? "" : String(Math.round(P.cwMass / 1e3) / 1e3));
+	show(r.cwAlt, String(Math.round(P.rCW - R_MARS) / 1e3)); show(r.mass, P.cwMass == null ? "" : String(Math.round(P.cwMass / 1e3) / 1e3));
 	show(r.flowIn, String(P.cargoFlow));
 	r.flowYear.textContent = isFinite(P.cargoFlow) ? num(P.cargoFlow * 365.25 * DAY / 1e6, P.cargoFlow < 10 ? 1 : 0) + " kt a year · " + num(P.cargoFlow * 86.4, 0) + " t a day" : "";
 	r.mass.placeholder = ok && P.cwMass == null ? num(fig.cwMass / 1e6, 1).replace(/,/g, "") : "";
@@ -1058,7 +1058,7 @@ function fillElevatorCard() {
 	r.lat.classList.toggle("mst-bad", code === "lat-range" || code === "phobos");
 	r.lon.classList.toggle("mst-bad", code === "lon-range");
 	r.safety.classList.toggle("mst-bad", code === "safety-range" || code === "phobos");
-	r.rcw.classList.toggle("mst-bad", code === "cw-range" || code === "no-landing");
+	r.cwAlt.classList.toggle("mst-bad", code === "cw-range" || code === "no-landing");
 	r.mass.classList.toggle("mst-bad", code === "mass-range");
 	r.flowIn.classList.toggle("mst-bad", code === "flow-range" || code === "flow-limit");
 	var all = [r.length, r.peak, r.hold, r.cable, r.cw, r.depart, r.cwOff, r.release, r.zPhobos, r.phClear, r.cap,

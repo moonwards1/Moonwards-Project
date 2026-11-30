@@ -147,8 +147,8 @@
  *
  * ---- PARAM SPEC -----------------------------------------------------------
  *
- *   { name, label, unit, kind, step, spinStep, scale, decimals, min, max, roles, labelFor,
- *     options, showWhen }
+ *   { name, label, unit, kind, step, spinStep, scale, offset, decimals, min, max, roles,
+ *     labelFor, options, showWhen }
  *
  *   kind      "number" (a numeric field); "choice" (a dropdown of `options`,
  *             [{ value, label }], storing the value as given); "slider" (a range control whose
@@ -166,8 +166,11 @@
  *             (which also sizes the paired range control's own drag
  *             granularity). Shift scales it to a tenth, Ctrl to a hundredth
  *             (platform-roles.js's attachModifierStep). Defaults to `step`.
- *   scale     stored SI value = shown value × scale (altitudes are stored in
- *             metres and shown in km, so scale is 1e3). Default 1.
+ *   scale     stored SI value = shown value × scale + offset (altitudes are
+ *             stored in metres and shown in km, so scale is 1e3). Default 1.
+ *   offset    SI, or fn(params) -> SI; default 0. For a value stored as a
+ *             distance from the body's centre and shown as an altitude, the
+ *             body's radius (the space elevators' counterweight).
  *   decimals  digits shown. Default 0.
  *   min, max  a "slider"'s range, in shown units; either may instead be
  *             fn(params) -> number, re-asked after every change to the stage,
@@ -261,14 +264,18 @@ export function paramsForRole(spec, role) {
 	});
 }
 
-// A param's stored SI value as the card shows it, and back again.
-export function paramToDisplay(param, stored) {
+// A param's stored SI value as the card shows it, and back again. `params` is
+// the stage's full set, read by an offset that depends on it.
+function offsetOf(param, params) {
+	return (typeof param.offset === "function" ? param.offset(params) : param.offset) || 0;
+}
+export function paramToDisplay(param, stored, params) {
 	var scale = param.scale || 1;
 	var decimals = param.decimals || 0;
-	return +(stored / scale).toFixed(decimals);
+	return +((stored - offsetOf(param, params)) / scale).toFixed(decimals);
 }
-export function paramFromDisplay(param, shown) {
-	return shown * (param.scale || 1);
+export function paramFromDisplay(param, shown, params) {
+	return shown * (param.scale || 1) + offsetOf(param, params);
 }
 
 // Per-(World, stage) cache of the last computed result, for the card readouts

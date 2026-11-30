@@ -238,13 +238,14 @@ function figure(p) {
 	if (p.cwMass != null && !(p.cwMass > 0)) { return fail("mass-range", "The counterweight's mass must be more than nothing; leave it empty for the usual one."); }
 	if (!(isFinite(p.cargoFlow) && p.cargoFlow >= 0)) { return fail("flow-range", "The cargo flow up the tether must be zero or more."); }
 	if (!(p.rCW > SYS.rStat && p.rCW <= CW_MAX)) {
-		return fail("cw-range", "The counterweight must be between " + kmText(SYS.rStat) + " from Mars's centre (areostationary orbit, beyond which it pulls outward) and " + kmText(CW_MAX) + ".");
+		return fail("cw-range", "The counterweight's altitude must be above " + kmText(SYS.rStat - R_MARS) + " (areostationary orbit, beyond which it pulls outward) and no more than "
+			+ Math.floor((CW_MAX - R_MARS) / 1e3).toLocaleString("en-US") + " km.");
 	}
 	var side = p.lat < 0 ? -1 : 1, anchor = MEL.anchor(SYS, Math.abs(p.lat), 0);
 	var sized = MEL.sizeStructure(SYS, { lat: anchor.lat, rA: anchor.r, rCW: p.rCW, density: m.density, sigmaEff: m.strength / p.safety, mass: p.cwMass });
 	if (!sized.ok) {
-		return fail("no-landing", sized.why === "inside" ? "The counterweight must sit beyond areostationary orbit to pull the structure up."
-			: "No counterweight at this distance makes the tether land at the anchor.");
+		return fail("no-landing", sized.why === "inside" ? "The counterweight must sit above areostationary orbit to pull the structure up."
+			: "No counterweight at this altitude makes the tether land at the anchor.");
 	}
 	var sol = sized.sol, de = SYS.deimos, ph = SYS.phobos;
 

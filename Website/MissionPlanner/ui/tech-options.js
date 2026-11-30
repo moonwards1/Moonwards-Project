@@ -31,6 +31,7 @@ import { platformAppliesTo } from "../modules/platform/platform-spec.js";
 import { SKYHOOK } from "../modules/skyhook/skyhook.js";
 import { L1_ELEVATOR, L2_ELEVATOR } from "../modules/elevator/elevator.js";
 import { SPACE_ELEVATOR } from "../modules/space-elevator/space-elevator.js";
+import { PHOBOS_SKYHOOK } from "../modules/phobos-skyhook/phobos-skyhook.js";
 import { EQUATORIAL_ELEVATOR } from "../modules/equatorial-elevator/equatorial-elevator.js";
 
 // Does `opt` apply at `body`, in `list`? Built entries ask their platform;
@@ -50,6 +51,9 @@ export var DEPARTURE_TECH_OPTIONS = [
 	// The generic skyhook, which orbits any body (modules/skyhook).
 	{ id: "skyhook", label: "Skyhook", platform: SKYHOOK,
 	  moduleId: "orbital-skyhook", moduleUrl: "../modules/skyhook/skyhook-departure.js" },
+	// The skyhook hanging from Phobos (modules/phobos-skyhook). Mars only.
+	{ id: "phobos-skyhook", label: "Phobos skyhook", platform: PHOBOS_SKYHOOK,
+	  moduleId: "phobos-skyhook", moduleUrl: "../modules/phobos-skyhook/phobos-skyhook-departure.js" },
 	// The elevators through Earth–Moon L1, from the Moon's near side, and L2,
 	// from its far side (modules/elevator). Moon only: their platforms say so.
 	{ id: "l1-elevator", label: "L1 elevator", platform: L1_ELEVATOR,
@@ -81,10 +85,12 @@ export function techOptionsFor(body) {
 // The ARRIVAL technologies — same catalog shape, filtered against the adopted
 // plan's arrival body instead of the chain's base. The built entries are the
 // departure platforms in their arrival role: the skyhook's tether run in
-// reverse, and the space elevators catching on their tethers.
+// reverse, the Phobos skyhook, and the space elevators catching on their tethers.
 export var ARRIVAL_TECH_OPTIONS = [
 	{ id: "arrival-skyhook", label: "Skyhook", platform: SKYHOOK,
 	  moduleId: "arrival-skyhook", moduleUrl: "../modules/skyhook/skyhook-arrival.js" },
+	{ id: "arrival-phobos-skyhook", label: "Phobos skyhook", platform: PHOBOS_SKYHOOK,
+	  moduleId: "arrival-phobos-skyhook", moduleUrl: "../modules/phobos-skyhook/phobos-skyhook-arrival.js" },
 	{ id: "arrival-space-elevator", label: "Space elevator", platform: SPACE_ELEVATOR,
 	  moduleId: "arrival-space-elevator", moduleUrl: "../modules/space-elevator/space-elevator-arrival.js" },
 	{ id: "arrival-equatorial-elevator", label: "Space elevator", platform: EQUATORIAL_ELEVATOR,

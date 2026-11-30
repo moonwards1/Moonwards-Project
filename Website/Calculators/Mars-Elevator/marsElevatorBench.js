@@ -21,6 +21,7 @@
 // the westward lean of one-way traffic.
 
 import { Const } from "../../Shared/constants.js";
+import { systems } from "../../Shared/orbit.js";
 import { CalcShell, ShellColors as C } from "../../Shared/calc-shell.js";
 import { addMaterialCard } from "../../Shared/material-card.js";
 import { addCounterweightCard } from "../../Shared/counterweight-card.js";
@@ -29,8 +30,9 @@ import { MarsElevator as ME } from "./marsElevatorModel.js";
 
 var TRACK_MIN = 0.4;        // kg/m, track minimum gauge everywhere
 var TRACK_GRAV = 1.2;       // kg/m at the anchor, traction reinforcement ∝ local gravity
-var DEFAULT = { lat: 18.65, height: 21.9, rCW: 51000, tilt: 0.93, band: 100, dodge: 60,
+var DEFAULT = { lat: 18.65, height: 21.9, cwAlt: 47610.5, tilt: 0.93, band: 100, dodge: 60,
 	from: 400, to: 800, cycles: 6, vFull: 200, vSlow: 20, mdot: 1 };
+var R_MARS = +systems.get("Mars").radius;   // m; the counterweight's altitude is above this
 var VE_CHEM = 8000, VE_ION = 50000;   // m/s, backup thrusters' exhaust speeds
 var DEG = Math.PI / 180, YEAR = 365.25 * 86400;
 // The tether must leave the anchor at least this far above horizontal. A
@@ -112,12 +114,12 @@ export function mountMarsElevator(root, opts) {
 	var lTaperC = mat.addTaperLine("Taper ratio (peak / counterweight)");
 
 	var cw = addCounterweightCard(shell, { id: "cw", tab: "arch", feeds: ["prop", "frc", "geo", "orb", "haz", "swg", "pmp", "lean"],
-		position: { label: "Counterweight distance", hint: "from Mars's centre", unit: "km", value: DEFAULT.rCW, min: 1 },
+		position: { label: "Counterweight altitude", hint: "above the mean radius", unit: "km", value: DEFAULT.cwAlt, min: 0 },
 		balance: "areostationary orbit",
 		names: { in: "Mars side", out: "Outward" },
 		pull: { in: "toward Mars", out: "away from Mars" } });
-	cw.posNote.textContent = "Beyond areostationary orbit (" + num(sys.rStat / 1e3, 0) + " km from Mars's centre). Inside " + num(deimosFloor / 1e3, 0) +
-		" km Deimos never meets the tether; beyond Deimos's orbit it crosses the tether's line and some passes need a dodge. Station altitudes are above the anchor's distance from Mars's centre.";
+	cw.posNote.textContent = "Above areostationary orbit (" + num((sys.rStat - R_MARS) / 1e3, 0) + " km altitude). Below " + num((deimosFloor - R_MARS) / 1e3, 0) +
+		" km altitude Deimos never meets the tether; beyond Deimos's orbit it crosses the tether's line and some passes need a dodge. Station altitudes are measured from the anchor's distance from Mars's centre, not from the mean radius.";
 
 	var dodCard = shell.addCard({ id: "dod", tab: "arch", side: "in", title: "Deimos dodge", short: "Dodge", color: C.rust, feeds: ["haz", "swg", "pmp"] });
 	var tiltIn = shell.numberField(dodCard, { label: "Deimos's tilt", hint: "to Mars's equator", unit: "°", value: DEFAULT.tilt, step: "0.01", min: 0, max: 10 });
@@ -211,7 +213,7 @@ export function mountMarsElevator(root, opts) {
 		lAncR.set(num(a.r / 1e3, 1));
 		ancCard.setSummary(num(Math.abs(a.lat / DEG), 2) + "°" + (a.lat >= 0 ? "N" : "S") + " · " + num(field_(hIn, DEFAULT.height), 1) + " km up");
 		var m = mat.read(sys.GM / (a.r * a.r));
-		var rCW = field_(cw.posIn, DEFAULT.rCW) * 1e3;
+		var rCW = R_MARS + field_(cw.posIn, DEFAULT.cwAlt) * 1e3;
 		var mdot = field_(mdotIn, DEFAULT.mdot);
 		lMdotYr.set(num(mdot * YEAR / 1e6, 1));
 		trfCard.setSummary(num(field_(fromIn, DEFAULT.from), 0) + "–" + num(field_(toIn, DEFAULT.to), 0) + " km · " + num(mdot, 1) + " kg/s");
@@ -228,7 +230,7 @@ export function mountMarsElevator(root, opts) {
 			shell.setAlerts([{ at: at || cw.posIn, text: text }]); cw.blank(); blank(tetherLines.concat(dodgeLines, pumpLines, lModes, [lLean]));
 			[propCard, frcCard, geoCard, hazCard, swgCard, pmpCard, leanCard].forEach(function (c) { c.setSummary("—"); });
 		}
-		if (!(rCW > sys.rStat)) { fail("The counterweight must sit beyond areostationary orbit, " + num(sys.rStat / 1e3, 0) + " km from Mars's centre, to pull the structure up."); return; }
+		if (!(rCW > sys.rStat)) { fail("The counterweight must sit above areostationary orbit, " + num((sys.rStat - R_MARS) / 1e3, 0) + " km altitude, to pull the structure up."); return; }
 
 		// The bare cable's shape doesn't depend on the counterweight: solve it,
 		// estimate the counterweight from the track's pull along it, then
@@ -242,7 +244,7 @@ export function mountMarsElevator(root, opts) {
 			sol = solve(a, m, rCW, M);
 		}
 		if (!sol.ok) {
-			fail("No tether from this counterweight lands at " + num(Math.abs(a.lat / DEG), 2) + "° " + (a.lat >= 0 ? "N" : "S") + ": it swings past the pole instead. Move the anchor nearer the equator or the counterweight farther out.", latIn);
+			fail("No tether from this counterweight lands at " + num(Math.abs(a.lat / DEG), 2) + "° " + (a.lat >= 0 ? "N" : "S") + ": it swings past the pole instead. Move the anchor nearer the equator or raise the counterweight.", latIn);
 			return;
 		}
 		lastZ = sol.zCW;
@@ -276,7 +278,7 @@ export function mountMarsElevator(root, opts) {
 			M = settled.M;
 			if (done) break;
 		}
-		if (!sol.ok || !settled) { lastM = NaN; fail("No counterweight at this distance makes the tether land at the anchor."); return; }
+		if (!sol.ok || !settled) { lastM = NaN; fail("No counterweight at this altitude makes the tether land at the anchor."); return; }
 		if (Math.abs(sol.M - M) > 1e-5 * M) sol = solve(a, m, rCW, M, stations);
 		lastM = M; lastZ = sol.zCW;
 

@@ -10,6 +10,7 @@ import { evaluateChain, baseState, planeBasis, emptyChain, appendElement, applyE
 import { OrbitalMath as O } from "../math-utils.js";
 import { LunarEphemeris as LE } from "../lunar-ephemeris.js";
 import { systems } from "../orbit.js";
+import { moonSkyhookFigures, skyhookAt, tetherPointState } from "../moon-skyhook.js";
 
 test("Moon+skyhook chain reproduces the tether release kinematics exactly", () => {
 	// The worked-example skyhook geometry (the lunar-skyhook module's own
@@ -216,4 +217,19 @@ test("a rotor with an axial offset turns on a circle stood off its plane, with t
 		var spin = O.vScale(n, 7e-5);
 		assert.ok(O.vMag(O.vSub(b.v, O.vCross(spin, b.r))) < 1e-6);
 	});
+});
+
+test("a line measured from the partner is a point of a tether hanging from Phobos", () => {
+	var jd = 2462000.3;
+	var fig = moonSkyhookFigures("Phobos", { footAlt: 300e3, topAlt: 12000e3, relAlt: 12000e3 });
+	assert.ok(fig.ok);
+	var want = tetherPointState(skyhookAt(fig, jd), fig.sRel);
+	var got = evaluateChain(appendElement(emptyChain("Mars"), lineElement("Mars", "Phobos", fig.sRel, "partner")), jd);
+	for (var k = 0; k < 3; k++) {
+		assert.ok(Math.abs(got.r[k] - want.r[k]) < 1e-3, "r[" + k + "]");
+		assert.ok(Math.abs(got.v[k] - want.v[k]) < 1e-9, "v[" + k + "]");
+	}
+	// Phobos itself is in Mars's frame, as the Moon is in Earth's.
+	var ph = baseState("Phobos", jd);
+	assert.ok(Math.abs(O.vMag(ph.r) - 9376e3) < 200e3);
 });

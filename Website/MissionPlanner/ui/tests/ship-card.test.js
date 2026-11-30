@@ -224,6 +224,13 @@ test("bPlaneLayout: a pass beyond the square becomes an outward edge arrow", () 
 	assert.ok(Math.abs(b1.x + b2.x) < 1e-9 && Math.abs(b1.x) > 1);
 });
 
+test("bPlaneLayout: an impact (no altitude) draws neither dot nor arrow", () => {
+	var lay = bPlaneLayout(45, null, 72);
+	assert.equal(lay.ship, null);
+	assert.equal(lay.arrow, null);
+	assert.deepEqual(lay.rings, [30, 42, 54, 66]);
+});
+
 test("approachRows: a pass states its altitude and the speed there", () => {
 	var rows = approachRows({ altitudeKm: 14416.4, speedKms: 7.523, impacts: false });
 	assert.deepEqual(rows.map(r => [r.label, r.value, r.warn]), [

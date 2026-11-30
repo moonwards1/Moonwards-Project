@@ -305,8 +305,8 @@ export function bearingPoint(angleDeg, radius) {
 // altitude is to scale.
 export var BPLANE_SCALE = { bodyR: 18, ring0: 30, ringStep: 12, ringKm: 10000, shipR: 4 };
 
-// Radius in px at which a pass `altitudeKm` above the surface is drawn. Below
-// the surface (an impact) it falls inside the disc, floored at the centre.
+// Radius in px at which a pass `altitudeKm` above the surface is drawn,
+// floored at the centre.
 export function altitudeRadius(altitudeKm, scale) {
 	scale = scale || BPLANE_SCALE;
 	var perPx = scale.ringKm / scale.ringStep;
@@ -339,10 +339,14 @@ export function approachRows(model) {
 //   arrow — when the dot is off the square: a triangle at the edge on the
 //           ship's bearing, pointing away from the body, as three points
 //           [{x, y}, ...] (tip first); otherwise null
+// A null altitudeKm (an impact: there is no pass to mark) gives neither.
 export function bPlaneLayout(angleDeg, altitudeKm, half, scale) {
 	scale = scale || BPLANE_SCALE;
 	var rings = [];
 	for (var r = scale.ring0; r <= half - 1; r += scale.ringStep) { rings.push(r); }
+	if (altitudeKm == null || !isFinite(altitudeKm)) {
+		return { rings: rings, ship: null, arrow: null };
+	}
 	var rr = altitudeRadius(altitudeKm, scale);
 	// The dot fits if all of it does. The square's corners reach further than
 	// its half-width, but the rings stop at the inscribed circle and so does
@@ -858,7 +862,8 @@ export function createShipCard(opts) {
 	}
 
 	// The approach square: where around the destination the ship passes, and
-	// how high. model: { angleDeg, altitudeKm, spin, label } or null. `spin`
+	// how high. model: { angleDeg, altitudeKm, impacts, spin, label } or null.
+	// An impacting flight (impacts true) draws no ship marker. `spin`
 	// (optional) is spinLayout's result, drawn on the body disc: the near half
 	// of the equator, and the prograde half of the disc lighter. angleDeg is the
 	// bearing in the B-plane (Shared/math-utils.js's bPlane), clockwise from
@@ -875,7 +880,7 @@ export function createShipCard(opts) {
 		// px and BPLANE_SCALE's figures are the drawn sizes. The card is shown
 		// whenever this runs, so the size is known; 144 is its usual value.
 		var C = (bPlaneEl.clientWidth || 144) / 2;
-		var lay = bPlaneLayout(model.angleDeg, model.altitudeKm, C);
+		var lay = bPlaneLayout(model.angleDeg, model.impacts ? null : model.altitudeKm, C);
 		var ns = "http://www.w3.org/2000/svg";
 		var svg = document.createElementNS(ns, "svg");
 		svg.setAttribute("viewBox", "0 0 " + (C * 2) + " " + (C * 2));
@@ -914,7 +919,7 @@ export function createShipCard(opts) {
 		}
 		if (lay.ship) {
 			node("circle", { cx: C + lay.ship.x, cy: C + lay.ship.y, r: lay.ship.r, fill: "#f2f6ff" });
-		} else {
+		} else if (lay.arrow) {
 			node("polygon", { fill: "#f2f6ff", points: lay.arrow.map(function (q) {
 				return (C + q.x).toFixed(2) + "," + (C + q.y).toFixed(2);
 			}).join(" ") });

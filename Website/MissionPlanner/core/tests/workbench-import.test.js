@@ -3,8 +3,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readWorkbenchDesign, workbenchConfigs, importsFromWorkbench } from "../workbench-import.js";
-import { anchorConfig } from "../../../Shared/body-profiles.js";
-import { systems } from "../../../Shared/orbit.js";
 
 function hook(id, fields, v) { return { id: id, fam: "skyhook", v: v || "hanging", state: fields ? { fields: fields } : undefined }; }
 function design(bodies) { return JSON.stringify({ kind: "moonwards-design", version: 1, name: "t", bodies: bodies }); }
@@ -18,8 +16,9 @@ test("no saved design: nothing to import, and says why", function () {
 	assert.equal(readWorkbenchDesign("not json"), null);
 });
 
-test("only the skyhook and the Lagrange elevators import", function () {
+test("only the skyhooks and the Lagrange elevators import", function () {
 	assert.ok(importsFromWorkbench("skyhook"));
+	assert.ok(importsFromWorkbench("phobos-skyhook"));
 	assert.ok(importsFromWorkbench("l1-elevator"));
 	assert.ok(importsFromWorkbench("l2-elevator"));
 	assert.ok(!importsFromWorkbench("moon-platform"));
@@ -50,18 +49,20 @@ test("unsaved settings are skipped; repeated names are numbered", function () {
 	assert.match(workbenchConfigs(only, "skyhook", "release", "Earth").why, /aren't saved/);
 });
 
-test("Phobos skyhook: its balance point is Phobos's orbit", function () {
-	var d = readWorkbenchDesign(design([{ body: "Mars", inst: [hook("p", HOOK, "phobos")] }]));
-	var c = workbenchConfigs(d, "skyhook", "release", "Mars").configs[0];
+test("Phobos skyhook: fills the Phobos skyhook card with its foot and top, not the free skyhook's", function () {
+	var f = Object.assign({}, HOOK, { "geo/Foot altitude": "260", "geo/Top altitude": "9200" });
+	var d = readWorkbenchDesign(design([{ body: "Mars", inst: [hook("p", f, "phobos")] }]));
+	var c = workbenchConfigs(d, "phobos-skyhook", "release", "Mars").configs[0];
 	assert.equal(c.label, "Phobos skyhook");
-	assert.equal(c.params.comAlt, anchorConfig("Phobos").centre * 1e3);
+	assert.deepEqual(c.params, { footAlt: 260e3, topAlt: 9200e3, relAlt: 9200e3 });
+	assert.deepEqual(workbenchConfigs(d, "phobos-skyhook", "catch", "Mars").configs[0].params, { footAlt: 260e3, topAlt: 9200e3 });
+	assert.equal(workbenchConfigs(d, "skyhook", "release", "Mars").configs.length, 0);
 });
 
-test("L1 elevator: counterweight distance to altitude, release at the counterweight", function () {
-	var e = { id: "e", fam: "elevator", v: "l1", state: { fields: { "cw/Counterweight distance": "222100" } } };
+test("L1 elevator: the counterweight altitude, released from there", function () {
+	var e = { id: "e", fam: "elevator", v: "l1", state: { fields: { "cw/Counterweight altitude": "220000" } } };
 	var d = readWorkbenchDesign(design([{ body: "Moon", inst: [e] }]));
 	var c = workbenchConfigs(d, "l1-elevator", "release", "Moon").configs[0];
-	var alt = 222100e3 - Number(systems.get("Moon").radius);
-	assert.deepEqual(c.params, { cwAlt: alt, relAlt: alt });
+	assert.deepEqual(c.params, { cwAlt: 220000e3, relAlt: 220000e3 });
 	assert.equal(workbenchConfigs(d, "l2-elevator", "release", "Moon").configs.length, 0);
 });

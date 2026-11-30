@@ -253,8 +253,8 @@ rotation by Kepler's law, the Lagrange point where $g(r)=0$).
 - **Inputs:** Tether materials (the shared card; mature CNT ×3), and
   Counterweight & stations (`Shared/counterweight-card.js`, shared with the
   standard elevator):
-  - **Counterweight distance** from the Moon's centre (default 222,100 km for
-    L1, 100,000 km for L2).
+  - **Counterweight altitude** above the Moon's mean radius (default
+    220,362.9 km for L1, 98,262.9 km for L2).
   - **Counterweight mass** in kilotonnes. Empty, it takes the mass for 3×.
     Below 1.5× it is raised to 1.5×, and the card says so; below 3× a small
     warning stays.
@@ -276,4 +276,4 @@ rotation by Kepler's law, the Lagrange point where $g(r)=0$).
   it lies below a 122 km interface, the entry angle and peak deceleration.
   From L2 it moves above circular speed, so release is the perigee; the card
   gives the apogee, or the hyperbolic excess speed when it escapes Earth
-  (beyond about 99,000 km from the Moon). The Moon's pull is left out.
+  (above about 96,200 km altitude). The Moon's pull is left out.

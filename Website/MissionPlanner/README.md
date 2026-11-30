@@ -377,11 +377,29 @@ never when it started.
   and states whether that release leaves Earth by itself; there is no escape
   gate, since a bound release is still a departure a waypoint can finish. It
   shares its chain with no other carrier (the platform's `alone`).
+- **`modules/phobos-skyhook/`** — the Phobos skyhook TECHNOLOGY PLATFORM,
+  both roles, Mars only: a tether built on Phobos, hanging toward Mars and
+  reaching up away from it along the line through Phobos, on Phobos's real
+  eccentric, tilted orbit (`Shared/moon-skyhook.js`, the Mars System Traffic
+  Plotter's model). The card sets the foot and top, as altitudes at Phobos's
+  mean distance, and on a release the release point on the upper tether and
+  the **release time**: Phobos fixes where the tether points, so the time is
+  the aim, moving the departure leg's release epoch up to half an orbit of
+  Phobos (3.83 h) either way, as the Mars space elevator's does. In the
+  chain it is a line element from Mars, measured on from Phobos. A release
+  below where the tether reaches escape (~8,420 km up) is refused. The space
+  elevator's limit on its top, which the traffic plotter applies, is not
+  applied here. `phobos-skyhook-departure.js` registers the carrier
+  `phobos-skyhook` (`alone`); `phobos-skyhook-arrival.js` the terminal
+  `arrival-phobos-skyhook`: a catch within 1 km anywhere from foot to top,
+  following the arc against the tether as Phobos carries it round, at that
+  point's speed; a pass through Phobos itself is no catch. The workbench's
+  Phobos skyhook imports into it (foot, top, release deck or top).
 - **`modules/space-elevator/`** — the Mars space elevator TECHNOLOGY
   PLATFORM, both roles, Mars only: the off-equator tether the Mars System
   Traffic Plotter draws (`Shared/mars-elevator.js`), with its design controls
   (anchor latitude and longitude, cable and safety factor, counterweight
-  distance and mass, cargo flow up, which leans it west), standing at rest
+  altitude and mass, cargo flow up, which leans it west), standing at rest
   (the Deimos dodges are the plotter's). `space-elevator-departure.js`
   registers the carrier `space-elevator`: a point of the tether, a rotor about
   Mars's pole stood off the equator, let go at its release altitude (refused
@@ -401,8 +419,8 @@ never when it started.
   a counterweight. Offered where the body has a spin pole and prime meridian
   in `orbit.js` and its synchronous orbit is well clear of the ground and
   inside its Hill sphere — Ceres and Vesta; Mars keeps its off-equator
-  elevator, and Earth is left out. The card sets the counterweight distance
-  (default twice synchronous radius), the release altitude (refused below
+  elevator, and Earth is left out. The card sets the counterweight altitude
+  (default twice synchronous radius from the centre), the release altitude (refused below
   escape, ∛2 × synchronous radius) and the **release time**, which aims it as
   the Mars elevator's does, over one sidereal day of the body. Module ids
   `equatorial-elevator` and `arrival-equatorial-elevator`; it lets go on its
@@ -501,14 +519,15 @@ never when it started.
   phase is pinned to. The two roles
   cannot be one descriptor — the registry validates `accepts`/`emits`
   statically and `mission-view.js` identifies tech stages by those types.
-- **The import button** at the top right of a skyhook or L1/L2 elevator card
+- **The import button** at the top right of a skyhook, Phobos skyhook or L1/L2 elevator card
   brings in that facility's settings from the design saved on the home page's
   workbench (browser storage, `mw-design`). It is green when the saved design
   has a matching installation, with its settings saved, at the card's body;
   greyed otherwise, the reason in its tooltip. Several matches open a menu.
   `core/workbench-import.js` says which workbench field fills which param:
   a skyhook's balance point, and its release deck (when ticked) or top as the
-  release altitude, the top as a catch altitude; an elevator's counterweight,
+  release altitude, the top as a catch altitude; the Phobos skyhook's foot
+  and top, and its release deck or top; an elevator's counterweight,
   released from there. The release or catch phase is never imported. The
   button's state is read again when the saved design changes in another
   window or frame, and when this window regains focus.

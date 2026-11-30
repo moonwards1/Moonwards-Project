@@ -400,16 +400,20 @@ export function computeLeg(params, data) {
 	// pass. Runs through the same coastStretch (so a rendezvous encounter in
 	// progress at leg end completes on screen); the EMITTED end state is
 	// untouched — phases stay chains, the hand-off stays at legDays.
-	var overrun = [], overrunSegs = [];
+	// An impact on the overrun is kept as `overrunImpact`: the leg itself is
+	// unaffected, but the pass it shows is a hit, and a closest approach
+	// measured there is only where the trail stops at atmosphere entry.
+	var overrun = [], overrunSegs = [], overrunImpact = null;
 	if (!impact) {
 		var overrunDays = Math.min(60, Math.max(15, Math.round(p.legDays * 0.1)));
 		var over = { samples: overrun, segs: overrunSegs, events: [], quiet: true };
-		coastStretch(r, v, jd0 + p.legDays, p.legDays * DAY, overrunDays * DAY, over, inside);
+		overrunImpact = coastStretch(r, v, jd0 + p.legDays, p.legDays * DAY, overrunDays * DAY,
+			over, inside).impact;
 	}
 
 	var leg = { ok: true, jd0: jd0, samples: out.samples, segs: out.segs,
 	            end: { r: r, v: v, jd: jdEnd }, impact: impact, overrun: overrun,
-	            overrunSegs: overrunSegs,
+	            overrunSegs: overrunSegs, overrunImpact: overrunImpact,
 	            events: out.events, totalDv: totalDv, miss: miss };
 
 	// THE DESTINATION'S PASS IS REPORTED FROM THE MEASUREMENT, not from whichever
@@ -513,6 +517,14 @@ export function stateAtElapsedDrawn(leg, t) {
 // so a caller wanting the approach geometry (the ship card's B-plane square)
 // takes it from here rather than re-deriving a state the scan already had.
 // Pure; Node-tested.
+// The impact on `body` the drawn flight ends in — the leg's own, or one on
+// its display overrun past the leg's end — or null.
+export function impactOn(leg, body) {
+	if (!leg) { return null; }
+	var hit = leg.impact || leg.overrunImpact || null;
+	return hit && hit.body === body ? hit : null;
+}
+
 export function nearestApproach(leg, body) {
 	if (!leg || !leg.ok || !body) { return null; }
 	var sys = systems.get(body);
@@ -748,6 +760,7 @@ export default {
 	legFor: legFor,
 	stateAtElapsed: stateAtElapsed,
 	nearestApproach: nearestApproach,
+	impactOn: impactOn,
 	sweptAnglesOf: sweptAnglesOf,
 	placeAtSweptAngles: placeAtSweptAngles,
 

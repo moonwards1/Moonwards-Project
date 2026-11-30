@@ -308,7 +308,9 @@ Station-keeping reads that balance: the reboost thrust is the balance's net thru
 
 ### A moon-anchored skyhook: the moon is the anchor station
 
-A skyhook anchored on a moon (`ANCHORS`, today Phobos) is the hanging-skyhook model with the moon as the anchor: the balance point is the moon's orbit, the two halves need not balance, and the moon's orbit shifts by Δ = F / (3ω²M) under the net pull. The tether rides the moon's eccentric orbit, so the foot floor is the primary's floor plus that swing, and the top stays below the next moon out at its periapsis, less the swing. Why: the moon outweighs any tether by many orders of magnitude (Phobos: a few metres of shift for the opening design), so an anchor-station balance would only add a meaningless input.
+A skyhook anchored on a moon (`ANCHORS`, today Phobos; `Shared/moon-skyhook.js`) is the hanging-skyhook model with the moon as the anchor: the balance point is the moon's orbit, the two halves need not balance, and the moon's orbit shifts by Δ = F / (3ω²M) under the net pull. The tether rides the moon's eccentric orbit, so the foot floor is the primary's floor plus that swing, and the top stays below the next moon out at its periapsis, less the swing. Why: the moon outweighs any tether by many orders of magnitude (Phobos: a few metres of shift for the opening design), so an anchor-station balance would only add a meaningless input.
+
+In a departure chain it is a `kinematic-chain.js` line element from the planet to the moon, measured on from the moon (`from: "partner"`), so the release point rises and falls with the moon as well as turning with the line; it has no phase control and is aimed by its release time. Why: the moon's real position fixes where the tether points.
 
 ### Lagrange elevators ride the Earth–Moon line, and their Lagrange point slides along it
 
@@ -362,6 +364,10 @@ The elevator's sizing is `MarsElevator.sizeStructure` (`Calculators/Mars-Elevato
 ### The hanging skyhook at Mars is timed against the space elevator's tether too
 
 The elevator's tether passes through the plane of the hanging skyhook's orbit twice a Mars day (counted against the skyhook's node line), and each is a pass like one of the Phobos tether's: `core/clearance.js` walks both, and a sidestep is chosen for how long it puts off the next close pass of either. A period with a whole number of orbits to one Mars day or two holds the timing against the elevator as a Phobos resonance does against Phobos; no period does both, so a hanging tether sharing heights with both needs sidesteps for one of them. A tilt within 10° above the elevator tether's latitudes at the shared heights is refused; one at least 3° below them never meets it and needs no timing. Every facility has an "In the design" tick, the Phobos skyhook included, so any two can be modelled without the third.
+
+### A space elevator's counterweight is shown and set as an altitude
+
+Every app gives the counterweight's position as its altitude above the body's mean radius: inputs, readouts and messages. The model code, the Mars elevator's saved flights and the planner's `rCW` params hold the distance from the centre (`rCW`), converted where it is shown (a planner param's `offset`); `cwAlt` params are altitudes. A workbench design's saved `cw/Counterweight distance` is read as `cw/Counterweight altitude` (`Home/design-model.js`). Why: altitude is how every other point on a tether is given. Station altitudes on the off-equator Mars workbench card are measured from the anchor's distance from the centre, about 26.5 km above the mean radius.
 
 ### The Mars elevator carries its cargo in a full 3-D equilibrium, the counterweight held at its distance
 

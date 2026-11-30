@@ -45,6 +45,16 @@ test("the plan's own hand-off flies its own mission", function () {
 	assert.ok(f.coastDv > 0, "the plan spends something on its waypoint");
 });
 
+// The preset's coast ends at the top of Mars's atmosphere and hits it just
+// past the leg's end, on the drawn overrun: that is an impact, not a pass at
+// the atmosphere's height.
+test("an impact just past the leg's end is reported as an impact", function () {
+	var f = deliveredFlight(specFor(planOf().dep));
+	assert.equal(f.pass.impacts, true);
+	assert.equal(f.pass.altitude, 0);
+	assert.ok(f.pass.vInf > 0 && f.pass.vInf < f.pass.speed);
+});
+
 // The whole reason this module exists: the plan's hand-off and the technology's
 // are different points, and they arrive in different places.
 test("an offset exit point flies somewhere else entirely", function () {

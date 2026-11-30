@@ -11,7 +11,7 @@
  *
  * THE TETHER is Shared/mars-elevator.js's, the one the Mars System Traffic
  * Plotter draws, with the same design controls: the anchor's latitude and
- * longitude, the cable and its safety factor, the counterweight's distance
+ * longitude, the cable and its safety factor, the counterweight's altitude
  * and mass, and the cargo flowing up, which leans it west. Its shape, its
  * lean and its clearance of Phobos are worked out there; a design that
  * passes too near Phobos, or carries more than the tether can, is refused
@@ -152,7 +152,7 @@ export function escapeGate(geo) {
 		") — the ship would stay in orbit about Mars.",
 		{ values: { vRel: geo.vRel, vEscBody: geo.vEscBody, relAlt_km: (geo.rRel - geo.R) / 1e3 },
 		  fix: geo.rEsc ? "Raise the release altitude to at least ~" + Math.ceil((geo.rEsc - geo.R) / 1e5) * 100 + " km."
-			: "Set the counterweight farther out: no point of this tether moves at escape speed." });
+			: "Raise the counterweight: no point of this tether moves at escape speed." });
 }
 
 // The release point at Julian date jd: { r, v } from Mars's centre (ecliptic
@@ -324,8 +324,8 @@ export var SPACE_ELEVATOR = {
 		{ name: "lon", label: "anchor longitude", unit: "° E", step: 0.1, decimals: 2 },
 		{ name: "material", label: "cable", kind: "choice", options: MATERIAL_OPTIONS },
 		{ name: "safety", label: "safety factor", unit: "", step: 0.1, decimals: 2 },
-		{ name: "rCW", label: "counterweight distance", unit: "km from Mars's centre", scale: 1e3, step: 500,
-		  max: CW_MAX / 1e3 },
+		{ name: "rCW", label: "counterweight altitude", unit: "km", scale: 1e3, offset: R_MARS, step: 500, decimals: 1,
+		  max: (CW_MAX - R_MARS) / 1e3 },
 		{ name: "cwMass", label: "counterweight mass", unit: "kt", scale: 1e6, step: 10, decimals: 0 },
 		{ name: "cargoFlow", label: "cargo flow up", unit: "kg/s", step: 1, decimals: 0 },
 		{ name: "relAlt", label: "release altitude", unit: "km", scale: 1e3, kind: "slider",
