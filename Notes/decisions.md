@@ -12,7 +12,7 @@ Entries are chronological within each section, but not dated.
 
 ### Departure timeline
 
-The Departure slider spans the departure flight itself: pinned at the release epoch (the departure leg's `releaseJd`), ending at the estimated origin-SOI exit initially, and then at the calculated exit once an exit can be calculated. Same for every origin. 
+The Departure slider spans the departure flight itself: pinned at the release epoch (the departure leg's `releaseJd`), ending at the estimated origin-SOI exit initially, and then at the calculated exit once an exit can be calculated. Same for every origin. A carrier aimed by its release time (the space elevators) pins it instead at the earliest release its card can set (`release.earliest`): the release is a mark on the track, and the track stays put while the release time changes. The clock moves with the release, keeping its offset from it, so a playhead at the release stays at the start of the flight and the carrier is drawn turned to where it lets go. Before the release the ship rides the carrier (`stateAtJd` in `body-departure-leg.js`). Why: a track pinned at a moving release slid under the playhead with every change, and a clock left behind drew the tether where it no longer met the flight.
 
 ### Waypoint impulse controls, coast and arrival
 
@@ -349,7 +349,7 @@ A tilt under 20° or over 160° is refused while the tethers share altitudes: th
 
 ### Elsewhere, the space elevator stands on the equator at the prime meridian
 
-At a rocky body other than Mars (`modules/equatorial-elevator/`), the elevator is one straight tether anchored on the equator at the prime meridian, placed by the body's IAU rotation (`meridian` in `orbit.js`, `Shared/body-orientation.js`). It is offered only where `orbit.js` carries a spin pole and prime meridian, synchronous orbit clears the ground by 10%, and five times synchronous radius (the farthest counterweight) lies inside a third of the Hill sphere: Ceres and Vesta today. Earth is left out by choice, Mars because its moons cross the equator. It is aimed by its release time over one sidereal day, by the same `release.epoch` hook as the Mars elevator. Why the prime meridian: an anchor has to be somewhere on the ground for the hour to mean a direction, and the release-time sweep covers every direction, so any one longitude serves.
+At a rocky body other than Mars (`modules/equatorial-elevator/`), the elevator is one straight tether anchored on the equator at the prime meridian, placed by the body's IAU rotation (`meridian` in `orbit.js`, `Shared/body-orientation.js`). It is offered only where `orbit.js` carries a spin pole and prime meridian, synchronous orbit clears the ground by 10%, and the default counterweight (twice synchronous radius) lies inside a third of the Hill sphere: Ceres and Vesta today. The counterweight may be set anywhere out to that third of the Hill sphere, where the Sun's pull begins to rival the body's, and the release point anywhere up to the counterweight. Earth is left out by choice, Mars because its moons cross the equator. It is aimed by its release time over one sidereal day, by the same `release.epoch` hook as the Mars elevator. Why the prime meridian: an anchor has to be somewhere on the ground for the hour to mean a direction, and the release-time sweep covers every direction, so any one longitude serves.
 
 ### In the Mars system, the space elevator limits the Phobos tether, and dodges Deimos on the clock
 

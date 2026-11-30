@@ -388,7 +388,9 @@ never when it started.
   below escape speed). It turns with Mars, so its **release time** is its aim:
   the card moves the departure leg's release epoch up to half a sidereal day
   either side of where it stood when the elevator was added, and the whole
-  departure moves with it. It lets go on its own (`alone`).
+  departure moves with it. The Departure timeline starts at the earliest
+  release the card can set, so the release is a mark on it and the ship
+  rides the tether until then. It lets go on its own (`alone`).
   `space-elevator-arrival.js` registers the terminal `arrival-space-elevator`:
   the arrival arc followed in the tether's turning frame for its nearest pass,
   a catch within 1 km anywhere along the tether, at that point's speed; a miss

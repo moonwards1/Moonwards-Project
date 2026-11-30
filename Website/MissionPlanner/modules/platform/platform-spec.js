@@ -105,6 +105,11 @@
  *                          when the card is built, given the leg's release
  *                          epoch then (the base an epoch control measures
  *                          from), or null when nothing is missing.
+ *     earliest(params)     optional, with epoch: the earliest release epoch
+ *                          (JD) the card's release-time control can reach, or
+ *                          null. The Departure timeline starts there instead
+ *                          of at the release, so moving the release slides a
+ *                          mark along a timeline that stays put.
  *
  *   capture              the arrival half, or null:
  *     kind                 "rendezvous" — the ship meets moving hardware and
@@ -165,8 +170,10 @@
  *             metres and shown in km, so scale is 1e3). Default 1.
  *   decimals  digits shown. Default 0.
  *   min, max  a "slider"'s range, in shown units; either may instead be
- *             fn(params) -> number, asked once when the card is built, for a
- *             range that depends on the body (the equatorial elevator's).
+ *             fn(params) -> number, re-asked after every change to the stage,
+ *             for a range that depends on the body or on another control
+ *             (the equatorial elevator's release altitude, up to its
+ *             counterweight).
  *   roles     which roles show this control, e.g. ["release"]. Default both.
  *   labelFor  per-role label override, e.g. { catch: "catch altitude" }.
  *   showWhen  optional fn(params) -> bool: the control shows only while it

@@ -215,6 +215,14 @@ export function makeCarrier(spec, opts) {
 		// wants its own contribution (the mission report's departure tech Δv).
 		readoutFor: function (world, stageId) { return readoutCache.get(world, stageId); },
 
+		// The earliest release its card can set (the spec's release.earliest),
+		// or null: where the Departure timeline starts.
+		earliestRelease: function (params) {
+			if (!spec.release.earliest) { return null; }
+			var jd = spec.release.earliest(resolvePlatformParams(spec, params));
+			return (typeof jd === "number" && isFinite(jd)) ? jd : null;
+		},
+
 		// Lets go on its own (the spec's `alone`): the departure-technology
 		// dropdown offers nothing beside it.
 		alone: !!spec.alone
@@ -541,13 +549,20 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 	// A carrier aimed by when it lets go (the spec's release.epoch): the
 	// departure leg's release epoch goes first, so the stage's own set after
 	// it recomputes the chain from this carrier down with the epoch in place.
+	// The clock moves by as much, keeping its place relative to the release:
+	// a playhead at the release stays there, and the carrier is drawn turned
+	// to where it is when it lets go.
 	var epochHook = role === RELEASE && spec.release && typeof spec.release.epoch === "function";
 	function moveEpoch(patch, setOpts) {
 		if (!epochHook) { return; }
 		var leg = releaseLegFor(ctx.world);
 		var jd = spec.release.epoch(Object.assign({}, fullParams(), patch));
 		if (leg && typeof jd === "number" && isFinite(jd) && jd !== leg.params.releaseJd) {
+			var was = leg.params.releaseJd;
 			ctx.world.set({ stage: leg.id, params: { releaseJd: jd } }, setOpts);
+			if (typeof ctx.setClock === "function" && isFinite(was) && isFinite(ctx.world.jd)) {
+				ctx.setClock(ctx.world.jd + (jd - was));
+			}
 		}
 	}
 	if (epochHook && typeof spec.release.epochSeed === "function") {
@@ -557,12 +572,15 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 	// The DOM rows each control occupies, so a param's `showWhen` can hide
 	// them all (a "slider" or "nudge" takes two).
 	var controlRows = [];
+	// Sliders whose range depends on the stage's params, re-ranged with them.
+	var rangeSyncs = [];
 	function refreshVisibility() {
 		var full = fullParams();
 		controlRows.forEach(function (c) {
 			var shown = !c.p.showWhen || !!c.p.showWhen(full);
 			c.els.forEach(function (el) { el.style.display = shown ? "" : "none"; });
 		});
+		rangeSyncs.forEach(function (f) { f(full); });
 	}
 	// mp-tech-row (planner.css) indents the label ~20px off the card's left
 	// edge — every param row on every technology card, present and future,
@@ -626,12 +644,16 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 			var sliderRow = document.createElement("div"); sliderRow.className = "mp-phase-slider-row";
 			var slider = document.createElement("input");
 			slider.type = "range";
-			// A range may depend on the stage's params (a per-body range).
-			var range = fullParams();
-			slider.min = typeof p.min === "function" ? p.min(range) : p.min;
-			slider.max = typeof p.max === "function" ? p.max(range) : p.max;
+			// A range may depend on the stage's params (the body, or another
+			// control's value): set now, and again after every change.
+			var setRange = function (full) {
+				slider.min = typeof p.min === "function" ? p.min(full) : p.min;
+				slider.max = typeof p.max === "function" ? p.max(full) : p.max;
+				slider.value = paramToDisplay(p, full[p.name]);
+			};
 			slider.step = p.step;
-			slider.value = paramToDisplay(p, fullParams()[p.name]);
+			setRange(fullParams());
+			if (typeof p.min === "function" || typeof p.max === "function") { rangeSyncs.push(setRange); }
 			sliderRow.appendChild(slider);
 			attachFineDrag(slider);
 			syncs.push(function () {

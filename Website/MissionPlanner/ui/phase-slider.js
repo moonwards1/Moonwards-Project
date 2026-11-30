@@ -415,7 +415,8 @@ export function createCoastSlider(container, opts) {
 // PINNED-START for every origin (mission-view.js's departureSpan): the LEFT
 // edge is the release epoch — the departure leg's own `releaseJd`, seeded by
 // core/adopt.js from core/departure-phase-estimate.js's estimateDeparture() and
-// read via core/release-epoch.js. The RIGHT edge floats: the flight's own
+// read via core/release-epoch.js — or, for a carrier aimed by its release
+// time, the earliest release its card can set. The RIGHT edge floats: the flight's own
 // predicted SOI exit once a departure tech resolves one, else departureSpan's
 // default estimate (SOI_radius / required v∞), stretched when needed to keep
 // the plan's committed hand-off on the track. That hand-off and the predicted
@@ -423,11 +424,9 @@ export function createCoastSlider(container, opts) {
 //
 // The caller hands over two edge jds plus event marks; the widget is a plain
 // linear scrubber over them, identical in feel to the Coast slider — except
-// the caller also hands over the release event's own jd, which
-// createDepartureSlider floors scrubbing at and uses as the "0 d" zero point
-// for the playhead readout. Under PINNED-START that floor coincides with the
-// left edge; the floor is kept because release, not the geometric edge, is
-// what "0 d" means.
+// the caller also hands over the release event's own jd, the "0 d" zero
+// point for the playhead readout: release, not the geometric edge, is what
+// "0 d" means, and before it the readout counts down.
 // Everything about which times mean what lives in mission-view.js.
 
 // Pure: even time ticks across [start, end] for the linear scale, plus the
@@ -455,10 +454,10 @@ export function departureSliderState(opts) {
 		: pinnedAt === "end" ? 1
 		: (jd - start) / span;
 	// The zero point is the actual release event, not the track's geometric
-	// left edge. The two coincide as mission-view.js's departureSpan builds
-	// the track, but "0 d" means "at release" by definition, not "at the
-	// left edge".
-	var stampVal = elapsedStamp(jd, releaseJd);
+	// left edge: "0 d" means "at release". The track starts before it for a
+	// carrier aimed by its release time (mission-view.js's departureSpan), and
+	// there the readout counts down to the release, signed ("-0 d 03:10").
+	var stampVal = jd < releaseJd ? approachStamp(jd, releaseJd) : elapsedStamp(jd, releaseJd);
 	return { empty: false, segments: segments, marks: marks,
 	         playheadFrac: playheadFrac, pinnedAt: pinnedAt,
 	         playheadDays: stampVal.days, playheadTime: stampVal.time };
@@ -474,16 +473,14 @@ export function createDepartureSlider(container, opts) {
 	var emptyMsg = opts.emptyMsg ||
 		"No departure span yet — the release needs to resolve, and a destination set.";
 	var span = null;       // { start, end } — null while empty
-	var releaseJd = NaN;   // the scrub floor — see departureSliderState's stamp epoch
 
 	var slider = createSegmentedSlider(container, {
-		// Scrubbing can't reach a time before release: nothing happened before
-		// it, so there's nothing to scrub to there.
+		// The whole track scrubs: it starts at the release, or, for a carrier
+		// aimed by its release time, at the earliest release its card can set,
+		// with the ship riding the carrier until it lets go.
 		onScrub: function (fraction) {
 			if (!span) { return; }
-			var jd = span.start + fraction * (span.end - span.start);
-			if (isFinite(releaseJd) && jd < releaseJd) { jd = releaseJd; }
-			onSetJd(jd);
+			onSetJd(span.start + fraction * (span.end - span.start));
 		}
 	});
 
@@ -492,13 +489,11 @@ export function createDepartureSlider(container, opts) {
 			ticks: ticks, stamp: stamp, marks: state.marks, releaseJd: state.releaseJd });
 		if (s.empty) {
 			span = null;
-			releaseJd = NaN;
 			slider.setMarks([]);
 			slider.setEmpty(emptyMsg);
 			return;
 		}
 		span = { start: state.start, end: state.end };
-		releaseJd = isFinite(state.releaseJd) ? state.releaseJd : state.start;
 		slider.setSegments(s.segments);
 		slider.setMarks(s.marks);
 		slider.setPlayhead(s.playheadFrac, !!s.pinnedAt, s.playheadDays, s.playheadTime);

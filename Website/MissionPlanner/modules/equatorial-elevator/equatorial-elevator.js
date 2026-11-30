@@ -11,8 +11,8 @@
  *
  * WHERE IT STANDS. Any rocky body (a terrestrial or dwarf planet, or an
  * asteroid) with a spin pole and a prime meridian in Shared/orbit.js, whose
- * synchronous orbit lies well clear of the ground and well inside its Hill
- * sphere — today Ceres and Vesta. Left out by name: Mars, whose moons cross an
+ * synchronous orbit lies well clear of the ground, and whose default
+ * counterweight is well inside its Hill sphere — today Ceres and Vesta. Left out by name: Mars, whose moons cross an
  * equatorial tether (its elevator is the off-equator one,
  * ../space-elevator/), and Earth.
  *
@@ -85,11 +85,11 @@ export var LEFT_OUT = {
 	Mars: "its moons cross an equatorial tether; its elevator is the off-equator one",
 	Earth: "not offered"
 };
-// The counterweight's default and farthest distance, in synchronous radii.
+// The counterweight's default distance, in synchronous radii.
 export var CW_DEFAULT = 2;
-export var CW_MAX = 5;
-// Synchronous orbit must clear the ground by this factor, and the farthest
-// counterweight sit inside this share of the Hill sphere.
+// Synchronous orbit must clear the ground by this factor. A counterweight
+// must sit inside this share of the Hill sphere, beyond which the Sun's pull
+// rivals the body's and the body no longer holds it.
 var SYNC_CLEAR = 1.1, HILL_SHARE = 1 / 3;
 
 // How far to one side of the tether the ship may pass and still be caught, m.
@@ -102,7 +102,8 @@ var SEARCH_STEP = 300;
 //   GM, R     gravitational parameter, mean radius
 //   omega     spin rate, rad/s
 //   rSync, rEsc   synchronous and co-rotating escape radii (header)
-//   cwMax     the farthest counterweight, m from the centre
+//   cwMax     the farthest counterweight the body holds, a third of its
+//             Hill sphere, m from the centre
 var bodyMemo = new Map();
 export function elevatorBody(name) {
 	if (bodyMemo.has(name)) { return bodyMemo.get(name); }
@@ -111,9 +112,9 @@ export function elevatorBody(name) {
 		var GM = sys.GM, R = +sys.radius, omega = Math.abs(at(2451545).rate);
 		var rSync = O.synchronousRadius(GM, omega);
 		var hill = sys.orbit.semiMajor * Math.cbrt(GM / (3 * systems.get("Sun").GM));
-		if (rSync > SYNC_CLEAR * R && CW_MAX * rSync < HILL_SHARE * hill) {
+		if (rSync > SYNC_CLEAR * R && CW_DEFAULT * rSync < HILL_SHARE * hill) {
 			out = { name: name, at: at, GM: GM, R: R, omega: omega, rSync: rSync,
-			        rEsc: O.corotatingEscapeRadius(GM, omega), cwMax: CW_MAX * rSync };
+			        rEsc: O.corotatingEscapeRadius(GM, omega), cwMax: HILL_SHARE * hill };
 		}
 	}
 	bodyMemo.set(name, out);
@@ -164,7 +165,8 @@ export function geometryFor(params) {
 	}
 	if (p.rCW > b.cwMax) {
 		return { ok: false, diagnostic: makeDiagnostic("cw-range",
-			"The counterweight is set past " + km(b.cwMax) + ", the farthest offered (" + CW_MAX + " times synchronous radius).",
+			"The counterweight is set past " + km(b.cwMax) + " from " + b.name + "'s centre, a third of its Hill sphere: " +
+			"out there the Sun's pull rivals " + b.name + "'s, and it no longer holds the counterweight.",
 			{ values: { rCW: p.rCW, cwMax: b.cwMax }, fix: "Bring the counterweight in to " + km(b.cwMax) + " or less." }) };
 	}
 	var want = b.R + p.relAlt, rRel = Math.max(b.R, Math.min(p.rCW, want));
@@ -306,7 +308,13 @@ function hoursText(h) { return (h >= 0 ? "+" : "−") + Math.abs(h).toFixed(2) +
 // Slider ranges for the stage's body, in shown units (km above the ground, h).
 function bodyOf(p) { return p && p.body ? elevatorBody(p.body) : null; }
 function relAltMin(p) { var b = bodyOf(p); return b ? Math.floor((b.rSync - b.R) / 1e4) * 10 : 0; }
-function relAltMax(p) { var b = bodyOf(p); return b ? Math.floor((b.cwMax - b.R) / 1e4) * 10 : 1000; }
+// The release altitude runs up to the counterweight as set.
+function relAltMax(p) {
+	var b = bodyOf(p);
+	if (!b) { return 1000; }
+	var rCW = isFinite(p.rCW) ? Math.min(p.rCW, b.cwMax) : b.cwMax;
+	return Math.floor((rCW - b.R) / 1e3);
+}
 function hoursMin(p) { var b = bodyOf(p); return b ? -+halfDayHours(b).toFixed(2) : -12; }
 function hoursMax(p) { var b = bodyOf(p); return b ? +halfDayHours(b).toFixed(2) : 12; }
 
@@ -375,6 +383,11 @@ export var EQUATORIAL_ELEVATOR = {
 			if (typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd)) { return null; }
 			if (!(typeof releaseJd === "number" && isFinite(releaseJd))) { return null; }
 			return { releaseBaseJd: releaseJd - (isFinite(p.releaseHours) ? p.releaseHours : 0) / 24 };
+		},
+		// The release time's earliest setting, where the Departure timeline starts.
+		earliest: function (p) {
+			return (typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd) && bodyOf(p))
+				? p.releaseBaseJd + hoursMin(p) / 24 : null;
 		}
 	},
 

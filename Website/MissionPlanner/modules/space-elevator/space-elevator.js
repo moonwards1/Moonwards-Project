@@ -381,6 +381,11 @@ export var SPACE_ELEVATOR = {
 			if (typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd)) { return null; }
 			if (!(typeof releaseJd === "number" && isFinite(releaseJd))) { return null; }
 			return { releaseBaseJd: releaseJd - (isFinite(p.releaseHours) ? p.releaseHours : 0) / 24 };
+		},
+		// The release time's earliest setting, where the Departure timeline starts.
+		earliest: function (p) {
+			return (typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd))
+				? p.releaseBaseJd - +HALF_DAY_H.toFixed(2) / 24 : null;
 		}
 	},
 

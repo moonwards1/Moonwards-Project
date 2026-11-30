@@ -11,7 +11,7 @@ import { createRegistry } from "../../core/registry.js";
 import { createEngine } from "../../core/recompute.js";
 import equatorialElevator from "../equatorial-elevator/equatorial-elevator-departure.js";
 import arrivalEquatorialElevator from "../equatorial-elevator/equatorial-elevator-arrival.js";
-import bodyDepartureLeg from "../body-departure-leg/body-departure-leg.js";
+import bodyDepartureLeg, { stateAtJd, stateAtElapsed } from "../body-departure-leg/body-departure-leg.js";
 import { EQUATORIAL_ELEVATOR, CATCH_REACH, elevatorBody, geometryFor, escapeGate, elementFor,
          releasePointAt, tetherContact } from "../equatorial-elevator/equatorial-elevator.js";
 import { techOptionsFor, arrivalTechOptionsFor } from "../../ui/tech-options.js";
@@ -61,7 +61,9 @@ test("its defaults: counterweight at twice synchronous radius, released from it,
 	assert.equal(past.rRel, past.rCW);
 	// A counterweight inside synchronous orbit, or past the farthest, is refused.
 	assert.equal(geometryFor({ body: "Ceres", rCW: 0.9 * b.rSync }).diagnostic.code, "cw-below-sync");
-	assert.equal(geometryFor({ body: "Ceres", rCW: 6 * b.rSync }).diagnostic.code, "cw-range");
+	assert.ok(geometryFor({ body: "Ceres", rCW: 20 * b.rSync }).ok, "far out, still held");
+	assert.equal(geometryFor({ body: "Ceres", rCW: 1.01 * b.cwMax }).diagnostic.code, "cw-range");
+	within(b.cwMax / b.rSync, 62.5, 1, "a third of the Hill sphere, in synchronous radii");
 });
 
 test("a release below escape is refused, with the lowest altitude that escapes", function () {
@@ -105,10 +107,12 @@ test("the release time moves the epoch from its base; its slider spans one sider
 	var half = Math.PI / g.omega / 86400;
 	var a = releasePointAt(g, JD).v, b = releasePointAt(g, JD + half).v;
 	assert.ok(O.vDot(O.vUnit(a), O.vUnit(b)) < -0.999, "half a turn apart, the ship leaves the other way");
-	// The release altitude slider runs from synchronous orbit to the farthest counterweight.
+	// The release altitude slider runs from synchronous orbit up to the counterweight as set.
 	var alt = EQUATORIAL_ELEVATOR.params.find(function (q) { return q.name === "relAlt"; });
-	var bc = elevatorBody("Ceres");
-	assert.ok(alt.min(p) * 1e3 <= bc.rSync - bc.R && alt.max(p) * 1e3 <= bc.cwMax - bc.R);
+	var bc = elevatorBody("Ceres"), full = resolvePlatformParams(EQUATORIAL_ELEVATOR, p);
+	assert.ok(alt.min(full) * 1e3 <= bc.rSync - bc.R);
+	assert.equal(alt.max(full), Math.floor((full.rCW - bc.R) / 1e3));
+	assert.equal(alt.max(Object.assign({}, full, { rCW: 4000e3 })), Math.floor((4000e3 - bc.R) / 1e3));
 });
 
 function departure(params) {
@@ -178,4 +182,21 @@ test("the arrival stage and the cards' readouts", function () {
 	assert.deepEqual(EQUATORIAL_ELEVATOR.readouts({ ok: false }, "catch"), []);
 	var rel = EQUATORIAL_ELEVATOR.readouts(Object.assign({ anchorJd: JD }, g), "release");
 	assert.ok(rel.some(function (r) { return r[0] === "v∞ from Vesta"; }));
+});
+
+test("the Departure timeline starts at the earliest release; before it the ship rides the tether", function () {
+	// The earliest release is the release time's lowest setting.
+	var p = { body: "Ceres", releaseBaseJd: JD, releaseHours: 2 };
+	var hours = EQUATORIAL_ELEVATOR.params.find(function (q) { return q.name === "releaseHours"; });
+	within(equatorialElevator.earliestRelease(p), JD + hours.min(p) / 24, 1e-12, "earliest release");
+	assert.equal(equatorialElevator.earliestRelease({ body: "Ceres" }), null);
+	// Before the release the ship is on the tether, turning with it; after it, on the flight.
+	var m = departure({});
+	var leg = bodyDepartureLeg.legFor(m.world, m.leg);
+	var g = geometryFor({ body: "Ceres" });
+	var before = stateAtJd(leg, JD - 0.1), pt = releasePointAt(g, JD - 0.1);
+	assert.ok(O.vMag(O.vSub(before.r, pt.r)) < 1e-3, "on the tether");
+	assert.ok(O.vMag(O.vSub(before.v, pt.v)) < 1e-6, "at its speed");
+	var after = stateAtJd(leg, JD + 0.1), flown = stateAtElapsed(leg, 0.1 * 86400);
+	assert.ok(O.vMag(O.vSub(after.r, flown.r)) < 1, "on the flight");
 });

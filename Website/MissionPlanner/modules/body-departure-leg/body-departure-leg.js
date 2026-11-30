@@ -214,7 +214,7 @@ export function computeBodyDepartureLeg(params, chainData, anchorJd) {
 	if (finalLeg.impact || finalLeg.primary !== "Sun" || !(finalLeg.vinfBody > 0)) {
 		events.sort(function (a, b) { return a.jd - b.jd; });
 		return {
-			ok: true, jd0: anchorJd, body: body,
+			ok: true, jd0: anchorJd, body: body, chain: chainData,
 			samples: samples, segs: segs, wpVisuals: wpVisuals,
 			handoff: null, vinfBody: 0,
 			events: events, totalDv: totalDv
@@ -243,7 +243,7 @@ export function computeBodyDepartureLeg(params, chainData, anchorJd) {
 	events.sort(function (a, b) { return a.jd - b.jd; });
 
 	return {
-		ok: true, jd0: anchorJd, body: body,
+		ok: true, jd0: anchorJd, body: body, chain: chainData,
 		samples: cut, segs: segs, wpVisuals: wpVisuals,
 		handoff: { r: handoffState.r, v: handoffState.v, jd: jdHandoff, tSoi: tSoi },
 		vinfBody: finalLeg.vinfBody,
@@ -302,6 +302,16 @@ export function stateAtElapsed(leg, t) {
 		if (segs[i].tEnd === null || tc <= segs[i].tEnd) { seg = segs[i]; break; }
 	}
 	return stateAtLegTime(seg.leg, tc - seg.tStart);
+}
+
+// The ship's state (r, v; body-centric) at Julian date jd: before the release
+// it is still on the carrier chain, carried round with it (the Departure
+// timeline starts early for a carrier aimed by its release time); from the
+// release on, the flight (stateAtElapsed).
+export function stateAtJd(leg, jd) {
+	if (!leg) { return null; }
+	if (jd < leg.jd0 && leg.chain) { return evaluateChain(leg.chain, jd); }
+	return stateAtElapsed(leg, (jd - leg.jd0) * DAY);
 }
 
 export default {
@@ -502,10 +512,10 @@ export default {
 
 		// The ship-marker chevron (2.5) -- see departure-leg.js's sibling code
 		// for the shell contract (no state of its own, positioned wherever
-		// snap.jd sits along the flight, re-oriented/rescaled every
-		// render frame by mission-view.js via the stable view.chevron slot).
-		var t = (snap.jd - leg.jd0) * DAY;
-		var s = stateAtElapsed(leg, t);
+		// snap.jd sits along the flight, or on the carrier before the release,
+		// re-oriented/rescaled every render frame by mission-view.js via the
+		// stable view.chevron slot).
+		var s = stateAtJd(leg, snap.jd);
 		if (s) {
 			var chevron = makeShipSprite();
 			chevron.position.set(s.r[0] / U, s.r[1] / U, s.r[2] / U);

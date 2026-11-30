@@ -1218,7 +1218,8 @@ export function createMissionView(opts) {
 				panelHost: host,
 				headerHost: h,   // the card's title row (null on a plainCard), for a control at its right
 				exchange: Exchange,
-				onResult: function (cb) { entry.callbacks.push(cb); }
+				onResult: function (cb) { entry.callbacks.push(cb); },
+				setClock: setClock   // the mission's clock, through the date bar
 			});
 		}
 	}
@@ -2428,7 +2429,11 @@ export function createMissionView(opts) {
 	//
 	// The LEFT edge is the release epoch — the departure leg's own `releaseJd`
 	// (core/release-epoch.js), or the first resolved flight event once a tech
-	// produces one. The RIGHT edge is where the phase ends: the live flight's
+	// produces one — except for a carrier aimed by its release time (an
+	// elevator fixed to a spinning body): there it is the earliest release the
+	// card can set (`earliestRelease`), so the track stays put while the
+	// release slides along it as a mark, and before the release the ship rides
+	// the carrier. The RIGHT edge is where the phase ends: the live flight's
 	// predicted origin-SOI exit once a tech resolves one, else the default
 	// flight-time estimate forward from release. It floats as the tech/course
 	// is tuned.
@@ -2447,8 +2452,17 @@ export function createMissionView(opts) {
 	// interior fractions, so a mark sitting exactly at an edge drops out on
 	// its own, the same rule every other slider mark follows.
 	//
-	// The returned `releaseJd` equals `start` by construction now; the slider
-	// still takes it as the "0 d" zero point for the playhead readout.
+	// The returned `releaseJd` is the slider's "0 d" zero point for the
+	// playhead readout; `start` is also how far back it may be scrubbed.
+	function earliestReleaseJd() {
+		var best = null;
+		world.stages().forEach(function (st) {
+			var desc = registry.get(st.moduleId);
+			var jd = desc && typeof desc.earliestRelease === "function" ? desc.earliestRelease(st.params || {}) : null;
+			if (jd !== null && isFinite(jd) && (best === null || jd < best)) { best = jd; }
+		});
+		return best;
+	}
 	function departureSpan(results) {
 		var evs = departureEvents(results);
 		var releaseJd = evs.length ? evs[0].jd : releaseEpochFor(world);
@@ -2466,8 +2480,9 @@ export function createMissionView(opts) {
 		// a mission whose departure leg records none (a damaged save).
 		if (!isFinite(releaseJd)) { return null; }
 
-		var start = releaseJd;
-		var end = isFinite(soiExitJd) ? soiExitJd : (start + defDays);
+		var earliest = earliestReleaseJd();
+		var start = (earliest !== null && earliest < releaseJd) ? earliest : releaseJd;
+		var end = isFinite(soiExitJd) ? soiExitJd : (releaseJd + defDays);
 		var useEstimate = !isFinite(soiExitJd);
 
 		// Extend past the phase's own end to keep the committed hand-off on the

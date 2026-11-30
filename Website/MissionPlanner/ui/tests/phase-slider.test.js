@@ -225,15 +225,20 @@ test("departureSliderState: the clock outside the span pins the playhead", () =>
 });
 
 test("departureSliderState: the '0 d' zero point is releaseJd, not the track's start", () => {
-	// ANCHORED-END/FLOATING-START can leave the track's geometric start short
-	// of the actual release event (mission-view.js's departureSpan) — the
-	// stamp still reads "0 d" exactly at release, wherever on the track it is.
+	// A carrier aimed by its release time starts the track before the release
+	// (mission-view.js's departureSpan) — the stamp still reads "0 d" exactly
+	// at release, wherever on the track it is.
 	var s = departureSliderState({ start: 0, end: 12, jd: 3, releaseJd: 3, stamp });
 	assert.equal(s.playheadDays, "0 d");
 	assert.equal(s.playheadTime, "00:00");
 	// one day after release, two days after the track's own start
 	var s2 = departureSliderState({ start: 0, end: 12, jd: 4, releaseJd: 3, stamp });
 	assert.equal(s2.playheadDays, "1 d");
+	// before the release it counts down, signed
+	var s3 = departureSliderState({ start: 0, end: 12, jd: 3 - 0.125, releaseJd: 3, stamp });
+	assert.equal(s3.playheadDays, "-0 d");
+	assert.equal(s3.playheadTime, "03:00");
+	assert.equal(s3.pinnedAt, null);
 });
 
 test("departureSliderState: without releaseJd, the stamp falls back to start (old behavior)", () => {
