@@ -493,20 +493,20 @@ Planner's (`Shared/sim/tech-card-controls.js`): the BP altitude (listed for
 the Phobos skyhook, set with a slider from the foot to the top for the
 hanging one), then on the departure's card the release altitude, with the
 press-and-hold control that moves it slower or faster the further it is held
-off centre, and the release time or phase. A chip on the sidebar's edge beside the
+off centre, and the release phase. A chip on the sidebar's edge beside the
 departure's card gives the release's Δv: **impulse**, the release point's own
 speed about what the tether hangs from (Phobos, or Mars for the hanging
 skyhook), and **prograde**, the speed the ship is let go at round Mars.
 
 A ship is let go by the From skyhook with the position and velocity its
-release point has at the release instant: the date bar's date plus, from
-the Phobos skyhook, the card's **release time**, which spans one orbit of it,
-or from the hanging skyhook, the card's **release phase**. That is the
-skyhook's place round its orbit in degrees, measured from the equator where
-the orbit crosses it heading north (its rising node) and growing the way it
-goes round. The release is the first moment, at or after the date, that the
-skyhook is there (`core/hanging-skyhook.js`, `hangingPhase` and
-`nextHangingPhase`, sidesteps included). It then coasts under
+release point has at the release instant: the date bar's date plus the
+departure card's **release phase**. That is the skyhook's place round its
+orbit in degrees, measured from the equator where the orbit crosses it
+heading north (its rising node) and growing the way it goes round: for the
+Phobos skyhook, Phobos's own place on its orbit as it is that day, tilted
+1.08° to the equator; for the hanging skyhook, its BP's, sidesteps included.
+The release is the first moment, at or after the date, that the skyhook is
+there (`core/facilities.js`, `releasePhase` and `nextReleasePhase`). It then coasts under
 
     a = -GM r / |r|^3  +  a_bulge(r)  +  a_Sun(r, t)
 
