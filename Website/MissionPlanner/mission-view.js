@@ -353,7 +353,10 @@ export function createMissionView(opts) {
 	// back to "helio" rather than pointing the main pane at a frame that was
 	// never built. ------------------------------------------------------------
 	var initialMain = frames[opts.defaultMain] ? opts.defaultMain : "helio";
-	var workspace = { main: initialMain, phase: FRAME_PHASE[initialMain] || "departure", cams: {} };
+	// holds: each phase's own timeline moment, kept while another phase is
+	// active (see heldJd below), as a Julian date. Saved as `holdJds`.
+	var workspace = { main: initialMain, phase: FRAME_PHASE[initialMain] || "departure", cams: {},
+	                  holds: {} };
 	var savedCheck = null;     // a standing Refine, restored where `checked` is declared
 	var savedRefine = null;    // the auto-Refine's state, restored with it
 	(function loadWorkspace() {
@@ -364,6 +367,10 @@ export function createMissionView(opts) {
 		if (saved.main && frames[saved.main]) { workspace.main = saved.main; }
 		workspace.phase = (typeof saved.phase === "string" && PHASES.indexOf(saved.phase) !== -1)
 			? saved.phase : (FRAME_PHASE[workspace.main] || workspace.phase);
+		PHASES.forEach(function (p) {
+			var h = saved.holdJds && saved.holdJds[p];
+			if (typeof h === "number" && isFinite(h)) { workspace.holds[p] = h; }
+		});
 		Object.keys(saved.cams || {}).forEach(function (id) {
 			var f = frames[id], c = saved.cams[id];
 			if (!f || !c) { return; }
@@ -387,8 +394,9 @@ export function createMissionView(opts) {
 		var check = checked ? { plan: checked.plan, vInf: checked.vInf,
 		                        vInfVec: checked.vInfVec, withinTolerance: checked.withinTolerance } : null;
 		var refine = autoRefine ? { runs: autoRefine.runs, wasOnCourse: autoRefine.wasOnCourse } : savedRefine;
+		recordHold(workspace.phase);   // so a reload reopens the active phase where it was
 		saveWorkspaceSlot(missionId, { main: workspace.main, phase: workspace.phase, cams: cams,
-		                               check: check, refine: refine });
+		                               check: check, refine: refine, holdJds: workspace.holds });
 	}
 	window.addEventListener("pagehide", saveWorkspace);
 
@@ -679,28 +687,40 @@ export function createMissionView(opts) {
 	function setPhase(phase) {
 		if (PHASES.indexOf(phase) === -1 || phase === workspace.phase) { return; }
 		var frameId = PHASE_FRAME[phase];
-		// The clock enters the new phase: if it sits outside that phase's span,
-		// it moves to the date the phase's frame was held at (read before the
-		// switch, while the frame is still held), so the frame picks up the
-		// clock from exactly what it showed and the slider readout is this
-		// phase's own time from the first frame.
-		var entryJd = frameId ? frameJd(frameId) : world.jd;
+		// The phase being left keeps its moment (heldJd), so its frame stays
+		// on exactly that instant while another phase is active.
+		recordHold(workspace.phase);
+		// The clock enters the new phase at that phase's own held moment when
+		// it has one — what its frame was showing, and where its timeline was
+		// left. With none yet: if the clock sits outside the phase's span, it
+		// moves to the date the phase's frame was pinned at, so the frame
+		// picks up the clock from exactly what it showed.
+		var held = heldJd(phase);
+		var markJd = framePins.arrStart;
+		var entryJd = held !== null ? held
+			: (phase === "arrival" && typeof markJd === "number" && isFinite(markJd)) ? markJd
+			: (frameId ? frameJd(frameId) : world.jd);
 		var entrySpan = phaseSpans[phase];
 		var clockOutside = !!entrySpan && (world.jd < entrySpan.start || world.jd > entrySpan.end);
-		// Arrival's own entry epoch is never "wherever the clock already was":
-		// per Notes/decisions.md's Coast->Arrival seam entry, the phase always
-		// opens on the arrival mark (the equatorial crossing, or closest
-		// approach with none in reach), not just when the clock lands outside
-		// the seam window.
-		var forceEntry = phase === "arrival";
+		// With no held moment, Arrival opens on the arrival mark (the
+		// equatorial crossing, or closest approach with none in reach), not on
+		// wherever the clock already was — per Notes/decisions.md's
+		// Coast->Arrival seam entry.
+		var forceEntry = held !== null || phase === "arrival";
 		workspace.phase = phase;
 		syncPhaseButtons();
 		applyPhaseToCards();
 		syncSliderVisibility();
-		saveWorkspace();
 		syncUpdateBtn();   // Update's offer is per-phase
 		// Moving the clock redraws everything through the engine's clock pass.
-		if ((clockOutside || forceEntry) && entryJd !== world.jd) { setClock(entryJd); return; }
+		// Saved only after the clock has entered: saving records the active
+		// phase's moment from the clock.
+		if ((clockOutside || forceEntry) && entryJd !== world.jd) {
+			setClock(entryJd);
+			saveWorkspace();
+			return;
+		}
+		saveWorkspace();
 		// Otherwise redraw everything against the new phase immediately: which
 		// frame follows the clock and where each float is held (frameJd) both
 		// change with it, as does transfer-leg's seam clamp, and without this
@@ -1008,25 +1028,50 @@ export function createMissionView(opts) {
 	world.stages().forEach(buildStageViews);
 
 	// ---- each frame's display date. Only the ACTIVE PHASE's frame follows the
-	// clock, wherever it is shown (main or float); every other frame holds its
-	// phase at the seam it shares with the flight, so scrubbing one phase never
-	// moves the others. Departure is held at the end of its arc
-	// (the hand-off), Arrival at the arrival mark, the timeline's zero
-	// (arrivalDefaultJd), and Coast at whichever of its two ends meets the
-	// focused phase. The
+	// clock, wherever it is shown (main or float); every other frame shows its
+	// own phase's HELD moment — where that phase's timeline was left (heldJd) —
+	// so scrubbing one phase never moves the others. A phase never visited yet
+	// has no held moment and is pinned at the seam it shares with the flight:
+	// Departure at the end of its arc
+	// (the hand-off), Arrival at closest approach (never the arrival mark,
+	// which switches between an equatorial crossing and closest approach,
+	// hours apart, where the crossing passes MAX_PASS_ALTITUDE — a view of a
+	// turning body pinned on it spins on a tweak that barely moves the
+	// flight), and Coast at whichever of its two ends meets the focused
+	// phase. The
 	// frame's bodies are placed at the same date as its chevron, so a held
 	// float is one consistent instant. framePins is refreshed from each
 	// recompute pass's results (updateFramePins); a pin with nothing to anchor
 	// it yet falls back to the clock.
-	var framePins = { depEnd: null, coastStart: null, coastEnd: null, arrStart: null };
+	var framePins = { depEnd: null, coastStart: null, coastEnd: null, arrStart: null, arrCa: null };
 	// Each phase's slider span ({ start, end } or null) from the same pass —
 	// setPhase reads it to decide whether the clock needs to enter the phase.
 	var phaseSpans = { departure: null, coast: null, arrival: null };
+	// A phase's held moment is the DATE its timeline was left at, unchanged by
+	// any tweak: a held view stays on that exact instant while the flight
+	// moves around it, so what a tweak does is all that changes on screen.
+	// Only when a tweak slides the phase's span off that date is it clamped
+	// to the nearer edge, on use (the stored date is kept).
+	function recordHold(phase) {
+		if (isFinite(world.jd)) { workspace.holds[phase] = world.jd; }
+	}
+	function heldJd(phase) {
+		var jd = workspace.holds[phase];
+		if (!(typeof jd === "number" && isFinite(jd))) { return null; }
+		var span = phaseSpans && phaseSpans[phase];
+		if (span && isFinite(span.start) && isFinite(span.end)) {
+			jd = Math.max(span.start, Math.min(span.end, jd));
+		}
+		return jd;
+	}
 	function frameJd(frameId) {
 		if (frameId === PHASE_FRAME[workspace.phase]) { return world.jd; }
 		var phase = FRAME_PHASE[frameId], pin = null;
+		var held = heldJd(phase);
+		if (held !== null) { return held; }
 		if (phase === "departure") { pin = framePins.depEnd; }
-		else if (phase === "arrival") { pin = framePins.arrStart; }
+		// Closest approach, not the arrival mark (see above).
+		else if (phase === "arrival") { pin = framePins.arrCa !== null ? framePins.arrCa : framePins.arrStart; }
 		else if (phase === "coast") {
 			pin = workspace.phase === "arrival" ? framePins.coastEnd : framePins.coastStart;
 		}
@@ -2577,7 +2622,8 @@ export function createMissionView(opts) {
 	function arrivalSpan(results) {
 		var seam = coastSeam(results);
 		if (!seam || !seam.hasEncounter) { return null; }
-		return { start: seam.start, end: seam.end, zero: arrivalZeroJd(seam), marks: arrivalEvents(results) };
+		return { start: seam.start, end: seam.end, zero: arrivalZeroJd(seam), ca: seam.jd,
+		         marks: arrivalEvents(results) };
 	}
 
 	// The Arrival timeline's zero: the arrival leg's arrival mark
@@ -2785,6 +2831,21 @@ export function createMissionView(opts) {
 	// here come from the catching technology's own capture (captureFor); a
 	// technology with no contact to report leaves the gizmo out, and with no
 	// technology at all the card is the speed bar alone.
+	// Which way round the body the ship is going where it meets (or passes
+	// nearest) the tether: "with" its spin when its velocity along the tether
+	// point's own direction of motion (axes.pro) is positive, else "against".
+	// That component of the ship's velocity is the relative prograde plus the
+	// point's own speed. null with no figures to read.
+	function spinSense(contact) {
+		var c = contact && contact.components;
+		if (!c || !isFinite(c.pro) || !isFinite(contact.pointSpeed)) { return null; }
+		return c.pro + contact.pointSpeed >= 0 ? "with" : "against";
+	}
+
+	// How close a pass by the tether must come for the Arrival card to list
+	// the ship's velocity relative to it when it is not a catch.
+	var NEAR_PASS_LIST_M = 50e3;
+
 	function updateArrivalCard() {
 		shipCard.setSubtitle("Arrival");
 		shipCard.setOnCourse(false);
@@ -2803,24 +2864,32 @@ export function createMissionView(opts) {
 			var ship = contact.ok ? { dir: O.vUnit(contact.vRel), speed: contact.components.net / 1000 } : null;
 			shipCard.setContact(contact.axes
 				? { axes: contact.axes, ship: ship } : null);
-			var c = contact.ok ? contact.components : null;
-			shipCard.setComponentRows([{ label: "Incoming", kind: "current",
+			// A near miss still lists the ship's velocity relative to the tether
+			// point it passes closest to (the technology's own nearest-pass
+			// figures), so the approach can be trimmed onto the tether.
+			var near = !contact.ok && contact.components && isFinite(contact.miss) &&
+				contact.miss <= NEAR_PASS_LIST_M;
+			var c = (contact.ok || near) ? contact.components : null;
+			shipCard.setComponentRows([{ label: near ? "Nearest" : "Incoming", kind: "current",
 				comp: c ? { pro: c.pro / 1000, rad: c.rad / 1000, nrm: c.nrm / 1000, net: c.net / 1000 } : null }]);
 			// Meeting the arm below its tip is still contact, and says so, to
 			// the kilometre: the point it meets moves slower than the tip does.
 			var belowKm = contact.ok && isFinite(contact.belowTip) ? Math.round(contact.belowTip / 1000) : 0;
-			shipCard.setNote(!contact.ok ? noContactNote(contact, cap.body)
+			var note = !contact.ok ? noContactNote(contact, cap.body)
 				: contact.note ? contact.note
 				: (belowKm >= 1
 					? "Meets the tether " + belowKm.toLocaleString("en-US") + " km below the tip."
-					: ""));
+					: "");
+			var spin = spinSense(contact);
+			shipCard.setNote(spin ? (note ? note + " " : "") + "The ship goes round " + cap.body + " " +
+				spin + " its spin." : note);
 		}
 
 		// The speed bar: the ship's speed relative to the destination at the
 		// chevron, spanning the arrival window's slowest to fastest — the
 		// chevron's whole reach. The mark is the speed a catch has to match:
 		// the tether's own speed at the point the ship meets it (the arrival
-		// mark's crossing), or the tip's when there is no contact. It is ticked
+		// mark's crossing), or with no contact the stand-in chosen below. It is ticked
 		// on the bar when the ship passes through that speed; outside the span
 		// it is a label under the bar instead, since the ship never reaches it
 		// here. Widening the bar to take it in would flatten the ship's own
@@ -2834,15 +2903,28 @@ export function createMissionView(opts) {
 		});
 		var range = speedRange(samples);
 		if (!range) { shipCard.setSpeed(null); return; }
+		// The mark, in order of preference: the tether's speed where the ship
+		// meets it; with no contact, at the point of the tether the ship passes
+		// closest to (a technology that measures a nearest pass); else the
+		// hardware's top — an elevator's counterweight (vCW), a skyhook's tip
+		// (vRel). Never an elevator's vRel: that is its departure release
+		// point, which an arrival elevator does not use.
 		var met = !!(contact && contact.ok && isFinite(contact.pointSpeed));
-		var target = met ? contact.pointSpeed
-			: ((cap && cap.ok && cap.geo && isFinite(cap.geo.vRel)) ? cap.geo.vRel : NaN);
+		var nearest = !met && !!contact && isFinite(contact.miss) && isFinite(contact.pointSpeed);
+		var geo = (cap && cap.ok && cap.geo) || null;
+		var top = !geo ? null
+			: isFinite(geo.vCW) ? { v: geo.vCW, label: "Counterweight", title: "The counterweight's speed" }
+			: isFinite(geo.vRel) ? { v: geo.vRel, label: "Tip", title: "The tether tip's speed" } : null;
+		var markSpec = met ? { v: contact.pointSpeed, label: "Contact", title: "The tether's speed where the ship meets it" }
+			: nearest ? { v: contact.pointSpeed, label: "Nearest",
+			              title: "The tether's speed at the point the ship passes closest to" }
+			: top || { v: NaN, label: "Tip", title: "" };
+		var target = markSpec.v;
 		var onBar = isFinite(target) && target >= range.min && target <= range.max;
 		var speed = speedAlong(samples, (world.jd - leg.jd0) * 86400);
 		shipCard.setSpeed(speedModel(speed == null ? NaN : speed / 1000, onBar ? target / 1000 : NaN,
 			range.max / 1000, range.min / 1000),
-			{ label: met ? "Contact" : "Tip",
-			  title: met ? "The tether's speed where the ship meets it" : "The tether tip's speed",
+			{ label: markSpec.label, title: markSpec.title,
 			  off: (isFinite(target) && !onBar) ? { value: target / 1000, below: target < range.min } : null });
 	}
 
@@ -2927,12 +3009,13 @@ export function createMissionView(opts) {
 		framePins.coastStart = span ? span.start : null;
 		framePins.coastEnd = span ? span.end : null;
 		framePins.arrStart = arr ? arrivalDefaultJd(arr) : framePins.coastEnd;
+		framePins.arrCa = arr && isFinite(arr.ca) ? arr.ca : null;
 	}
 
-	// The epoch the Arrival phase's held float (and, via frameJd, a fresh
-	// switch into the phase) opens on: the timeline's zero, the arrival mark,
-	// so the chevron lands where the catch is aimed rather than at the
-	// window's raw edge.
+	// The epoch a first switch into the Arrival phase opens on (framePins.
+	// arrStart, read by setPhase): the timeline's zero, the arrival mark, so
+	// the chevron lands where the catch is aimed rather than at the window's
+	// raw edge.
 	function arrivalDefaultJd(arr) {
 		return Math.max(arr.start, Math.min(arr.end, arr.zero));
 	}
