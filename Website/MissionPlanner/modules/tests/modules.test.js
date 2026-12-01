@@ -710,8 +710,9 @@ test("coast: a waypoint edit reaches the arrival leg in the same recompute", fun
 		// window's right edge, so it barely moves even when the pass does.
 		return engine.resultFor(arrival.id).output.data.r;
 	}
-	var a = arrivalAfterEdit(copyWaypoints(WP_A));
-	var b = arrivalAfterEdit(copyWaypoints(WP_B));
+	// The burn sits before the pass, so it moves the pass and the window with it.
+	var a = arrivalAfterEdit([{ days: 30, burn: { pro: 0, rad: 0, nrm: 0 } }]);
+	var b = arrivalAfterEdit([{ days: 30, burn: { pro: 60, rad: 0, nrm: 0 } }]);
 	assert.ok(O.vMag(O.vSub(b, a)) > 1e6, "the arrival leg did not follow the waypoint edit");
 });
 

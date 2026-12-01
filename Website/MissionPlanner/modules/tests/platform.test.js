@@ -405,7 +405,7 @@ test("arrival mark: the arc's equatorial crossing when it lies within reach", fu
 });
 
 test("arrival mark: closest approach when the crossing lies past MAX_PASS_ALTITUDE", function () {
-	var far = arcThroughEquator(25, 4e7);   // ~36,600 km up
+	var far = arcThroughEquator(25, 1.2e8);   // ~116,600 km up
 	var caJd = JD_ANCHOR - 0.5 / 24;
 	var m = arrivalMark("Mars", far, caJd);
 	assert.equal(m.kind, "closest-approach");
@@ -458,7 +458,7 @@ test("Δθ states the approach alone: the tether's phase and altitude do not mov
 test("Δθ: null with no arc to meet, or an arc that never reaches the plane within reach", function () {
 	var geo = tetherGeometry({ body: "Mars", comAlt: 9000e3, relAlt: 11000e3 });
 	assert.equal(catchFigures(geo, approachOn(null)).dThetaDeg, null);
-	assert.equal(catchFigures(geo, approachOn(arcThroughEquator(25, 4e7))).dThetaDeg, null);
+	assert.equal(catchFigures(geo, approachOn(arcThroughEquator(25, 1.2e8))).dThetaDeg, null);
 	var clear = arcThroughEquator(25);
 	var above = { jd0: clear.jd0, jd1: clear.jd1, stateAt: function (jd) {
 		var s = clear.stateAt(jd);
@@ -573,7 +573,7 @@ test("contact: past either end of the arm is no contact", function () {
 test("contact: none without a mark, or when the mark is closest approach", function () {
 	var geo = catchGeo(2.2e7 - MARS_R);
 	assert.equal(tetherContact(geo, null).reason, "no-mark");
-	var far = arcThroughEquator(25, 4e7);
+	var far = arcThroughEquator(25, 1.2e8);
 	assert.equal(tetherContact(geo, arrivalMark("Mars", far, JD_ANCHOR)).reason, "no-crossing");
 	assert.equal(catchFigures(geo, approachOn(arcThroughEquator(25))).contact.ok, true,
 		"the catch's figures carry it");

@@ -78,7 +78,7 @@ import { Exchange } from "../../../Shared/exchange.js";
 import { earthHandoff, handoffPacket, EARTH_MOON_TRAFFIC } from "./earth-handoff.js";
 import { computeArrivalSeam, SEAM_MIN_DAYS, ARRIVAL_TAIL_DAYS } from "../../core/arrival-seam.js";
 import { legFor as coastLegFor, stateAtElapsed as coastStateAtElapsed,
-	nearestApproach as coastNearestApproach, WAYPOINT_AXIS_CAP_MPS }
+	stateAtElapsedDrawn as coastStateAtElapsedDrawn, nearestApproach as coastNearestApproach, WAYPOINT_AXIS_CAP_MPS }
 	from "../transfer-leg/transfer-leg.js";
 
 var O = OrbitalMath;
@@ -114,21 +114,29 @@ function kmOf(m) { return Math.round(m / 1000).toLocaleString("en-US"); }
 // null); `data` the delivered helio ship-state payload.
 //
 // THE ARRIVAL EPOCH IS THE COAST'S MEASURED CLOSEST APPROACH — there is no
-// committed date to take it from, and none to reconcile it against. With no
-// encounter at all the stand-in is the coast's own end (`data.jd`), which is
+// committed date to take it from, and none to reconcile it against. How
+// close that pass comes is never a gate (core/arrival-seam.js). With no
+// measured pass at all the stand-in is the coast's own end (`data.jd`), which is
 // the same fallback mission-view.js's coastSeam uses, so the leg and the
 // Arrival slider agree on where the window sits.
 //
 // Returns { jd0, jdEnd, r, v, ca, deltaDays, hasEncounter, fromCoast }.
 // `fromCoast` records whether the start state was read off the coast leg or
 // back-propagated from the delivered state (see the header).
+function overrunCovers(coastLeg, t) {
+	var o = coastLeg.overrunSegs || [];
+	if (!o.length) { return false; }
+	var last = o[o.length - 1];
+	return t <= last.tStart + last.dur;
+}
+
 export function arrivalWindow(body, coastLeg, data) {
 	var seam = computeArrivalSeam({
 		destination: body,
 		pass: (coastLeg && coastLeg.ok) ? coastNearestApproach(coastLeg, body) : null,
 		fallbackArrivalJd: data.jd
 	});
-	// With no encounter the seam collapses to a point (arrival-seam's fallback);
+	// With no pass the seam collapses to a point (arrival-seam's fallback);
 	// the phase still needs a window to work in, so one of the standard width is
 	// placed around that epoch.
 	var jd0 = seam.hasEncounter ? seam.start : seam.jd - SEAM_MIN_DAYS;
@@ -139,6 +147,11 @@ export function arrivalWindow(body, coastLeg, data) {
 		var tSeam = (jd0 - coastLeg.jd0) * DAY;
 		var legSpan = (coastLeg.end.jd - coastLeg.jd0) * DAY;
 		if (tSeam >= 0 && tSeam <= legSpan) { st = coastStateAtElapsed(coastLeg, tSeam); }
+		// A pass past the leg's committed end sits in its drawn overrun, which
+		// is where nearestApproach measured it: continue THAT line.
+		else if (tSeam > legSpan && overrunCovers(coastLeg, tSeam)) {
+			st = coastStateAtElapsedDrawn(coastLeg, tSeam);
+		}
 	}
 	if (st) {
 		return { jd0: jd0, jdEnd: jdEnd, r: st.r, v: st.v, ca: seam.jd,

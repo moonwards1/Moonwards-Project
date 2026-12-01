@@ -88,14 +88,18 @@ export function checkProximity(GM, orbit, r, jd) {
 // technology catches at some height above a surface, and a dead-centre aim is
 // a collision orbit, not an arrival. It is also the figure the reader already
 // sees everywhere else the pass is quoted.
-export var MAX_PASS_ALTITUDE = 30e6;    // m — 30,000 km: close enough to arrive
+export var MAX_PASS_ALTITUDE = 100e6;   // m — 100,000 km: close enough to arrive, room for very long structures
 export var AIM_PASS_ALTITUDE = 15e6;    // m — 15,000 km: what a re-target aims for
 
 // AIM INSIDE THE BOUND, deliberately. A re-target cannot land exactly on its
 // own answer: solving moves the departure requirement, re-tuning the technology
 // towards it moves the exit point, and the next flight starts somewhere new.
-// Aiming at half the bound leaves that residual somewhere to land, so an
+// Aiming well inside the bound leaves that residual somewhere to land, so an
 // iteration that overshoots is still inside the standard.
+//
+// The bound gates the DEPARTURE phase only (on course, and a re-target's
+// withinTolerance). Coast and Arrival grade nothing against it and commit no
+// re-target: there the pass is reported, not enforced.
 //
 // BOTH ARE PROVISIONAL. The honest bound is whatever the arrival technology can
 // actually catch — a cone of approach vectors and a maximum speed — and it

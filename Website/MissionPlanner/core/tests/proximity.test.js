@@ -123,11 +123,11 @@ test("a re-target aims well inside the bound, leaving the residual room to land"
 	assert.equal(checkPassAltitude(AIM_PASS_ALTITUDE).ok, true);
 });
 
-test("the flown standard is far stricter than the rings' — that is the point", () => {
+test("the flown standard is stricter than the rings' — that is the point", () => {
 	// A pass that clears the ring test comfortably can still be nowhere near
-	// the body: 0.004 AU from the ORBIT is twenty times MAX_PASS_ALTITUDE.
-	assert.ok(MAX_PASS_ALTITUDE < APPROACH_FAR / 10,
-		"the flown standard should be at least an order tighter than the ring gate");
+	// the body: 0.004 AU from the ORBIT is about six times MAX_PASS_ALTITUDE.
+	assert.ok(MAX_PASS_ALTITUDE < APPROACH_FAR / 4,
+		"the flown standard should be well inside the ring gate");
 	assert.equal(checkPassAltitude(0.5 * APPROACH_FAR).ok, false);
 });
 

@@ -121,9 +121,9 @@ Scrubbing the Ephemeris date reshapes the flight (the window and the slider's sp
 
 Refine runs automatically, at most twice: when the gap between the delivered and Needed v∞ vectors falls within 3% of the Needed net speed, and again within 0.3% of the Needed the first run produced. Each run recalculates the flight from the now known precise location of release and the exact impulse events, and yields new Needed figures for an arc that passes around 15,000 km from the destination. Two runs bring the exit point's error at arrival down to a few thousand km. The count resets only when a ship that was on course stops being on course.
 
-### A re-target aims for a pass; the pass is the only gate
+### A re-target aims for a pass; the pass gates Departure only
 
-`solveDepartureTarget` aims for closest approach at `AIM_PASS_ALTITUDE` (15,000 km above the surface), and `withinTolerance` is exactly "the re-solved pass is inside `MAX_PASS_ALTITUDE` (30,000 km)". That is the only thing departure Update is gated on. 
+`solveDepartureTarget` aims for closest approach at `AIM_PASS_ALTITUDE` (15,000 km above the surface), and `withinTolerance` is exactly "the re-solved pass is inside `MAX_PASS_ALTITUDE` (100,000 km)", wide enough for very long arrival structures. That is the only thing departure Update is gated on. Coast and Arrival gate nothing on closest approach and change no setting to match the plan.
 
 ### Moving the clock recomputes nothing
 
@@ -155,7 +155,7 @@ Both read their state from `transfer-leg`'s `stateAtElapsed` over the computed l
 
 **Refine reads.** It re-solves at the real departure exit point, writes nothing to the World, and revises the Ship card's Needed column. 
 
-**Update writes.** It populates the columns in the mission report, and writes to the serialized world. It is offered in the Departure phase once the ship is on course, and always in the Coast and Arrival phases. Every Update adds an "Update N" line to the mission report; with a Refine target standing it also commits the re-target into the plan.
+**Update writes.** It populates the columns in the mission report, and writes to the serialized world. It is offered in the Departure phase once the ship is on course, and always in the Coast and Arrival phases. Every Update adds an "Update N" line to the mission report; in the Departure phase only, with a Refine target standing, it also commits the re-target into the plan. In Coast and Arrival it never re-targets.
 
 **Arrival Δv in the report**: total is the ship's unburned speed at the catch radius (v∞ in plus the fall), counted to rest relative to the destination — the mirror of departure tech, which counts from rest at the origin. Fuel is the arrival waypoints; tech is the remainder, blank without a catch.
 
@@ -192,7 +192,7 @@ A mission may depart from the Moon. Only a Moon origin gets `moon-platform` + th
 
 ### The Coast→Arrival seam
 
-The seam is a window around the encounter, derived live from `transfer-leg`'s measured pass (`nearestApproach`, where `insideSoi` makes it an encounter):
+The seam is a window around the encounter, derived live from `transfer-leg`'s measured pass (`nearestApproach`). Any measured pass opens it, inside the destination's SOI or not: how close the coast comes is never a gate.
 
     Δt = clamp( R_SOI(destination) / v∞ , 2 days , 5 days )
     window = [ closest approach − Δt , closest approach + 1 day ]
@@ -201,7 +201,8 @@ The seam is a window around the encounter, derived live from `transfer-leg`'s me
 
 - **Coast** ends at the window's incoming edge, but its slider tacks the whole arrival window on past that edge as one dim-blue segment (the polyline's own dimmed tone past the seam, `ui/phase-slider.js`'s `coastSliderState`), so the heliocentric approach and arrival scrub as one continuous track. While Coast is active the chevron follows the clock into that tail but clamps at the window's own right edge — the line is drawn through closest approach and the overrun regardless, dimmed past the seam.
 - **Arrival** spans the whole window; both edges slide with closest approach. Its zero, and the epoch it opens on, is the arrival mark (see the skyhook entry), which is not clamped into the window.
-- **With no encounter** the seam collapses to the coast's own end. The Arrival slider shows its empty state, and arrival-leg places a standard-width window there.
+- **With no measured pass** the seam collapses to the coast's own end. The Arrival slider shows its empty state, and arrival-leg places a standard-width window there.
+- **A pass past the coast's committed end** lies in its drawn overrun; arrival-leg starts from that overrun state (`stateAtElapsedDrawn`), so it continues the drawn line.
 - **One coast.** transfer-leg computes one leg, and the drawn arc, emitted packet, events, seam, sliders and arrival leg all follow a waypoint edit in the same recompute. There is no commit step between Coast and Arrival.
 - **arrival-leg starts from the coast's own state** at the window's left edge (`legFor`/`stateAtElapsed`), not from the packet, which sits later at the coast's leg end. The packet supplies `dvUsed` and is the fallback when no coast leg is reachable. There is no constructed pass: the coast's state is integrated under the destination's gravity, and a miss shows a miss.
 - **arrival-leg takes closest approach only from its segments' own refined minima**, never seeded from the window-start distance, which would let a window edge masquerade as the pass. It flags `caAtEdge`. A test holds the coast's and arrival leg's passes together.

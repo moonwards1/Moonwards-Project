@@ -662,7 +662,7 @@ export function createMissionView(opts) {
 	// the flight slider, Coast the date-scaled one ending at the seam, Arrival
 	// the seam window (all three from ui/phase-slider.js). Each phase's slider
 	// IS its clock control; a mission tab has no raw date bar. With no arrival
-	// window to scrub (no encounter, so core/arrival-seam.js collapses the
+	// window to scrub (no measured pass, so core/arrival-seam.js collapses the
 	// window to a point) the Arrival slider shows its empty state.
 	function syncSliderVisibility() {
 		var phase = workspace.phase;
@@ -1136,7 +1136,7 @@ export function createMissionView(opts) {
 	function updateArrivalInfo() {
 		var seam = arrivalBody ? coastSeam(engine.results()) : null;
 		if (workspace.phase !== "arrival" || !seam || !isFinite(seam.jd)) { arrInfo.hide(); return; }
-		arrInfo.show(arrivalBody, seam.jd, seam.hasEncounter ? null : "no encounter");
+		arrInfo.show(arrivalBody, seam.jd, seam.hasEncounter ? null : "no pass");
 	}
 
 	function stageTitle(stage) {
@@ -1818,7 +1818,7 @@ export function createMissionView(opts) {
 	// closest-approach figure and standard as the mission bar's headline
 	// chip. Matching Needed alone is not enough, because the compliance
 	// tolerances are far coarser than the pass standard: 1° of aim on a
-	// Moon→Ceres departure is ~250,000 km at Ceres against a 30,000 km bound.
+	// Moon→Ceres departure is ~250,000 km at Ceres against a 100,000 km bound.
 	// Against a Refine target, speed and aim are measured live from the
 	// current delivery — the same two tests comp.rows applies to the plan.
 	function onCourseNow(d) {
@@ -1876,9 +1876,10 @@ export function createMissionView(opts) {
 	updateBtn.addEventListener("click", function () {
 		var planStage = adoptedPlanStage();
 		if (!planStage) { return; }
-		// A standing Refine within tolerance is a re-target to commit; without
-		// one, Update records the mission as it stands.
-		if (!checked || !checked.withinTolerance) { recordAsIs(); return; }
+		// A standing Refine within tolerance is a re-target to commit, in the
+		// Departure phase only; without one, and always in Coast and Arrival,
+		// Update records the mission as it stands and changes no setting.
+		if (!updateCommitsRetarget()) { recordAsIs(); return; }
 		var sol = retargetSolveNow();           // from the CURRENT delivery, not Refine's
 		var dest = (planStage.params.arrival || {}).body || "the destination";
 		var applied = sol.ok && sol.withinTolerance;
@@ -2237,17 +2238,22 @@ export function createMissionView(opts) {
 
 	// Update in the Departure phase waits for the ship to be on course; in
 	// Coast and Arrival it is the user's call. Either way it records the
-	// mission as a new report line and plan-history step, and a standing
-	// Refine within tolerance is committed into the plan as it goes.
+	// mission as a new report line and plan-history step; in Departure only, a
+	// standing Refine within tolerance is committed into the plan as it goes.
 	function updateAtDiscretion() {
 		return (workspace.phase === "coast" || workspace.phase === "arrival") && !!adoptedPlanStage();
 	}
 	function updateAvailable() {
 		return !!adoptedPlanStage() && (updateGates.onCourse || updateAtDiscretion());
 	}
+	// Only Departure's Update re-targets: Coast and Arrival never move the plan
+	// or the coast's waypoints, whatever the pass.
+	function updateCommitsRetarget() {
+		return workspace.phase === "departure" && !!checked && checked.withinTolerance;
+	}
 	function syncUpdateBtn() {
 		updateBtn.disabled = !updateAvailable();
-		var commits = !!checked && checked.withinTolerance;
+		var commits = updateCommitsRetarget();
 		updateBtn.title = updateBtn.disabled
 			? "Update becomes available once the ship is on course. In Coast and Arrival it is always available."
 			: commits
@@ -2565,9 +2571,9 @@ export function createMissionView(opts) {
 	}
 
 	// null when there is no window to scrub: no transfer-leg/destination at all,
-	// or a coast that never encounters the destination — core/arrival-seam.js
-	// then collapses the seam to a single point at the coast's own end, which is
-	// not a span. The slider shows its empty state.
+	// or no measured pass — core/arrival-seam.js then collapses the seam to a
+	// single point at the coast's own end, which is not a span. The slider
+	// shows its empty state. How close the pass comes never closes the window.
 	function arrivalSpan(results) {
 		var seam = coastSeam(results);
 		if (!seam || !seam.hasEncounter) { return null; }

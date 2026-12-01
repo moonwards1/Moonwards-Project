@@ -19,13 +19,12 @@
  * the whole reason for taking a measurement rather than an emitted event. See
  * computeArrivalSeam below for what went wrong with the event.
  *
- * With no encounter at all against the destination (a coast that misses, or
- * a destination this leg's arc never dips inside the SOI of), there is no
- * v∞ to measure — the window collapses to a single point at the plan's own
- * coast's own END — there is no committed arrival date to fall back to,
- * because the mission arrives at whatever closest approach it measures. That
- * is the whole of the no-encounter fallback: no Δt, no window, just the end
- * of the span that failed to reach anything.
+ * The window opens around ANY measured pass, however far out: how close it
+ * comes is never a gate here (the pass may sit outside the destination's SOI,
+ * as a very long arrival structure can make sense of). Only with no pass at
+ * all — no coast leg to measure — does the window collapse to a single point
+ * at the coast's own END; there is no committed arrival date to fall back to,
+ * because the mission arrives at whatever closest approach it measures.
  *
  * Pure (no DOM, no THREE) — Node-testable.
  *
@@ -93,19 +92,19 @@ export function findClosestApproach(events, destination) {
 // same thing continuously across the leg AND its overrun, so the seam moves
 // smoothly with the coast instead of jumping between branches.
 //
-// `insideSoi` is what makes it an encounter: a coast that merely comes closest
-// half an AU away has a measurable pass but no arrival to open a window around.
+// Every measured pass is an encounter for this purpose, `insideSoi` or not:
+// the Arrival phase is not gated on how close the coast comes.
 //
 // Returns { hasEncounter, jd, deltaDays, start, end, vInf, rmin }:
 //   jd          — closest approach epoch, or the fallback epoch
-//   deltaDays   — Δt, or null when there's no encounter
+//   deltaDays   — Δt, or null when there's no pass
 //   start       — the Coast slider's own end: jd − Δt, or just jd when there's
 //                 no encounter (the window collapses to a point)
 //   end         — the Arrival window's right edge: jd + ARRIVAL_TAIL_DAYS, or
 //                 just jd with no encounter
 export function computeArrivalSeam(spec) {
 	var pass = spec.pass;
-	if (pass && pass.insideSoi && isFinite(pass.jd)) {
+	if (pass && isFinite(pass.jd)) {
 		var rSoi = originSoiRadius(spec.destination);
 		var dt = seamDeltaDays(rSoi, pass.vInf);
 		if (dt == null) { dt = SEAM_MIN_DAYS; }   // an encounter with no usable v∞ still gets a window

@@ -86,15 +86,16 @@ test("computeArrivalSeam: no encounter falls back to the plan's arrival epoch, n
 	assert.equal(seam.vInf, null);
 });
 
-test("computeArrivalSeam: a pass that never reaches the SOI still falls back", () => {
-	// A measurable closest approach is not an arrival: a coast that comes
-	// nearest half an AU away has a pass, but nothing to open a window around.
+test("computeArrivalSeam: a pass outside the SOI still opens a window around it", () => {
+	// How close the coast comes is never a gate: a pass half an AU out is
+	// still the pass the Arrival phase is measured around.
 	var fallbackJd = 2463500.25;
 	var seam = computeArrivalSeam({ destination: "Mars",
 		pass: { jd: 2463480, vInf: 3000, rmin: 5e10, insideSoi: false },
 		fallbackArrivalJd: fallbackJd });
-	assert.equal(seam.hasEncounter, false);
-	assert.equal(seam.jd, fallbackJd);
+	assert.equal(seam.hasEncounter, true);
+	assert.equal(seam.jd, 2463480);
+	assert.ok(seam.start < seam.jd && seam.end > seam.jd);
 });
 
 // ---- computeArrivalSeam: a real encounter, end to end ----------------------

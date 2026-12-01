@@ -21,8 +21,7 @@ import transferLeg from "../transfer-leg/transfer-leg.js";
 import arrivalSkyhook, { computeCatch } from "../skyhook/skyhook-arrival.js";
 import arrivalLeg, { computeArrivalLeg, arrivalWindow, stateAtElapsed,
 	legFor as arrivalLegFor } from "../arrival-leg/arrival-leg.js";
-import { legFor as coastLegFor, stateAtElapsed as coastStateAtElapsed }
-	from "../transfer-leg/transfer-leg.js";
+import { legFor as coastLegFor, stateAtElapsedDrawn as coastStateAtElapsedDrawn } from "../transfer-leg/transfer-leg.js";
 import { SEAM_MIN_DAYS, ARRIVAL_TAIL_DAYS } from "../../core/arrival-seam.js";
 import { bodySOI, bodyConstants } from "../../../Shared/body-leg.js";
 import { tetherGeometry, tetherKinematics, resolveParams as resolveSkyhookParams,
@@ -356,9 +355,10 @@ test("engine: a adopted mission flies its scaffold → coast → flyby leg; both
 	assert.ok(arrLeg.ca.r > 0.1 * 149597870700,
 		"a 0.17 AU miss stays a 0.17 AU miss — the retired reference flyby would " +
 		"have passed Mars at SOI/2 whatever the coast did");
-	// and it starts from the coast's own state at the seam, not from the packet
+	// and it starts from the coast's own drawn state at the seam (here in the
+	// coast's overrun, where this far pass falls), not from the packet
 	var coast = coastLegFor(m.world, stageId("transfer-leg"));
-	var atSeam = coastStateAtElapsed(coast, (arrLeg.jd0 - coast.jd0) * 86400);
+	var atSeam = coastStateAtElapsedDrawn(coast, (arrLeg.jd0 - coast.jd0) * 86400);
 	var handed = Frames.helioToLocal("Mars", arrLeg.jd0, atSeam.r, atSeam.v);
 	assert.ok(O.vMag(O.vSub(stateAtElapsed(arrLeg, 0).r, handed.r)) < 1,
 		"continuous with the coast at the seam");
