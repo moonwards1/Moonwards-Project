@@ -295,8 +295,8 @@ export function createMissionView(opts) {
 	// buildBodyFrame, and the "body:destination" rendersIn token aliases to it.
 	// In the degenerate case where destination and origin share a frame id (a
 	// Mars→Mars mission), the one frame serves both phases and departure keeps
-	// the FRAME_PHASE claim — a float click reads as departure, while the phase
-	// buttons still reach arrival directly.
+	// the FRAME_PHASE claim — that frame is held at departure's pin while it is
+	// not the active phase's frame (frameJd).
 	var arrivalBody = missionArrivalBody(world);
 	var arrivalFrameId = arrivalBody ? "body:" + arrivalBody : null;
 	var PHASE_FRAME = { departure: departureFrameId, coast: "helio" };
@@ -343,9 +343,11 @@ export function createMissionView(opts) {
 
 	// ---- workspace: which frame is main, which phase is active, camera poses.
 	// This mission's slot of the shared localStorage store, never World. phase
-	// and main are kept in lockstep (see setPhase) — main is just "the frame the
-	// active phase points at" via PHASE_FRAME, except for "arrival" on a mission
-	// with no arrival commitment, which has no frame. A saved or passed-in
+	// and main are independent: the phase picks the controls (sidebar cards,
+	// slider, ship card) and which frame follows the clock (frameJd); main is
+	// only which frame fills the big pane, changed by clicking a float
+	// (swapMain), so e.g. Arrival can be watched large while Departure is
+	// tuned. A saved or passed-in
 	// default main naming a frame this mission doesn't have (e.g. a duplicated
 	// non-Earth mission falling back to the shell's Earth-Moon default) falls
 	// back to "helio" rather than pointing the main pane at a frame that was
@@ -669,18 +671,19 @@ export function createMissionView(opts) {
 		arrSliderEl.style.display = phase === "arrival" ? "" : "none";
 	}
 
-	// The phase selectors drive the main-pane frame (via PHASE_FRAME —
-	// "arrival" has one only when the plan commits to an arrival body, else its
-	// button stays disabled), which sidebar cards show (applyPhaseToCards),
-	// which slider shows (syncSliderVisibility), and the active highlight.
+	// The phase selectors drive which sidebar cards show (applyPhaseToCards),
+	// which slider shows (syncSliderVisibility), which frame follows the clock
+	// (frameJd, via PHASE_FRAME — "arrival" has a frame only when the plan
+	// commits to an arrival body, else its button stays disabled), and the
+	// active highlight. They never change which frame is main (swapMain does).
 	function setPhase(phase) {
 		if (PHASES.indexOf(phase) === -1 || phase === workspace.phase) { return; }
 		var frameId = PHASE_FRAME[phase];
 		// The clock enters the new phase: if it sits outside that phase's span,
-		// it moves to the date the phase's float was held at (read before the
-		// swap, while the frame is still a float), so the main view opens on
-		// exactly what the float showed and the slider readout is this phase's
-		// own time from the first frame.
+		// it moves to the date the phase's frame was held at (read before the
+		// switch, while the frame is still held), so the frame picks up the
+		// clock from exactly what it showed and the slider readout is this
+		// phase's own time from the first frame.
 		var entryJd = frameId ? frameJd(frameId) : world.jd;
 		var entrySpan = phaseSpans[phase];
 		var clockOutside = !!entrySpan && (world.jd < entrySpan.start || world.jd > entrySpan.end);
@@ -691,7 +694,6 @@ export function createMissionView(opts) {
 		// the seam window.
 		var forceEntry = phase === "arrival";
 		workspace.phase = phase;
-		if (frameId) { promoteFrame(frameId); }
 		syncPhaseButtons();
 		applyPhaseToCards();
 		syncSliderVisibility();
@@ -708,12 +710,10 @@ export function createMissionView(opts) {
 		updateShipCard();   // the card is per-phase; show/hide and refill it now
 	}
 
-	// A float pane's click promotes it to main — an alternate way to switch
-	// phase, not just layout. If the frame maps to a phase (all of them do),
-	// switching to that phase does the promotion too.
+	// A float pane's click promotes it to main. Layout only: the active phase,
+	// its controls and its clock stay as they were, and each frame keeps its
+	// own display date (frameJd keys on the phase, not on which pane is main).
 	function swapMain(frameId) {
-		var phase = FRAME_PHASE[frameId];
-		if (phase) { setPhase(phase); return; }
 		promoteFrame(frameId);
 		saveWorkspace();
 	}
@@ -918,12 +918,12 @@ export function createMissionView(opts) {
 		};
 	}
 
-	// In Arrival, double-clicking the destination pulls the view in closer as
-	// well as focusing it; everywhere else this is a no-op on top of the
-	// single-click focus above.
+	// In the arrival frame, double-clicking the destination pulls the view in
+	// closer as well as focusing it; everywhere else this is a no-op on top of
+	// the single-click focus above.
 	function pickArrivalDoubleClick(pane) {
 		return function (e) {
-			if (!pane.isMain || workspace.phase !== "arrival") { return; }
+			if (!pane.isMain || !arrivalFrameId || pane.frameId !== arrivalFrameId) { return; }
 			var f = frames[pane.frameId];
 			var name = pickBodyName(f.camera, pane.el, e, f.scaleList, PICK_PX);
 			if (name !== arrivalBody) { return; }
@@ -1007,9 +1007,10 @@ export function createMissionView(opts) {
 
 	world.stages().forEach(buildStageViews);
 
-	// ---- each frame's display date. Only the MAIN pane follows the clock; a
-	// float holds its phase at the seam it shares with the flight, so scrubbing
-	// one phase never moves the others. Departure is held at the end of its arc
+	// ---- each frame's display date. Only the ACTIVE PHASE's frame follows the
+	// clock, wherever it is shown (main or float); every other frame holds its
+	// phase at the seam it shares with the flight, so scrubbing one phase never
+	// moves the others. Departure is held at the end of its arc
 	// (the hand-off), Arrival at the arrival mark, the timeline's zero
 	// (arrivalDefaultJd), and Coast at whichever of its two ends meets the
 	// focused phase. The
@@ -1022,7 +1023,7 @@ export function createMissionView(opts) {
 	// setPhase reads it to decide whether the clock needs to enter the phase.
 	var phaseSpans = { departure: null, coast: null, arrival: null };
 	function frameJd(frameId) {
-		if (frameId === workspace.main) { return world.jd; }
+		if (frameId === PHASE_FRAME[workspace.phase]) { return world.jd; }
 		var phase = FRAME_PHASE[frameId], pin = null;
 		if (phase === "departure") { pin = framePins.depEnd; }
 		else if (phase === "arrival") { pin = framePins.arrStart; }

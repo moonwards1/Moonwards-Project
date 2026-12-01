@@ -105,10 +105,11 @@ Refinements the browser shell adds on top of the headless contract:
   recompute pass (and every clock move), once per attached view, with
   `snapshot = { world, jd, stageId, params, result, phase }`. Anything
   clock-shaped draws at `snap.jd`, never `world.jd`: `jd` is the view's own
-  display date — the clock for the main pane, and for a float the seam its
-  phase shares with the flight (Departure held at its arc's end, Arrival at
-  its arc's start, Coast at whichever end meets the focused phase), so only
-  the focused phase scrubs. Modules cache what draw needs (samples, physics
+  display date — the clock for the active phase's frame (whether it is in the
+  main pane or a float), and for every other frame the seam its phase shares
+  with the flight (Departure held at its arc's end, Arrival at its arc's
+  start, Coast at whichever end meets the focused phase), so only the focused
+  phase scrubs. Modules cache what draw needs (samples, physics
   figures) per stageId during update() — plain data, Node-safe.
 - **`ctx.onResult(cb)`** — init()'s ctx carries a subscription scoped to that
   stage's engine result, so a card can refresh its readouts without reaching
@@ -243,10 +244,13 @@ and immediately after any structural change (a mission added or closed).
 ### Mission tabs: phases, sliders, compliance
 
 Each mission tab has three phases — **Departure**, **Coast**, **Arrival** —
-selected by the phase buttons, which drive the main-pane frame (via
-`PHASE_FRAME`), which sidebar cards show (each stage's `rendersIn` filters it
-to its phase), which slider shows, and the buttons' own worst-status-wins
-status dots.
+selected by the phase buttons, which drive which sidebar cards show (each
+stage's `rendersIn` filters it to its phase), which slider shows, which frame
+follows the clock (via `PHASE_FRAME`), and the buttons' own worst-status-wins
+status dots. Which frame fills the main pane is independent of the phase:
+clicking a float's empty space or title bar swaps it into the main pane and
+leaves the active phase and its controls alone, so Arrival can be watched
+large while Departure is being tuned.
 
 Each phase has its own timeline slider (`ui/phase-slider.js`), one visible at
 a time; a mission tab has no raw Ephemeris date bar:
