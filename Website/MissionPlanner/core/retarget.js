@@ -7,14 +7,12 @@
  * alone can miss the arrival by millions of km while compliance reads "on
  * course" (it compares speed, epoch and aim, never position). This module
  * keeps the REAL exit point and epoch and solves the velocity that reaches
- * the plan's destination from there. Why re-target rather than adopt the
- * delivered state or let coast waypoints absorb the error:
- * Notes/decisions.md, 2026-08-25.
+ * the plan's destination from there.
  *
  * It aims for a PASS — closest approach at AIM_PASS_ALTITUDE above the
  * destination, on the side the flight already goes by — and that pass is the
  * ONLY gate on committing (withinTolerance). The size of the ask decides
- * nothing. Notes/decisions.md, 2026-08-26.
+ * nothing. Notes/decisions.md, "A re-target aims for a pass; the pass is the only gate".
  *
  * SCOPE: the departure requirement, nothing else — this solve has no say over
  * the coast or arrival phases. It takes
@@ -87,7 +85,7 @@ export function propagateWithWaypoints(r0, v0, waypoints, tDays) {
 //
 // The WHOLE flight is what gets solved. Aiming only at the first waypoint
 // matches position there but leaves a velocity mismatch that compounds over
-// the rest of the coast into a large miss (Notes/decisions.md, 2026-08-25).
+// the rest of the coast into a large miss.
 export function solveArrivalVelocity(r0, v0Guess, waypoints, tDays, target) {
 	var v = v0Guess.slice();
 	var best = v.slice(), bestErr = Infinity;
@@ -128,7 +126,7 @@ var CONVERGED_M = AIM_PASS_ALTITUDE;
 // delivers, then the one the plan commits to — so the correction converges in
 // a few steps. Never seed from a two-point (Lambert) conic: it is singular
 // near a 180-degree sweep and starts the correction on an out-of-plane climb
-// it cannot walk back (Notes/decisions.md, 2026-08-25).
+// it cannot walk back.
 function bestSolve(r0, seeds, wps, legDays, target) {
 	var best = null;
 	for (var i = 0; i < seeds.length; i++) {
@@ -199,7 +197,7 @@ export function solveDepartureTarget(spec) {
 
 	// The aim is a PASS, not a point: closest approach at AIM_PASS_ALTITUDE,
 	// on the side the flight already goes by — the side is kept, the distance
-	// standardised (Notes/decisions.md, 2026-08-26). The solver targets a
+	// standardised (Notes/decisions.md, "A re-target aims for a pass; the pass is the only gate"). The solver targets a
 	// POSITION at the coast's horizon, so the aim point is the body's position
 	// there, pushed out along that side. Closest approach does not fall exactly
 	// at the horizon, so the loop corrects the offset by the measured altitude
@@ -271,7 +269,7 @@ export function solveDepartureTarget(spec) {
 	var turnDeg = (mA > 1e-6 && mB > 1e-6) ? O.angleBetweenDeg(curVInf, vInfVec) : 0;
 
 	// The one gate: where the re-solved flight actually passes. The size of
-	// the ask decides nothing (Notes/decisions.md, 2026-08-26).
+	// the ask decides nothing (Notes/decisions.md, "A re-target aims for a pass; the pass is the only gate").
 	var withinTolerance = passAfter < MAX_PASS_ALTITUDE;
 	var reason = withinTolerance ? null
 		: "Re-solved from the delivered exit point the flight still passes " +

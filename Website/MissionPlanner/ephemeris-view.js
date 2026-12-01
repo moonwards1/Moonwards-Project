@@ -405,8 +405,8 @@ export function createEphemerisView(opts) {
 	// ~360° when bound, less for an escape). degAtTime/timeAtDeg are exact,
 	// analytic functions via Shared/math-utils.js's
 	// sweptTrueAnomaly/timeAtSweptTrueAnomaly, not a table sampled from the
-	// drawn polyline — see Notes/decisions.md, 2026-08-28, for why sampling
-	// doesn't work here.
+	// drawn polyline — see Notes/decisions.md, "The marker card's swept-angle hold is analytic, not sampled",
+	// for why sampling doesn't work here.
 	//
 	// sweptTrueAnomaly's exactness holds only WITHIN one conic, so a waypoint
 	// burn — which hands the ship to a different (a, e, nu0) mid-flight — has
@@ -2887,7 +2887,7 @@ export function createEphemerisView(opts) {
 		// edit that removes the encounter (leaving Target, or changing a burn)
 		// would read them as heliocentric and throw the marker to the far end
 		// of the new leg. degAtTime/timeAtDeg are
-		// exact for any degree (Notes/decisions.md, 2026-08-28), so this can
+		// exact for any degree (Notes/decisions.md, "The marker card's swept-angle hold is analytic, not sampled"), so this can
 		// only land beyond the CURRENT trajTotalT — handled by the same f0
 		// clamp a "tof" hold past the end already needs. These holds govern
 		// edits to the departure or waypoints; a refresh driven by the date bar

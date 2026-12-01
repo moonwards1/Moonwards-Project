@@ -2448,7 +2448,7 @@ export function createMissionView(opts) {
 	// it: a departure that beats its deadline should show the slack, not clip
 	// it off. When the flight overruns, the mark sits inside the track and the
 	// overrun is visible the same way. Either way release is always on the
-	// timeline (Notes/decisions.md, 2026-07-25, "Departure timeline").
+	// timeline (Notes/decisions.md, "Departure timeline").
 	//
 	// The predicted SOI exit renders as a mark too. Whichever mark coincides
 	// with an edge is simply not drawn twice: departureSliderState only marks
