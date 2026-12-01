@@ -5,12 +5,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { settle, ballastResponse, planSidestep, sidestepState } from "../ballast.js";
-import { resonanceGap, hangingAt, hangingPointState, timingAt, MIN_TILT }
+import { resonanceGap, hangingAt, hangingPointState, timingAt, MIN_TILT, hangingPhase, nextHangingPhase }
 	from "../hanging-skyhook.js";
 import { tetherDistance, closestPass, firstClosePass, bestStartAngle, workOutSidesteps, timingGuidance, slantFactor }
 	from "../clearance.js";
 import { RATIOS } from "../hanging-skyhook.js";
-import { releaseState, facilityAt, pointState, centreRadius, GM_MARS, R_MARS } from "../facilities.js";
+import { releaseState, facilityAt, pointState, centreRadius, releasePhase, nextReleasePhase, GM_MARS, R_MARS } from "../facilities.js";
 import { flightStateAt } from "../flight.js";
 import { CLOCK_EPOCH } from "../clock.js";
 import { MarsEphemeris as ME } from "../../../../Shared/mars-ephemeris.js";
@@ -240,4 +240,41 @@ test("a flight bound for the other skyhook is judged at its closest pass to that
 	assert.equal(computeFlight({ from: "phobosSkyhook", to: "hangingSkyhook", jd: JD, params: { hangingSkyhook: null } }).diagnostic.code, "no-destination");
 	// To the surface there is no arrival to judge.
 	assert.equal(computeFlight({ from: "hangingSkyhook", jd: JD, params: params }).arrival, null);
+});
+
+test("release phase: 0 at the equator going north, and the next instant at a phase is found", function () {
+	var h = started({});
+	// At phase 0 the BP is on the equator, heading north. Tolerances are a
+	// Julian date's own precision: about 40 microseconds, half a metre here.
+	var t0 = nextHangingPhase(h, JD, 0);
+	var at = hangingAt(h, t0);
+	near(O.vDot(at.u, ME.pole), 0, 1e-7, "BP's height above the equator, as a fraction of its radius");
+	assert.ok(O.vDot(at.uDot, ME.pole) > 0, "heading north at phase 0");
+	// Each phase is met within one orbit of the date, at that phase.
+	[0.3, 1.9, 3.5, 6.1].forEach(function (ph) {
+		var t = nextHangingPhase(h, JD, ph);
+		assert.ok(t >= JD && t <= JD + 1.01 * h.period / DAY, "within one orbit of the date");
+		near(hangingPhase(h, t), ph, 1e-7, "phase found");
+	});
+	// A quarter turn on from the rising node is the orbit's northernmost point.
+	var north = hangingAt(h, nextHangingPhase(h, JD, Math.PI / 2));
+	near(O.vDot(north.u, ME.pole), Math.sin(Math.PI - h.tilt), 1e-7, "northernmost reach");
+});
+
+test("Phobos skyhook release phase: 0 where Phobos crosses the equator heading north", function () {
+	var t0 = nextReleasePhase(PHOBOS, JD, 0);
+	var s = ME.moonState("Phobos", t0);
+	near(O.vDot(O.vUnit(s.r), ME.pole), 0, 1e-7, "Phobos's height above the equator, as a fraction of its distance");
+	assert.ok(O.vDot(s.v, ME.pole) > 0, "heading north at phase 0");
+	[0.3, 1.9, 3.5, 6.1].forEach(function (ph) {
+		var t = nextReleasePhase(PHOBOS, JD, ph);
+		assert.ok(t >= JD && t <= JD + 1.05 * PHOBOS.period / DAY, "within one orbit of the date");
+		near(releasePhase(PHOBOS, t), ph, 1e-7, "phase found");
+	});
+	// A quarter turn on, Phobos is at its orbit's northernmost, 1.08° up.
+	var q = ME.moonState("Phobos", nextReleasePhase(PHOBOS, JD, Math.PI / 2));
+	near(Math.asin(O.vDot(O.vUnit(q.r), ME.pole)) * DEG, 1.08, 0.05, "northernmost latitude, degrees");
+	// The hanging skyhook's goes through to hangingPhase.
+	var h = started({});
+	near(releasePhase(h, JD), hangingPhase(h, JD), 0, "hanging skyhook");
 });

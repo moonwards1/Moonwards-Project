@@ -177,30 +177,6 @@
 				</div>
 			</div>
 
-			<!-- Ephemeris date bar: the mission's one clock, but only a fallback
-			     display for a phase with no resolvable span — see
-			     mission-view.js's syncSliderVisibility. Hidden the rest of the
-			     time. -->
-			<div class="mp-datebar">
-				<div class="mp-date-head">
-					<span class="mp-date-caption">Ephemeris date</span>
-					<button type="button" class="mp-date-cal" title="Pick a day from a calendar" aria-label="Pick a day from a calendar"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3" width="13" height="11.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 6.5h13M5 1.5v3M11 1.5v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
-					<input type="text" class="mp-date-field" value="2033/05/14 h0" size="14" spellcheck="false" autocomplete="off" aria-label="Ephemeris date, year/month/day and hour" title="Type a date as year/month/day and hour of the day (h0 to h23), e.g. 2080/03/14 h7, then press Enter">
-					<span class="mp-jd mp-muted"></span>
-					<span class="mp-muted">one clock, every view &nbsp;·&nbsp; coarse: 100&nbsp;years, fine: ±6&nbsp;months</span>
-				</div>
-				<div class="mp-slider-line">
-					<span class="mp-slider-end">2030</span>
-					<input type="range" class="mp-date-coarse" min="0" max="36525" step="1" value="0">
-					<span class="mp-slider-end">2130</span>
-				</div>
-				<div class="mp-slider-line">
-					<span class="mp-slider-end mp-fine-end mp-fine-lo"></span>
-					<input type="range" class="mp-date-fine" min="-182.625" max="182.625" step="0.125" value="0">
-					<span class="mp-slider-end mp-fine-end mp-fine-hi"></span>
-				</div>
-			</div>
-
 			<div class="mp-main">
 				<!-- The shell's one canvas is re-parented in here while this
 				     mission is active, scissored into main + floating panes -->

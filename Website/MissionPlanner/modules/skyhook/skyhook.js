@@ -475,7 +475,14 @@ export var SKYHOOK = {
 	defaultParams: defaultParams,
 
 	params: [
-		{ name: "comAlt", label: "BP altitude", unit: "km", scale: 1e3, step: 25 },
+		// BP altitude: a slider on a departure, its range topping out at the
+		// release altitude — a BP above the tip leaves the tip slower than the
+		// BP's own orbit, with nothing to release. A catch may hang its tip
+		// below the BP, so it keeps a plain field with no ceiling.
+		{ name: "comAlt", label: "BP altitude", unit: "km", scale: 1e3, kind: "slider",
+		  min: 10, max: function (p) { return Math.max(10, Math.floor(p.relAlt / 5e3) * 5); },
+		  step: 5, spinStep: 25, roles: ["release"] },
+		{ name: "comAlt", label: "BP altitude", unit: "km", scale: 1e3, step: 25, roles: ["catch"] },
 		// Release/catch altitude is stored in metres but shown in km like every
 		// other altitude here. The nudge control (platform-roles.js) works
 		// directly on the stored SI value regardless of display scale, so the

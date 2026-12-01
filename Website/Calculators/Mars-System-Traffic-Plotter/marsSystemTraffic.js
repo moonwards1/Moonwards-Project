@@ -39,11 +39,14 @@ import { orientMarkerSprite } from "../../Shared/sim/marker-card.js";
 import { flightClock, clockSeconds, clockDegrees, clockSliderFrac, clockSetFrac, clockSetAxis, clockSetPin, clockReset }
 	from "../../Shared/sim/flight-clock.js";
 import { CLOCK_EPOCH, SPAN_DAYS } from "./core/clock.js";
+import { numberRow, listedRow, sliderUnder, nudgeUnder } from "../../Shared/sim/tech-card-controls.js";
+import { renderReadoutBoxes, positionReadoutBoxes } from "../../Shared/sim/readout-panes.js";
 import { VIEW_FRAMES, viewBasis, toView } from "./core/view-frames.js";
-import { FACILITIES, SKYHOOKS, allFigures, facilityAt, pointState, centreRadius, altitudeOf, moonSkyhookLimits, R_MARS, ENTRY_ALT }
+import { FACILITIES, SKYHOOKS, allFigures, facilityAt, pointState, centreRadius, altitudeOf, moonSkyhookLimits, releaseState,
+         releasePhase, nextReleasePhase, R_MARS, ENTRY_ALT }
 	from "./core/facilities.js";
 import { HANGING_DEFAULTS, RATIOS, DAY_RATIOS, resonantComAlt } from "./core/hanging-skyhook.js";
-import { DEFAULT_LIMIT, bestStartAngle, closestPass, tetherDistance, elevatorDistance, needsTiming, workOutSidesteps,
+import { DEFAULT_LIMIT, bestStartAngle, needsTiming, workOutSidesteps,
          timingGuidance, elevatorGuidance } from "./core/clearance.js";
 import { ELEVATOR_DEFAULTS, ELEVATOR_MATERIALS, KEEP_CLEAR, DODGE, TRAFFIC, elevatorAt } from "./core/elevator.js";
 import { computeFlight, flightStateAt, groundRelative, SURFACE } from "./core/flight.js";
@@ -84,7 +87,7 @@ var STUBS = [
 
 var state = {
 	jd: CLOCK_EPOCH, baseDays: 0,      // the date bar's own fields (Shared/sim/date-bar.js)
-	relFrac: 0,                        // release time, as a fraction of one orbit of the departure facility
+	relFrac: 0,                        // release time after the date, as a fraction of one orbit of the departure skyhook (a little more, for a release phase just behind it)
 	clock: flightClock(),              // the Flight timeline: its axis, what holds the ship, the pin (Shared/sim/flight-clock.js)
 	follow: "Mars",                    // what the camera stays on: a body's name, "ship", "<facility>:<marker>", or null
 	pov: "system",
@@ -118,7 +121,7 @@ var marksFor = {};                     // what the whole-span marks were last dr
 function $(id) { return document.getElementById(id); }
 var holder = $("mst-canvas-holder");
 var keysEl = $("mst-key-list"), groundSpeed = $("mst-ground-speed");
-var relSlider = $("mst-release-time"), relVal = $("mst-release-time-val");
+var mainEl = $("mst-main"), panelEl = $("mst-panel");
 var flightSlider = $("mst-flight-time"), flightVal = $("mst-flight-time-val"), pinBox = $("mst-flight-pin");
 var showSoi = $("mst-show-soi"), showOrbits = $("mst-show-orbits"), showGrid = $("mst-show-grid");
 var showFac = $("mst-show-facilities"), showTraj = $("mst-show-traj");
@@ -389,6 +392,7 @@ function animate() {
 		orientMarkerSprite(frame.camera, overlay.ship, overlay.shipDir);
 	}
 	renderer.render(frame.scene, frame.camera);
+	if (readoutBoxes) { positionReadoutBoxes(readoutBoxes, mainEl, panelEl, 0); }
 }
 
 // ---- sidebar ---------------------------------------------------------------------------
@@ -430,33 +434,38 @@ function checkBox(parent, id, label, onChange) {
 	box.addEventListener("change", function () { onChange(box.checked); });
 	return box;
 }
-// The release point's controls and readouts, the same on either skyhook's
-// card and shown on the flight's departure; then the arrival's readouts, shown
-// on its destination.
+// The release controls, the same on either skyhook's card and shown on the
+// flight's departure, laid out as the Mission Planner's
+// (Shared/sim/tech-card-controls.js): the release altitude, held to the tether
+// from foot to top, and the release phase: the skyhook's place round its orbit
+// measured from the equator where it crosses heading north (core/facilities.js
+// releasePhase), the release falling at the first moment, at or after the
+// date, that it is there. Then the arrival's readouts, shown on its destination.
 function releaseSection(parent, id, prefix, r) {
-	var rel = r.release = parent.appendChild(el("div", "mst-release"));
-	var line = rel.appendChild(el("div", "mst-release-line"));
-	var sf = line.appendChild(el("div", "mst-field"));
-	var lab = sf.appendChild(el("label", null, "Release point, from foot to top"));
-	lab.htmlFor = prefix + "-rel-slider";
-	r.relSlider = sf.appendChild(el("input"));
-	r.relSlider.type = "range"; r.relSlider.id = prefix + "-rel-slider";
-	r.relSlider.min = 0; r.relSlider.max = 1; r.relSlider.step = "any";
-	function slid() {
+	var rel = r.release = parent.appendChild(el("div"));
+	function setRelAlt(alt) {
+		var p = state.params[id], fig = figs[id];
+		if (fig && fig.ok) { alt = Math.max(fig.footAlt, Math.min(fig.topAlt, alt)); }
+		p.relAlt = alt;
+		refresh();
+	}
+	r.rel = numberRow(rel, { prefix: "mst", label: "release altitude", id: prefix + "-rel", unit: "km", spinStep: 1,
+		onInput: function (v) { setRelAlt(v * 1e3); } }).input;
+	nudgeUnder(rel, { prefix: "mst", label: "Release altitude",
+		onTick: function (d) { setRelAlt(state.params[id].relAlt + d); } });
+	function setPhase(deg) {
 		var fig = figs[id];
 		if (!(fig && fig.ok)) { return; }
-		state.params[id].relAlt = fig.footAlt + parseFloat(r.relSlider.value) * (fig.topAlt - fig.footAlt);
-		refresh({ fromSlider: id });
+		var rad = ((deg % 360) + 360) % 360 * Math.PI / 180;
+		state.relFrac = (nextReleasePhase(fig, state.jd, rad) - state.jd) * DAY / fig.period;
+		refresh();
 	}
-	r.relSlider.addEventListener("input", slid);
-	bindFineDrag(r.relSlider, slid, null, SLOW_DRAG);
-	r.rel = numberField(line, prefix + "-rel", "Altitude (km)", function (kmVal) {
-		if (isFinite(kmVal)) { state.params[id].relAlt = kmVal * 1e3; refresh(); }
-	});
-	var rr = rel.appendChild(el("div", "mst-readouts"));
-	r.relNow = readout(rr, "At the release");
-	r.relEsc = readout(rr, "Escape speed there");
-	r.relFate = readout(rr, "A ship let go here");
+	r.relPhase = numberRow(rel, { prefix: "mst", label: "release phase", id: prefix + "-rel-phase", unit: "°", spinStep: 1,
+		onInput: setPhase }).input;
+	r.relPhase.closest(".mst-inrow").title = "Where the skyhook is round its orbit at the release, measured from the equator where its orbit crosses it heading north.";
+	r.relPhaseSlider = sliderUnder(rel, { prefix: "mst", label: "Release phase, from the equator", onSlide: setPhase });
+	r.relPhaseSlider.min = 0; r.relPhaseSlider.max = 360;
+	bindFineDrag(r.relPhaseSlider, function () { setPhase(parseFloat(r.relPhaseSlider.value)); }, null, SLOW_DRAG);
 	var arr = r.arrival = parent.appendChild(el("div", "mst-arrival mst-readouts"));
 	r.arrPass = readout(arr, "The ship's closest pass");
 	r.arrMiss = readout(arr, "It passes the tether by");
@@ -487,16 +496,11 @@ function fillRelease(id, r, opts) {
 	r.arrPoint.textContent = a ? km(a.altitude) + " up · " + speed(a.pointSpeed) : "—";
 	r.arrTrim.textContent = a ? speed(a.trim) : "—";
 	r.arrCatch.textContent = a ? catchText(a) : "—";
-	if (!(fig && fig.ok)) {
-		[r.relNow, r.relEsc, r.relFate].forEach(function (x) { x.textContent = "—"; });
-		return;
-	}
-	if (opts.fromSlider !== id) { r.relSlider.value = (fig.relAlt - fig.footAlt) / (fig.topAlt - fig.footAlt); }
-	if (dep && flight && flight.ok) {
-		r.relNow.textContent = km(flight.release.altitude) + " · " + speed(O.vMag(flight.release.v));
-		r.relEsc.textContent = speed(O.escapeVelocity(fig.GM, flight.release.radius));
-		r.relFate.textContent = { entry: "falls to Mars", orbit: "stays in orbit", escape: "leaves Mars" }[flight.summary.outcome];
-	}
+	if (!(dep && fig && fig.ok)) { return; }
+	var deg = releasePhase(fig, releaseJd()) * 180 / Math.PI;
+	if (deg > 360 - 1e-6) { deg = 0; }      // a set 0° can come back a rounding error short of a full turn
+	r.relPhaseSlider.value = deg;
+	show(r.relPhase, deg.toFixed(1));
 }
 // Set a field's text unless the user is typing in it.
 function show(input, value) { if (document.activeElement !== input) { input.value = value; } }
@@ -513,50 +517,24 @@ function buildSkyhookCard() {
 	}
 	var inRow = c.body.appendChild(el("div", "mst-row"));
 	r.included = checkBox(inRow, "mst-hook-in", "In the design", function (on) { state.included[PHOBOS] = on; refresh(); });
-	var pair = c.body.appendChild(el("div", "mst-fieldpair"));
-	r.foot = numberField(pair, "mst-hook-foot", "Foot altitude (km)", setAlt("footAlt"));
-	r.top = numberField(pair, "mst-hook-top", "Top altitude (km)", setAlt("topAlt"));
-	r.error = c.body.appendChild(el("div", "mst-error"));
-	c.body.appendChild(el("div", "mst-muted", "Altitudes are with Phobos at its mean distance. Phobos moves 142 km nearer and farther each orbit, and the whole tether with it."));
-	var ro = c.body.appendChild(el("div", "mst-readouts"));
-	r.length = readout(ro, "Tether length");
-	r.cap = readout(ro, "Highest the top may be set");
-	r.footNow = readout(ro, "Foot now");
-	r.topNow = readout(ro, "Top now");
-	r.pullFoot = readout(ro, "Weight of 1 kg at the foot");
-	r.pullTop = readout(ro, "Weight of 1 kg at the top");
+	// The Mission Planner's skyhook card (Shared/sim/tech-card-controls.js). Its
+	// BP is Phobos, so it is listed, not set; the foot and top keep their
+	// values, unseen here.
+	r.bp = listedRow(c.body, "mst", "BP altitude").value;
 	releaseSection(c.body, PHOBOS, "mst-hook", r);
+	r.error = c.body.appendChild(el("div", "mst-error"));
+	c.body.appendChild(el("div", "mst-muted mst-tech-note", "Altitudes are with Phobos at its mean distance. Phobos moves 142 km nearer and farther each orbit, and the whole tether with it."));
 	hookCard = { el: c.el, refs: r, badge: c.badge };
 }
-// A point of a skyhook as it is now: altitude and speed.
-function pointNow(fig, at, s) {
-	var st = pointState(fig, at, s);
-	return km(O.vMag(st.r) - R_MARS) + " · " + speed(O.vMag(st.v));
-}
 function fillSkyhookCard(opts) {
-	var r = hookCard.refs, fig = figs[PHOBOS], p = state.params[PHOBOS], on = !!state.included[PHOBOS];
+	var r = hookCard.refs, fig = figs[PHOBOS], on = !!state.included[PHOBOS];
 	r.included.checked = on;
 	hookCard.el.classList.toggle("mst-card-off", !on);
-	show(r.foot, kmField(p.footAlt)); show(r.top, kmField(p.topAlt));
 	r.error.textContent = !fig || fig.ok ? "" : fig.diagnostic.message;
 	var code = !fig || fig.ok ? "" : fig.diagnostic.code;
-	r.foot.classList.toggle("mst-bad", code === "foot-range");
-	r.top.classList.toggle("mst-bad", code === "top-range");
 	r.rel.classList.toggle("mst-bad", code === "release-off-tether");
 	fillRelease(PHOBOS, r, opts);
-	// With a space elevator in the design, its tether sets the limit; otherwise Deimos does.
-	var ev = figs[ELEVATOR], cap = ev && ev.ok && ev.phobosTopCap != null && ev.phobosTopCap < FACILITIES_TOP_MAX ? ev.phobosTopCap : null;
-	r.cap.textContent = cap != null ? num(Math.floor(cap / 1e3)) + " km: beyond, too near the space elevator" : km(FACILITIES_TOP_MAX) + ": short of Deimos";
-	if (!(fig && fig.ok)) {
-		[r.length, r.footNow, r.topNow, r.pullFoot, r.pullTop].forEach(function (x) { x.textContent = "—"; });
-		return;
-	}
-	var at = facilityAt(fig, sceneJd());
-	r.length.textContent = km(fig.topAlt - fig.footAlt);
-	r.footNow.textContent = pointNow(fig, at, fig.sFoot);
-	r.topNow.textContent = pointNow(fig, at, fig.sTop);
-	r.pullFoot.textContent = num(-fig.pullFoot, 2) + " N, toward Mars";
-	r.pullTop.textContent = num(fig.pullTop, 2) + " N, away from Mars";
+	r.bp.textContent = fig && fig.ok ? km(fig.a - fig.R) + ": Phobos" : "—";
 }
 
 // ---- the hanging skyhook's card --------------------------------------------------------
@@ -571,39 +549,31 @@ function buildHangingCard() {
 	var inRow = c.body.appendChild(el("div", "mst-row"));
 	r.included = checkBox(inRow, "mst-hang-in", "In the design", function (on) { state.included[HANGING] = on; refresh(); });
 
-	var trio = c.body.appendChild(el("div", "mst-fieldpair"));
-	r.foot = numberField(trio, "mst-hang-foot", "Foot (km)", set("footAlt", 1e3));
-	r.com = numberField(trio, "mst-hang-com", "BP (km)", set("comAlt", 1e3));
-	r.top = numberField(trio, "mst-hang-top", "Top (km)", set("topAlt", 1e3));
-	var tiltRow = c.body.appendChild(el("div", "mst-fieldpair mst-tilt-line"));
-	r.tilt = numberField(tiltRow, "mst-hang-tilt", "Tilt to the equator (°)", set("tilt", 1));
-	r.sunSync = checkBox(tiltRow, "mst-hang-sunsync", "Sun-synchronous", function (on) { P.sunSync = on; refresh(); });
+	// The Mission Planner's skyhook card (Shared/sim/tech-card-controls.js): the
+	// BP altitude, then on the flight's origin the release altitude and time.
+	// The foot and top keep their values, unseen here; the BP slider runs
+	// between them.
+	r.com = numberRow(c.body, { prefix: "mst", label: "BP altitude", id: "mst-hang-com", unit: "km", spinStep: 25,
+		onInput: set("comAlt", 1e3) }).input;
+	function comSlid(v) { state.params[HANGING].comAlt = v * 1e3; refresh(); }
+	r.comSlider = sliderUnder(c.body, { prefix: "mst", label: "BP altitude", onSlide: comSlid });
+	bindFineDrag(r.comSlider, function () { comSlid(parseFloat(r.comSlider.value)); }, null, SLOW_DRAG);
+	releaseSection(c.body, HANGING, "mst-hang", r);
 	r.error = c.body.appendChild(el("div", "mst-error"));
 
-	var ro = c.body.appendChild(el("div", "mst-readouts"));
-	r.period = readout(ro, "One orbit");
-	r.footNow = readout(ro, "Foot now");
-	r.comNow = readout(ro, "Balance point now");
-	r.topNow = readout(ro, "Top now");
-	r.plane = readout(ro, "Its plane turns once in");
-	r.mass = readout(ro, "Mass, tether and all");
+	// The rest of the design: its plane, its timing against the other two
+	// tethers, and the ballast that times it.
+	r.tilt = numberRow(c.body, { prefix: "mst", label: "tilt to the equator", id: "mst-hang-tilt", unit: "°", spinStep: 1,
+		onInput: set("tilt", 1) }).input;
+	var ssRow = c.body.appendChild(el("div", "mst-row mst-tech-check"));
+	r.sunSync = checkBox(ssRow, "mst-hang-sunsync", "Sun-synchronous", function (on) { P.sunSync = on; refresh(); });
 
 	c.body.appendChild(el("div", "mst-subhead", "Timing against the Phobos skyhook"));
-	var tm = c.body.appendChild(el("div", "mst-readouts"));
-	r.share = readout(tm, "Altitudes the two tethers share");
-	r.ratio = readout(tm, "Orbits per turn of Phobos");
-	r.gapNow = readout(tm, "Tethers apart now");
-	r.closest = readout(tm, "Closest pass, next 5 days");
 	c.body.appendChild(el("div", "mst-muted mst-res-head", "Resonant centres of mass on this tether (click to use one). The gap is how far round Mars the Phobos tether stays from every pass:"));
 	r.resList = c.body.appendChild(el("div", "mst-res-list"));
 	r.guide = c.body.appendChild(el("div", "mst-guide"));
 
 	c.body.appendChild(el("div", "mst-subhead", "Timing against the space elevator"));
-	var em = c.body.appendChild(el("div", "mst-readouts"));
-	r.evShare = readout(em, "The elevator's tether at these heights");
-	r.evRatio = readout(em, "Orbits per Mars day");
-	r.evGapNow = readout(em, "Tethers apart now");
-	r.evClosest = readout(em, "Closest pass, next 5 days");
 	c.body.appendChild(el("div", "mst-muted mst-res-head", "Centres of mass on this tether in step with Mars's day (click to use one). In step, the elevator's tether comes through the orbit's plane at the same places round it every time:"));
 	r.dayList = c.body.appendChild(el("div", "mst-res-list"));
 	r.evGuide = c.body.appendChild(el("div", "mst-guide"));
@@ -622,10 +592,6 @@ function buildHangingCard() {
 	r.limit = numberField(b3, "mst-hang-limit", "Least clearance (km)", function (v) {
 		if (isFinite(v) && v > 0) { state.limit = v * 1e3; refresh(); }
 	});
-	var au = c.body.appendChild(el("div", "mst-readouts"));
-	r.faster = readout(au, "The ballast can speed the orbit up by");
-	r.slower = readout(au, "and slow it by");
-	r.ballastNow = readout(au, "Ballast now");
 	var act = c.body.appendChild(el("div", "mst-row mst-work-row"));
 	r.work = act.appendChild(el("button", "mst-action", "Work out the sidesteps"));
 	r.work.type = "button";
@@ -637,20 +603,6 @@ function buildHangingCard() {
 	r.prev.addEventListener("click", function () { jumpSidestep(-1); });
 	r.next.addEventListener("click", function () { jumpSidestep(1); });
 	r.status = c.body.appendChild(el("div", "mst-guide"));
-	r.stepBox = c.body.appendChild(el("div", "mst-readouts mst-step"));
-	r.stepHead = r.stepBox.appendChild(el("div", "mst-step-head"));
-	r.stepAvoids = readout(r.stepBox, "Avoids");
-	r.stepSlip = readout(r.stepBox, "Slips the skyhook");
-	r.stepMove = readout(r.stepBox, "Ballast moved");
-	r.stepTimes = readout(r.stepBox, "Out · held · back");
-	r.stepEnergy = readout(r.stepBox, "");
-	r.stepPower = readout(r.stepBox, "Peak power on the ballast's drive");
-	r.stepOrbit = readout(r.stepBox, "Orbit while the ballast is out");
-	r.stepFoot = readout(r.stepBox, "Foot and top meanwhile");
-	r.stepBoost = readout(r.stepBox, "Boost needed afterwards");
-	r.stepUntil = readout(r.stepBox, "Next close pass put off until");
-
-	releaseSection(c.body, HANGING, "mst-hang", r);
 	hangCard = { el: c.el, refs: r, badge: c.badge, resKey: null };
 }
 
@@ -720,12 +672,6 @@ function scheduleText(h) {
 	}
 	return text;
 }
-// The sidestep to show at jd: the one under way, else the next, else the last. -1 if there is none.
-function shownSidestep(jd) {
-	var list = schedule ? schedule.sidesteps : [];
-	for (var i = 0; i < list.length; i++) { if (list[i].jdEnd >= jd) { return i; } }
-	return list.length - 1;
-}
 // Move the date to the start of the sidestep before (-1) or after (+1) the scene's instant.
 function jumpSidestep(dir) {
 	var list = schedule ? schedule.sidesteps : [], jd = sceneJd(), pick = null;
@@ -733,7 +679,7 @@ function jumpSidestep(dir) {
 		if (dir > 0 ? (st.jdStart > jd + 1e-6 && !pick) : st.jdStart < jd - 1e-6) { pick = st; }
 	});
 	if (!pick) { return; }
-	state.relFrac = 0; clockReset(state.clock); relSlider.value = 0; flightSlider.value = 0;
+	state.relFrac = 0; clockReset(state.clock); flightSlider.value = 0;
 	dateBar.setJd(pick.jdStart);
 	refresh();
 }
@@ -753,7 +699,8 @@ function fillHangingCard(opts) {
 	var r = hangCard.refs, P = state.params[HANGING], fig = figs[HANGING], on = !!state.included[HANGING];
 	r.included.checked = on;
 	hangCard.el.classList.toggle("mst-card-off", !on);
-	show(r.foot, kmField(P.footAlt)); show(r.com, kmField(P.comAlt)); show(r.top, kmField(P.topAlt));
+	show(r.com, kmField(P.comAlt));
+	r.comSlider.min = P.footAlt / 1e3; r.comSlider.max = P.topAlt / 1e3; r.comSlider.value = P.comAlt / 1e3;
 	show(r.anchor, num(P.anchorMass / 1e6).replace(/,/g, "")); show(r.ballast, num(P.ballastMass / 1e6).replace(/,/g, ""));
 	show(r.upper, num(P.upperBallastMass / 1e6).replace(/,/g, "")); show(r.upperHome, kmField(P.upperBallastHome));
 	show(r.home, kmField(P.ballastHome)); show(r.bspeed, String(Math.round(P.ballastSpeed * 3.6 * 10) / 10));
@@ -762,9 +709,7 @@ function fillHangingCard(opts) {
 	r.tilt.disabled = !!P.sunSync;
 	var ok = !!(fig && fig.ok), code = fig && !fig.ok ? fig.diagnostic.code : "";
 	r.error.textContent = fig && !fig.ok ? fig.diagnostic.message : "";
-	r.foot.classList.toggle("mst-bad", code === "foot-range");
 	r.com.classList.toggle("mst-bad", code === "com-range" || code === "unbalanced");
-	r.top.classList.toggle("mst-bad", code === "top-range");
 	r.tilt.classList.toggle("mst-bad", code === "tilt-low" || code === "tilt-elevator" || code === "tilt-range" || code === "no-sun-sync");
 	r.anchor.classList.toggle("mst-bad", code === "anchor-range" || code === "unbalanced");
 	r.home.classList.toggle("mst-bad", code === "ballast-home");
@@ -774,33 +719,14 @@ function fillHangingCard(opts) {
 	fillRelease(HANGING, r, opts);
 	// A sun-synchronous tilt is the skyhook's own; otherwise the field holds what was typed.
 	if (P.sunSync) { r.tilt.value = ok ? (fig.tilt * DEG).toFixed(2) : ""; } else { show(r.tilt, String(P.tilt)); }
-	var live = [r.period, r.footNow, r.comNow, r.topNow, r.plane, r.mass, r.share, r.ratio, r.gapNow, r.closest, r.faster, r.slower, r.ballastNow,
-	            r.evShare, r.evRatio, r.evGapNow, r.evClosest];
 	r.work.disabled = !(ok && needsTiming(fig, others()));
 	r.prev.disabled = r.next.disabled = !(ok && schedule && schedule.sidesteps.length);
 	if (!ok) {
-		live.forEach(function (x) { x.textContent = "—"; });
 		r.guide.textContent = ""; r.status.textContent = ""; r.resList.textContent = ""; hangCard.resKey = null;
 		r.evGuide.textContent = ""; r.dayList.textContent = ""; hangCard.dayKey = null;
-		r.stepBox.hidden = true;
 		return;
 	}
-	var jd = sceneJd(), at = facilityAt(fig, jd), ph = figs[PHOBOS] || { ok: false }, ev = figs[ELEVATOR] || { ok: false };
-	r.period.textContent = hours(fig.period);
-	r.footNow.textContent = pointNow(fig, at, fig.sFoot);
-	r.comNow.textContent = pointNow(fig, at, 0);
-	r.topNow.textContent = pointNow(fig, at, fig.sTop);
-	var turn = Math.abs(fig.nodeRate) > 1e-12 ? TWO_PI / Math.abs(fig.nodeRate) : Infinity;
-	r.plane.textContent = !isFinite(turn) || turn > 500 * 365.25 * DAY ? "does not turn"
-		: (turn > 2 * 365.25 * DAY ? num(turn / DAY / 365.25, 1) + " yr" : num(turn / DAY) + " d")
-			+ (fig.nodeRate > 0 ? ", eastward" : ", westward") + (fig.sunSync ? ": with the Sun" : "");
-	r.mass.textContent = num(fig.total / 1e6) + " kt";
-	r.share.textContent = fig.share ? km(fig.share.lo).replace(" km", "") + " to " + km(fig.share.hi) : "none";
-	r.ratio.textContent = num(fig.ratio, 4);
-	r.gapNow.textContent = ph.ok ? km(tetherDistance(fig, ph, fig.timing, jd)) : "—";
-	var near = ph.ok && fig.share ? closestPass(fig, { phobos: ph }, fig.timing, jd, jd + 5, state.limit) : null;
-	r.closest.textContent = near ? km(near.distance) + (near.distance < state.limit ? " · too close" : "") : "—";
-	r.closest.classList.toggle("mst-warn", !!near && near.distance < state.limit);
+	var ph = figs[PHOBOS] || { ok: false };
 
 	// The resonances on this tether, rebuilt only when they change.
 	var resKey = fig.resonances.map(function (x) { return x.p + ":" + x.q + "@" + Math.round(x.comAlt); }).join(",") + "|" + Math.round(fig.comAlt);
@@ -820,15 +746,6 @@ function fillHangingCard(opts) {
 	}
 	r.guide.textContent = ph.ok ? guidanceText(fig) : "The Phobos skyhook is not in the design.";
 
-	// The space elevator's tether: where it stands at these heights, and the timing against it.
-	var meets = ev.ok && !!fig.shareElevator, sh = fig.shareElevator;
-	r.evShare.textContent = !ev.ok ? "not in the design" : meets
-		? num(sh.latLo * DEG, 1) + "° to " + num(sh.latHi * DEG, 1) + "° " + (ev.side > 0 ? "N" : "S") : "out of this tether's reach";
-	r.evRatio.textContent = num(fig.dayRatio, 4);
-	r.evGapNow.textContent = meets ? km(elevatorDistance(fig, ev, fig.timing, jd)) : "—";
-	var evNear = meets ? closestPass(fig, { elevator: ev }, fig.timing, jd, jd + 5, state.limit) : null;
-	r.evClosest.textContent = evNear ? km(evNear.distance) + (evNear.distance < state.limit ? " · too close" : "") : "—";
-	r.evClosest.classList.toggle("mst-warn", !!evNear && evNear.distance < state.limit);
 	var dayKey = fig.dayResonances.map(function (x) { return x.p + "/" + x.q + "@" + Math.round(x.comAlt); }).join(",") + "|" + Math.round(fig.comAlt);
 	if (dayKey !== hangCard.dayKey) {
 		hangCard.dayKey = dayKey;
@@ -845,36 +762,7 @@ function fillHangingCard(opts) {
 		if (!fig.dayResonances.length) { r.dayList.appendChild(el("span", "mst-muted", "none between this foot and top")); }
 	}
 	r.evGuide.textContent = elevatorGuidanceText(fig);
-
-	var g = timingGuidance(fig, RATIOS, state.limit);
-	r.faster.textContent = g.faster > 1e-5 ? pct(g.faster) : "cannot";
-	r.slower.textContent = g.slower > 1e-5 ? pct(g.slower) : "cannot";
-	var slip = at.slip;
-	r.ballastNow.textContent = slip.active && slip.travel > 0
-		? (slip.step.resp.which === "upper" ? "upper " : "") + km(slip.travel) + " from home · orbit " + km(Math.abs(slip.shift)) + (slip.shift < 0 ? " lower" : " higher")
-		: (slip.active ? "at home, setting out" : "at home");
 	r.status.textContent = scheduleText(fig);
-
-	var i = shownSidestep(jd);
-	r.stepBox.hidden = i < 0;
-	if (i < 0) { return; }
-	var st = schedule.sidesteps[i], homeAlt = st.resp.rHome - R_MARS, toAlt = st.rTo - R_MARS;
-	r.stepHead.textContent = "Sidestep " + (i + 1) + " of " + schedule.sidesteps.length + " · ballast leaves home "
-		+ dateTime(st.jdStart) + (jd >= st.jdStart && jd <= st.jdEnd ? " · under way" : "");
-	r.stepAvoids.textContent = AGAINST[st.avoids.against] + ", " + km(st.avoids.distance) + " away on " + shortDate(st.avoids.jd);
-	r.stepSlip.textContent = num(Math.abs(st.psi) * DEG) + "° " + (st.psi > 0 ? "ahead" : "back") + " round its orbit";
-	r.stepMove.textContent = (st.resp.which === "upper" ? "upper, " : "") + num(st.resp.mass / 1e6) + " kt, " + num(homeAlt / 1e3) + " → " + num(toAlt / 1e3) + " km";
-	r.stepTimes.textContent = span(st.tMove) + " · " + span(st.tHold) + " · " + span(st.tMove);
-	// The drive's work going out comes back, sign reversed, on the way home.
-	var gwh = Math.abs(st.work) / 3.6e12;
-	r.stepEnergy.previousSibling.textContent = st.work >= 0 ? "Energy to take the ballast out (returned coming home)"
-		: "Energy to bring the ballast home (gained going out)";
-	r.stepEnergy.textContent = num(gwh, gwh < 10 ? 1 : 0) + " GWh";
-	r.stepPower.textContent = num(st.peakPower / 1e9, 1) + " GW";
-	r.stepOrbit.textContent = km(Math.abs(st.shift)) + (st.shift < 0 ? " lower, " : " higher, ") + pct(st.rate) + (st.rate > 0 ? " faster" : " slower");
-	r.stepFoot.textContent = km(fig.footAlt + st.shift) + " · " + km(fig.topAlt + st.shift);
-	r.stepBoost.textContent = "none: the orbit returns with the ballast";
-	r.stepUntil.textContent = st.clearUntil ? shortDate(st.clearUntil) : "past " + shortDate(schedule.jdReached);
 }
 
 // ---- marks on the date sliders ------------------------------------------------------------
@@ -1036,7 +924,7 @@ function jumpDodge(dir) {
 		if (dir > 0 ? (ps.jd > jd + 1e-6 && !pick) : ps.jd < jd - 1e-6) { pick = ps; }
 	});
 	if (!pick) { return; }
-	state.relFrac = 0; clockReset(state.clock); relSlider.value = 0; flightSlider.value = 0;
+	state.relFrac = 0; clockReset(state.clock); flightSlider.value = 0;
 	dateBar.setJd(pick.jd);
 	refresh();
 }
@@ -1228,10 +1116,35 @@ function fillKeys() {
 	}
 }
 
+// ---- the Δv chip ------------------------------------------------------------------------
+// The chip that straddles the sidebar's edge beside the departure skyhook's
+// card, as the Mission Planner's technology cards have (Shared/sim/
+// readout-panes.js): the release point's own speed about what the tether
+// hangs from (impulse: Phobos, for the Phobos skyhook; Mars, for the hanging
+// skyhook, whose two figures are then the same), and the speed the ship is let
+// go at round Mars (prograde).
+var READOUT_DV_HEX = "#ff5fd0", READOUT_SPD_HEX = "#ffd24a";
+var readoutLayer = mainEl.appendChild(el("div", "mst-readout-layer"));
+var readoutBoxes = [];
+function fillChip() {
+	var entries = [], fig = figs[state.from];
+	if (fig && fig.ok) {
+		var rs = releaseState(fig, releaseJd());
+		var own = fig.kind === "hangingSkyhook" ? rs.v : O.vSub(rs.v, pointState(fig, rs.at, 0).v);
+		// Beside the release rows: the hanging skyhook's card runs on well below them.
+		var host = (state.from === PHOBOS ? hookCard : hangCard).refs.release;
+		entries.push({ host: host, data: {}, title: "Δv", rows: [
+			{ label: "impulse", value: (O.vMag(own) / 1e3).toFixed(2) + " km/s", tone: "dv" },
+			{ label: "prograde", value: (O.vMag(rs.v) / 1e3).toFixed(2) + " km/s", tone: "spd" }
+		] });
+	}
+	readoutBoxes = renderReadoutBoxes(readoutLayer, readoutBoxes, entries,
+		{ classPrefix: "mst", dvHex: READOUT_DV_HEX, spdHex: READOUT_SPD_HEX, compact: true });
+}
+
 // ---- refresh ----------------------------------------------------------------------------
 // opts.sceneOnly: only the scene's instant changed (the Flight slider), so the
-// flight itself stands. opts.fromSlider: the id of the skyhook whose
-// release-point slider is being dragged; that slider keeps its own position.
+// flight itself stands.
 function refresh(opts) {
 	opts = opts || {};
 	if (!opts.sceneOnly) {
@@ -1265,7 +1178,7 @@ function refresh(opts) {
 	var half = parseFloat($("mst-date-fine").max);
 	drawMarks($("mst-marks-fine"), state.baseDays - half, state.baseDays + half);
 
-	relVal.textContent = clockTime(releaseJd());
+	if (!opts.sceneOnly) { fillChip(); }
 	var deg = clockDegrees(state.clock, shape);
 	flightSlider.value = clockSliderFrac(state.clock, shape);
 	// Short, so the slider keeps its room: the swept angle on the radial axis, the time since release on the time axis.
@@ -1382,8 +1295,7 @@ function applyFlight(f) {
 	state.from = f.from;
 	state.to = f.to;
 	dateBar.setJd(f.dateJd);
-	state.relFrac = Math.max(0, Math.min(1, +f.relFrac || 0));
-	relSlider.value = state.relFrac;
+	state.relFrac = Math.max(0, Math.min(2, +f.relFrac || 0));
 	clockReset(state.clock);
 	var v = f.view || {};
 	if (VIEW_FRAMES.some(function (x) { return x.id === v.frame; })) { state.view = v.frame; }
@@ -1431,7 +1343,6 @@ function init() {
 	dateBar.setBaseDays(START_DAYS);
 	dateBar.bind(function () { refresh(); });
 
-	function releaseMoved() { state.relFrac = parseFloat(relSlider.value); refresh(); }
 	function flightMoved() { clockSetFrac(state.clock, shape, parseFloat(flightSlider.value)); refresh({ sceneOnly: true }); }
 	// Choosing the destination as the departure swaps the two.
 	fromSelect.addEventListener("change", function () {
@@ -1451,9 +1362,7 @@ function init() {
 		clockSetPin(state.clock, shape, pinBox.checked);
 		refresh({ sceneOnly: true });
 	});
-	relSlider.addEventListener("input", releaseMoved);
 	flightSlider.addEventListener("input", flightMoved);
-	bindFineDrag(relSlider, releaseMoved, null, SLOW_DRAG);
 	bindFineDrag(flightSlider, flightMoved, null, SLOW_DRAG);
 
 	$("mst-pov").addEventListener("click", function (e) {

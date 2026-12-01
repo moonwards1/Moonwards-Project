@@ -21,10 +21,12 @@
  */
 
 import { systems } from "../../../Shared/orbit.js";
+import { OrbitalMath as O } from "../../../Shared/math-utils.js";
+import { MarsEphemeris as ME } from "../../../Shared/mars-ephemeris.js";
 import { BODY_PROFILES } from "../../../Shared/body-profiles.js";
 import { moonSkyhookLimits as sharedLimits, moonSkyhookFigures as sharedFigures, skyhookAt, tetherPointState }
 	from "../../../Shared/moon-skyhook.js";
-import { HANGING_DEFAULTS, hangingFigures, hangingAt, hangingPointState } from "./hanging-skyhook.js";
+import { HANGING_DEFAULTS, hangingFigures, hangingAt, hangingPointState, hangingPhase, nextHangingPhase } from "./hanging-skyhook.js";
 import { ELEVATOR_DEFAULTS, KEEP_CLEAR, elevatorFigures } from "./elevator.js";
 
 var MARS = systems.get("Mars");
@@ -114,6 +116,44 @@ export function centreRadius(fig, at) { return fig.kind === "hangingSkyhook" ? a
 
 // The altitude the card gives for the point at distance s from the centre, m.
 export function altitudeOf(fig, s) { return (fig.kind === "hangingSkyhook" ? fig.rCom : fig.a) + s - fig.R; }
+
+// The release phase of the skyhook `fig` at Julian date jd (rad, 0..2pi): where
+// its tether stands round its orbit, measured from the equator at the rising
+// node, where the orbit crosses Mars's equator heading north, and growing the
+// way it goes round. The hanging skyhook's is its BP's (hangingPhase). The
+// Phobos skyhook's is Phobos's own, on Phobos's orbit as it is that day: its
+// node is where that orbit's plane meets the equator, ascending,
+//
+//   N  = (pole x n) / |pole x n|
+//   phase = atan2( (N x u) . n,  N . u )
+//
+// - `pole` — Mars's spin pole
+// - `n` — Phobos's orbit normal; `u` — the unit vector from Mars to Phobos
+export function releasePhase(fig, jd) {
+	if (fig.kind === "hangingSkyhook") { return hangingPhase(fig, jd); }
+	var at = skyhookAt(fig, jd), n = O.vUnit(at.normal), N = O.vUnit(O.vCross(ME.pole, n));
+	var a = Math.atan2(O.vDot(O.vCross(N, at.u), n), O.vDot(N, at.u));
+	return a < 0 ? a + 2 * Math.PI : a;
+}
+
+// The first Julian date at or after jd at which releasePhase equals `phase`
+// (rad). The phase grows at very nearly the skyhook's mean rate (Phobos's
+// orbit is slightly eccentric; a sidestep changes the hanging skyhook's by a
+// fraction of a percent), so one estimate and a few corrections land on it,
+// within a little over one orbit.
+export function nextReleasePhase(fig, jd, phase) {
+	if (fig.kind === "hangingSkyhook") { return nextHangingPhase(fig, jd, phase); }
+	var TWO_PI = 2 * Math.PI, rate = TWO_PI / fig.period * 86400;   // rad per day
+	function err(t) {
+		var e = (phase - releasePhase(fig, t)) % TWO_PI;
+		return e > Math.PI ? e - TWO_PI : (e <= -Math.PI ? e + TWO_PI : e);
+	}
+	var first = err(jd);
+	if (first < -1e-9) { first += TWO_PI; }
+	var t = jd + first / rate;
+	for (var i = 0; i < 6; i++) { t += err(t) / rate; }
+	return t < jd ? jd : t;
+}
 
 // The state a ship is let go with from the skyhook `fig` at Julian date jd:
 // { r, v } from Mars's centre, `radius` (m from Mars's centre) and `altitude`

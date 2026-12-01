@@ -2,7 +2,7 @@
  *
  * A deliberately plain UI over the headless core (core/world.js +
  * core/registry.js + core/recompute.js). The per-mission pipeline — World +
- * engine + frames + panes + cards + date bar — lives in mission-view.js as
+ * engine + frames + panes + cards + phase sliders — lives in mission-view.js as
  * createMissionView(); N instances coexist, one per mission tab. What stays
  * here is exactly what must be shared:
  *

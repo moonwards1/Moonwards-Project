@@ -33,6 +33,7 @@ import { stateDeltaEffect } from "../../../Shared/geo-leg.js";
 import { makeDiagnostic } from "../../core/diagnostics.js";
 import { releaseEpochFor, releaseLegFor } from "../../core/release-epoch.js";
 import { approachAt, approachFromPass, interceptWarning } from "../arrival-approach.js";
+import { attachNudgeSlider, attachModifierStep } from "../../../Shared/sim/tech-card-controls.js";
 import { passFor as arrivalPassFor } from "../arrival-leg/arrival-leg.js";
 import { WORKBENCH_STORE_KEY, importsFromWorkbench, readWorkbenchDesign, workbenchConfigs }
 	from "../../core/workbench-import.js";
@@ -398,127 +399,6 @@ function attachFineDrag(slider) {
 		if (!dragging) { return; }
 		dragging = false;
 		slider.dispatchEvent(new Event("change", { bubbles: true }));
-	});
-}
-
-// A "nudge" control's own drag model: unlike a plain range, the slider's
-// OWN position is never the value — it is a signed rate, centred at zero, so
-// the handle springs back to centre the instant it's released. Holding it
-// off-centre nudges the field at that rate, log-scaled from barely
-// perceptible near the centre up to the full rate at either end, so a value
-// needing far finer control than a plain step (the skyhook's release
-// altitude, tuned for a close destination pass) can be dialed in as coarsely
-// or as finely as the drag warrants — all the way down to a wiggle just off
-// centre.
-var NUDGE_MIN_RATE = 100;      // per second, just off centre (0.1 km/s)
-var NUDGE_MAX_RATE = 100000;   // per second, at full deflection (100 km/s)
-var NUDGE_TICK_MS = 100;
-var NUDGE_DEADZONE = 0.02;  // fraction of full deflection with no effect
-
-function nudgeRate(frac) {
-	var abs = Math.abs(frac);
-	if (abs < NUDGE_DEADZONE) { return 0; }
-	var rate = NUDGE_MIN_RATE * Math.pow(NUDGE_MAX_RATE / NUDGE_MIN_RATE, abs);
-	return frac < 0 ? -rate : rate;
-}
-
-// Wires a centred range input as a nudge control. `onTick(deltaSI)` fires
-// every NUDGE_TICK_MS while held off-centre, in the param's own stored SI
-// units; `onRelease()` fires once the handle springs back to centre, for the
-// drag's final commit (the same released-commits convention a "slider"
-// control's `change` event gives it).
-function attachNudgeSlider(slider, onTick, onRelease) {
-	var timer = null;
-	function recentre() { slider.value = 0; }
-	// The handle's resting place is always centre. Recentring happens on every
-	// way a drag can end (the release may land outside the slider, and the
-	// browser's own end-of-drag handling can run after our pointerup), so it
-	// is repeated on the next frame and never depends on a tick having started.
-	function stop() {
-		var wasHeld = !!timer;
-		if (timer) { clearInterval(timer); timer = null; }
-		recentre();
-		requestAnimationFrame(recentre);
-		window.removeEventListener("pointerup", stop);
-		window.removeEventListener("pointercancel", stop);
-		window.removeEventListener("mouseup", stop);
-		window.removeEventListener("touchend", stop);
-		if (wasHeld) { onRelease(); }
-	}
-	function start() {
-		if (timer) { return; }
-		timer = setInterval(function () {
-			var rate = nudgeRate(parseFloat(slider.value));
-			if (rate !== 0) { onTick(rate * (NUDGE_TICK_MS / 1000)); }
-		}, NUDGE_TICK_MS);
-		window.addEventListener("pointerup", stop);
-		window.addEventListener("pointercancel", stop);
-		window.addEventListener("mouseup", stop);
-		window.addEventListener("touchend", stop);
-	}
-	slider.addEventListener("pointerdown", start);
-	slider.addEventListener("pointerup", stop);
-	slider.addEventListener("pointercancel", stop);
-	slider.addEventListener("lostpointercapture", stop);
-	slider.addEventListener("change", recentre);
-	slider.addEventListener("keydown", function (e) {
-		if (e.key === "ArrowLeft" || e.key === "ArrowRight") { start(); }
-	});
-	slider.addEventListener("keyup", function (e) {
-		if (e.key === "ArrowLeft" || e.key === "ArrowRight") { stop(); }
-	});
-	slider.addEventListener("blur", stop);
-}
-
-// A number field's native step buttons and its Up/Down arrow keys both step
-// at a fixed increment (the field's own `step`); this makes that increment
-// scale with whichever modifier is held — the full `plainStep` alone, a
-// tenth of it with Shift, a hundredth with Ctrl. The two triggers need two
-// different fixes:
-//
-//   Arrow keys   handled entirely here, bypassing the native step: preventing
-//                default and applying the scaled delta directly means typing
-//                a plain digit is never mistaken for a step (a KeyboardEvent
-//                carries shiftKey/ctrlKey natively).
-//   Spin buttons handled by letting the native (irrelevant-magnitude) step
-//                happen, then overwriting it using only the direction it
-//                moved in. Only ARMED when the mousedown lands in the
-//                spinner's own narrow strip at the field's right edge — a
-//                click on the text itself is the user placing a cursor to
-//                type, and must never be mistaken for a step (that was the
-//                bug: arming on every mousedown treated each keystroke's
-//                `input` event as a step to override).
-var SPINNER_STRIP_PX = 20;
-
-function attachModifierStep(input, plainStep) {
-	input.addEventListener("keydown", function (e) {
-		if (e.key !== "ArrowUp" && e.key !== "ArrowDown") { return; }
-		var v = parseFloat(input.value);
-		if (!isFinite(v)) { return; }
-		e.preventDefault();
-		var mult = e.ctrlKey ? 0.01 : (e.shiftKey ? 0.1 : 1);
-		var dir = e.key === "ArrowUp" ? 1 : -1;
-		input.value = +(v + dir * plainStep * mult).toFixed(6);
-		input.dispatchEvent(new Event("input", { bubbles: true }));
-		input.dispatchEvent(new Event("change", { bubbles: true }));
-	});
-
-	var prev = null, mult = 1;
-	input.addEventListener("mousedown", function (e) {
-		var rect = input.getBoundingClientRect();
-		if (rect.right - e.clientX > SPINNER_STRIP_PX) { prev = null; return; }
-		prev = parseFloat(input.value);
-		mult = e.ctrlKey ? 0.01 : (e.shiftKey ? 0.1 : 1);
-	});
-	input.addEventListener("input", function () {
-		if (prev === null || !isFinite(prev)) { return; }
-		var now = parseFloat(input.value);
-		if (!isFinite(now) || now === prev) { return; }
-		var dir = now > prev ? 1 : -1;
-		// Rounded off to sidestep binary float noise (0.1 - 0.01 kinds of
-		// error) that a raw addition would otherwise show in the field.
-		input.value = +(prev + dir * plainStep * mult).toFixed(6);
-		prev = parseFloat(input.value);
 	});
 }
 

@@ -12,7 +12,7 @@
 <body>
 	<div id="emt-app">
 
-		<!-- Date bar: the release instant (three sliders), then the flight clock -->
+		<!-- Date bar: the date (two sliders), then the flight clock. The release time within it is set on the departure card. -->
 		<div id="emt-datebar">
 			<div id="emt-date-head">
 				<span class="emt-date-caption">Ephemeris date</span>
@@ -42,14 +42,6 @@
 					<div class="emt-windows" id="emt-windows-fine" aria-hidden="true"></div>
 				</div>
 				<span class="emt-slider-end" id="emt-fine-hi"></span>
-			</div>
-			<div class="emt-slider-line emt-line-release" id="emt-release-line">
-				<span class="emt-slider-end">Release</span>
-				<input type="range" id="emt-release-time" min="0" max="1" step="any" value="0" aria-label="Release time within one orbit of the departure skyhook">
-				<span class="emt-slider-end" id="emt-release-time-val"></span>
-				<label class="emt-check emt-hold" title="Keep the departure skyhook's tether at the same angle to the Earth direction (the Moon direction, for the Earth skyhook) while the date changes: the release time jumps to the next moment the tether points that way. Moving the release time sets a new angle to hold.">
-					<input type="checkbox" id="emt-hold-phase"> Hold phase
-				</label>
 			</div>
 			<div class="emt-slider-line emt-line-flight">
 				<span class="emt-slider-end" id="emt-flight-label">Flight</span>

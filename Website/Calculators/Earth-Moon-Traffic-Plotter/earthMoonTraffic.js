@@ -99,9 +99,11 @@ import { flightClock, clockSeconds, clockDegrees, clockSliderFrac, clockSetFrac,
          clockSetAxis, clockSetPin, clockReset } from "../../Shared/sim/flight-clock.js";
 import { createWaypointGizmo, makeBurnArrowPair } from "../../Shared/sim/burn-widget.js";
 import { buildVectorEditor } from "../../Shared/sim/vector-editor.js";
+import { numberRow, sliderUnder, nudgeUnder } from "../../Shared/sim/tech-card-controls.js";
+import { renderReadoutBoxes, positionReadoutBoxes } from "../../Shared/sim/readout-panes.js";
 import { buildEarthMoonFrame, U } from "../../MissionPlanner/scene-frames.js";
 import { CLOCK_EPOCH, FACILITIES, DESTINATIONS, routeReleaseAlt, facilityFigures, phaseAt, tetherAxes,
-         relativePhase, nextPhaseMatch, elevatorAt, elevatorPointState, ELEVATOR_LIMITS }
+         relativePhase, nextPhaseMatch, elevatorAt, elevatorPointState, releaseState, ELEVATOR_LIMITS }
 	from "./core/facilities.js";
 import { computeFlight, flightStateAt, PAST_PASS } from "./core/flight.js";
 import { CATCH_SPEED_LIMIT } from "./core/arrival.js";
@@ -170,7 +172,7 @@ function isOffworld(id) { return FACILITIES[id].kind === "offworld"; }
 // ---- state ------------------------------------------------------------------
 var state = {
 	jd: JD0, baseDays: 0,              // the date bar's own fields (Shared/sim/date-bar.js)
-	relFrac: 0,                        // release time, as a fraction of the release slider's span: one orbit of a departure skyhook, a day for the elevator
+	relFrac: 0,                        // release time after the date, as a fraction of the departure facility's period: one orbit of a skyhook (a little more, for a release phase just behind the tether), a day for the elevator
 	clock: flightClock(),              // the Flight timeline: its axis, what holds the ship, the pin (Shared/sim/flight-clock.js)
 	follow: "Earth",                   // what the camera stays on: "Earth" | "Moon" | "ship" | "<facility>:<marker>" | null
 	from: "moonSkyhook",
@@ -202,9 +204,9 @@ var figs = {};                         // facility id -> core/facilities.js's fa
 
 function $(id) { return document.getElementById(id); }
 var holder = $("emt-canvas-holder");
-var relSlider = $("emt-release-time"), relVal = $("emt-release-time-val");
 var flightSlider = $("emt-flight-time"), flightVal = $("emt-flight-time-val"), pinBox = $("emt-flight-pin");
 var keysEl = $("emt-keys"), cardsEl = $("emt-cards");
+var mainEl = $("emt-main"), panelEl = $("emt-panel");
 var showSoi = $("emt-show-soi"), showFac = $("emt-show-facilities"), showTraj = $("emt-show-traj");
 
 // ---- time -------------------------------------------------------------------
@@ -845,6 +847,7 @@ function animate() {
 		a.mesh.scale.setScalar(worldSizeAtPointForPx(frame.camera, holder, _wp, a.px));
 	});
 	renderer.render(frame.scene, frame.camera);
+	if (readoutBoxes) { positionReadoutBoxes(readoutBoxes, mainEl, panelEl, 0); }
 }
 
 // ---- sidebar cards -----------------------------------------------------------------
@@ -940,8 +943,19 @@ function buildElevatorCard(id) {
 	point("highAlt", "Upper point, above L1");
 	refs.held = pts.appendChild(el("div", "emt-muted"));
 
-	// The release controls: shown on the flight's origin only.
+	// The release controls: shown on the flight's origin only. The release
+	// time runs over the day after the date.
 	var rel = body.appendChild(el("div", "emt-release"));
+	function setTime(h, opts) {
+		var fig = figs[id];
+		if (!(fig && fig.ok)) { return; }
+		state.relFrac = Math.max(0, Math.min(1, h * 3600 / fig.period));
+		refresh(Object.assign({ userRelease: true }, opts));
+	}
+	refs.relTime = numberRow(rel, { prefix: "emt", label: "release time", id: "emt-" + id + "-relTime", unit: "h", spinStep: 0.1,
+		onInput: function (v) { setTime(v, { keepInputs: true }); } }).input;
+	refs.relTimeSlider = sliderUnder(rel, { prefix: "emt", label: "Release time", onSlide: setTime });
+	bindFineDrag(refs.relTimeSlider, function () { setTime(parseFloat(refs.relTimeSlider.value)); }, null, SLOW_DRAG);
 	var pick = rel.appendChild(el("div", "emt-pick"));
 	pick.appendChild(el("span", "emt-pick-label", "Release from"));
 	var group = pick.appendChild(el("div", "emt-mode"));
@@ -986,6 +1000,11 @@ function fillElevatorCard(id, opts) {
 	c.error.textContent = fig.ok ? "" : fig.diagnostic.message;
 	c.error.style.display = fig.ok ? "none" : "";
 	["low", "high"].forEach(function (k) { c.pick[k].setAttribute("aria-pressed", String(p.relPoint === k)); });
+	if (id === state.from && fig.ok) {
+		var hrs = state.relFrac * fig.period / 3600;
+		c.relTimeSlider.min = 0; c.relTimeSlider.max = fig.period / 3600; c.relTimeSlider.value = hrs;
+		if (!(opts && opts.keepInputs)) { c.relTime.value = hrs.toFixed(2); }
+	}
 	if (!fig.ok) {
 		["dist", "turn", "l1", "cwEarth", "cwSpeed", "relAt", "relEarth", "vGeo", "vMoon"].forEach(function (k) { c[k].textContent = "—"; });
 		c.held.textContent = "";
@@ -1024,46 +1043,56 @@ function buildCard(id) {
 	refs.head = head;
 
 	var body = card.appendChild(el("div", "emt-card-body"));
-	var alts = body.appendChild(el("div", "emt-fieldpair"));
-	function altField(key, label) {
-		refs[key] = numberField(alts, "emt-" + id + "-" + key, label, function () {
-			state.params[id][key] = parseFloat(refs[key].value) * 1e3;
-			refresh({ keepInputs: true });
-		});
-	}
-	altField("footAlt", "Foot (km)"); altField("comAlt", "BP (km)"); altField("topAlt", "Top (km)");
-	refs.error = body.appendChild(el("div", "emt-error"));
-	var ro = body.appendChild(el("div", "emt-readouts"));
-	refs.vCom = readout(ro, "orbital speed (balance point)");
-	refs.vTop = readout(ro, "tether top speed");
-	refs.vFoot = readout(ro, "tether foot speed");
-	refs.period = readout(ro, "orbit and rotation period");
-	refs.pull = readout(ro, "pull felt at the top");
-	refs.phase = readout(ro, "tether angle now, from the clock");
+	refs.body = body;
+	// The Mission Planner's skyhook card (Shared/sim/tech-card-controls.js):
+	// the BP altitude, then on the flight's origin the release altitude and
+	// release phase. The foot and top keep their values, unseen here.
+	var bp = numberRow(body, { prefix: "emt", label: "BP altitude", id: "emt-" + id + "-comAlt", unit: "km", spinStep: 25,
+		onInput: function (v) { state.params[id].comAlt = v * 1e3; refresh({ keepInputs: true }); } });
+	refs.comAlt = bp.input;
+	refs.comSlider = sliderUnder(body, { prefix: "emt", label: "BP altitude", onSlide: comSlid });
+	function comSlid(v) { state.params[id].comAlt = v * 1e3; refresh(); }
+	bindFineDrag(refs.comSlider, function () { comSlid(parseFloat(refs.comSlider.value)); }, null, SLOW_DRAG);
 
-	// The release controls: shown on the flight's origin only.
-	var rel = body.appendChild(el("div", "emt-release"));
-	var line = rel.appendChild(el("div", "emt-release-line"));
-	var sf = line.appendChild(el("div", "emt-field"));
-	var sl = sf.appendChild(el("label", null, "Release altitude"));
-	sl.htmlFor = "emt-" + id + "-relSlider";
-	refs.relSlider = sf.appendChild(el("input"));
-	refs.relSlider.type = "range"; refs.relSlider.id = sl.htmlFor; refs.relSlider.step = "any";
-	function relAltMoved() {
-		state.params[id].relAlt = parseFloat(refs.relSlider.value) * 1e3;
-		refresh({ userRelease: true });
+	var rel = body.appendChild(el("div"));
+	// The release point is held to the tether, foot to top.
+	function setRelAlt(alt, opts) {
+		var p = state.params[id];
+		p.relAlt = Math.max(p.footAlt, Math.min(p.topAlt, alt));
+		refresh(Object.assign({ userRelease: true }, opts));
 	}
-	refs.relSlider.addEventListener("input", relAltMoved);
-	bindFineDrag(refs.relSlider, relAltMoved, null, SLOW_DRAG);
-	refs.relAlt = numberField(line, "emt-" + id + "-relAlt", "km", function () {
-		state.params[id].relAlt = parseFloat(refs.relAlt.value) * 1e3;
-		refresh({ keepInputs: true, userRelease: true });
+	refs.relAlt = numberRow(rel, { prefix: "emt", label: "release altitude", id: "emt-" + id + "-relAlt", unit: "km", spinStep: 1,
+		onInput: function (v) { setRelAlt(v * 1e3, { keepInputs: true }); } }).input;
+	nudgeUnder(rel, { prefix: "emt", label: "Release altitude",
+		onTick: function (d) { setRelAlt(state.params[id].relAlt + d); } });
+	// The release phase is the tether's angle from the partner body's direction
+	// (core/facilities.js relativePhase); setting it puts the release at the next
+	// instant, at or after the date, that the tether is at that angle.
+	function setPhase(deg, opts) {
+		var fig = figs[id];
+		if (!(fig && fig.ok)) { return; }
+		var rad = ((deg % 360) + 360) % 360 * Math.PI / 180;
+		state.relFrac = (nextPhaseMatch(fig, state.jd, rad) - state.jd) * DAY / fig.period;
+		refresh(Object.assign({ userRelease: true }, opts));
+	}
+	refs.phase = numberRow(rel, { prefix: "emt", label: "release phase", id: "emt-" + id + "-phase", unit: "°", spinStep: 1,
+		onInput: function (v) { setPhase(v, { keepInputs: true }); } }).input;
+	refs.phaseSlider = sliderUnder(rel, { prefix: "emt", label: "Release phase", onSlide: setPhase });
+	refs.phaseSlider.min = 0; refs.phaseSlider.max = 360;
+	bindFineDrag(refs.phaseSlider, function () { setPhase(parseFloat(refs.phaseSlider.value)); }, null, SLOW_DRAG);
+	var holdLab = rel.appendChild(el("label", "emt-check emt-hold"));
+	holdLab.title = "Keep the tether at this angle to the " + (fac.body === "Moon" ? "Earth" : "Moon") + " direction while the date changes: "
+		+ "the release moves to the next moment the tether points that way. Setting the phase sets a new angle to hold.";
+	refs.hold = holdLab.appendChild(el("input"));
+	refs.hold.type = "checkbox";
+	holdLab.appendChild(document.createTextNode(" Hold phase while the date changes"));
+	refs.hold.addEventListener("change", function () {
+		state.hold = refs.hold.checked;
+		state.heldAngle = null;            // captured from the release as it stands
+		refresh();
 	});
-	var rro = rel.appendChild(el("div", "emt-readouts"));
-	refs.relPhase = readout(rro, "tether angle from the " + (fac.body === "Moon" ? "Earth" : "Moon") + " direction, at release");
-	refs.vRel = readout(rro, "speed on release");
-	refs.vInf = readout(rro, "v∞ leaving " + fac.body);
 	refs.release = rel;
+	refs.error = body.appendChild(el("div", "emt-error"));
 
 	// The arrival controls and read-outs: shown on the flight's destination only.
 	var arr = body.appendChild(el("div", "emt-release emt-arrival"));
@@ -1491,32 +1520,43 @@ function orderCards() {
 function fillCard(id, opts) {
 	if (isElevator(id)) { fillElevatorCard(id, opts); return; }
 	if (isOffworld(id)) { fillOffworldCard(id); return; }
-	var c = cards[id].refs, p = state.params[id], fig = figs[id];
+	var c = cards[id].refs, p = state.params[id], fig = figs[id], dep = id === state.from;
 	if (!(opts && opts.keepInputs)) {
-		["footAlt", "comAlt", "topAlt", "relAlt"].forEach(function (k) {
-			c[k].value = +(p[k] / 1e3).toFixed(1);
-		});
+		["comAlt", "relAlt"].forEach(function (k) { c[k].value = +(p[k] / 1e3).toFixed(1); });
 	}
 	c.sub.textContent = "foot " + num(p.footAlt / 1e3) + " km · BP " + num(p.comAlt / 1e3) + " km · top " + num(p.topAlt / 1e3) + " km";
-	c.relSlider.min = p.footAlt / 1e3; c.relSlider.max = p.topAlt / 1e3; c.relSlider.value = p.relAlt / 1e3;
+	c.comSlider.min = p.footAlt / 1e3; c.comSlider.max = p.topAlt / 1e3; c.comSlider.value = p.comAlt / 1e3;
+	c.hold.checked = state.hold;
 	if (id === state.to) { fillArrival(c); }
 	c.error.textContent = fig.ok ? "" : fig.diagnostic.message;
 	c.error.style.display = fig.ok ? "none" : "";
-	if (!fig.ok) {
-		["vCom", "vTop", "vFoot", "period", "pull", "phase", "relPhase", "vRel", "vInf"].forEach(function (k) { c[k].textContent = "—"; });
-		return;
+	if (dep && fig.ok) {
+		var deg = relativePhase(fig, releaseJd()) * 180 / Math.PI;
+		if (deg > 360 - 1e-6) { deg = 0; }      // a set 0° can come back a rounding error short of a full turn
+		if (!(opts && opts.keepInputs)) { c.phase.value = deg.toFixed(1); }
+		c.phaseSlider.value = deg;
 	}
-	c.vCom.textContent = num(fig.vCom) + " m/s";
-	c.vTop.textContent = num(fig.vTop) + " m/s";
-	c.vFoot.textContent = num(fig.vFoot) + " m/s";
-	c.period.textContent = num(fig.period / 3600, 2) + " h";
-	c.pull.textContent = num(fig.pullTop, 2) + " m/s² · " + num(fig.pullTop / 9.80665, 2) + " g";
-	c.phase.textContent = num(phaseAt(fig, sceneJd()) * 180 / Math.PI, 1) + "°";
-	c.relPhase.textContent = id === state.from
-		? num(relativePhase(fig, releaseJd()) * 180 / Math.PI, 1) + "°" + (state.hold ? " (held)" : "") : "—";
-	c.vRel.textContent = num(fig.vRel) + " m/s";
-	c.vInf.textContent = fig.vInfBody > 0 ? num(fig.vInfBody) + " m/s"
-		: "bound (escape is " + num(fig.vEscRel) + " m/s)";
+}
+
+// The Δv chip that straddles the sidebar's edge beside the departure skyhook's
+// card, as the Mission Planner's technology cards have (Shared/sim/
+// readout-panes.js): the release point's own speed about the tether's body
+// (impulse), and the speed the ship is let go at round Earth (prograde). For
+// the Earth skyhook the two are the same.
+var READOUT_DV_HEX = "#ff5fd0", READOUT_SPD_HEX = "#ffd24a";
+var readoutLayer = mainEl.appendChild(el("div", "emt-readout-layer"));
+var readoutBoxes = [];
+function fillChip() {
+	var entries = [], fig = figs[state.from];
+	if (fig && fig.ok && fig.kind === "skyhook") {
+		var rs = releaseState(fig, releaseJd());
+		entries.push({ host: cards[state.from].refs.body, data: {}, title: "Δv", rows: [
+			{ label: "impulse", value: (O.vMag(rs.relV) / 1e3).toFixed(2) + " km/s", tone: "dv" },
+			{ label: "prograde", value: (O.vMag(rs.v) / 1e3).toFixed(2) + " km/s", tone: "spd" }
+		] });
+	}
+	readoutBoxes = renderReadoutBoxes(readoutLayer, readoutBoxes, entries,
+		{ classPrefix: "emt", dvHex: READOUT_DV_HEX, spdHex: READOUT_SPD_HEX, compact: true });
 }
 
 function signed(x) { return (x >= 0 ? "+" : "−") + num(Math.abs(x)); }
@@ -1696,7 +1736,6 @@ function runTarget() {
 		var fig = figs[state.from];
 		state.params[state.from].relAlt = res.relAlt;
 		state.relFrac = (res.jd - state.jd) * DAY / fig.period;
-		relSlider.value = state.relFrac;
 		// Target stays on when the best point is still too fast, so the date can
 		// be searched for one that is not.
 		targetNote = res.caught ? "" : "Lowest relative motion on this tether is " + num(res.speed)
@@ -1720,7 +1759,6 @@ function applyHold(opts) {
 		return;
 	}
 	state.relFrac = (nextPhaseMatch(fig, state.jd, state.heldAngle) - state.jd) * DAY / fig.period;
-	relSlider.value = state.relFrac;
 }
 
 // ---- release windows on the fine date slider ------------------------------------------
@@ -1790,11 +1828,11 @@ function refresh(opts) {
 	CARD_ORDER.forEach(function (id) { drawFacility(id); fillCard(id, opts); });
 	fillWaypointCard(opts);
 	fillAerobrakeCard(opts);
+	if (!opts.sceneOnly) { fillChip(); }
 	if (moonFramed()) { drawWaypoints(); }         // they ride with the Moon, which has just been moved
 	placeShip();
 
 	var fig = figs[state.from];
-	relVal.textContent = clockTime(releaseJd());
 	var t = flightSeconds(), deg = clockDegrees(state.clock, shape);
 	flightSlider.value = clockSliderFrac(state.clock, shape);
 	// Short, so the slider keeps its room: the swept angle on the radial axis, the time since release on the time axis.
@@ -1871,7 +1909,6 @@ function init() {
 	dateBar.setBaseDays(START_DAYS);
 	dateBar.bind(function () { refresh(); });
 
-	function releaseMoved() { state.relFrac = parseFloat(relSlider.value); refresh({ userRelease: true }); }
 	function flightMoved() {
 		clockSetFrac(state.clock, shape, parseFloat(flightSlider.value));
 		refresh({ sceneOnly: true });
@@ -1886,35 +1923,23 @@ function init() {
 		clockSetPin(state.clock, shape, pinBox.checked);
 		refresh({ sceneOnly: true });
 	});
-	relSlider.addEventListener("input", releaseMoved);
 	flightSlider.addEventListener("input", flightMoved);
-	bindFineDrag(relSlider, releaseMoved, null, SLOW_DRAG);
 	bindFineDrag(flightSlider, flightMoved, null, SLOW_DRAG);
-	$("emt-hold-phase").addEventListener("change", function (e) {
-		state.hold = e.target.checked;
-		state.heldAngle = null;            // captured from the release as it stands
-		refresh();
-	});
 	function routeChanged() {
 		CARD_ORDER.forEach(function (id) { state.open[id] = id === state.from || id === state.to; });
 		// Holding a phase is a skyhook's: the elevator has no angle of its own to hold.
-		var holdBox = $("emt-hold-phase");
-		holdBox.disabled = FACILITIES[state.from].kind !== "skyhook";
-		if (holdBox.disabled) { holdBox.checked = false; state.hold = false; }
+		if (FACILITIES[state.from].kind !== "skyhook") { state.hold = false; }
 		clockReset(state.clock); flightSlider.value = 0;
 		state.mode = "free"; clearTimeout(targetTimer); targetTimer = 0;
 		syncCards();
 		lockDate();
 		refresh();
 	}
-	// An offworld arrival brings its own date: the date bar shows it and stands
-	// still, and the Release line, which has nothing to set, is hidden.
+	// An offworld arrival brings its own date: the date bar shows it and stands still.
 	function lockDate() {
 		var fig = facilityFigures(state.from, state.params[state.from]);
 		var locked = isOffworld(state.from);
 		["emt-date-coarse", "emt-date-fine", "emt-date-field", "emt-date-cal"].forEach(function (i) { $(i).disabled = locked; });
-		relSlider.disabled = locked;
-		$("emt-release-line").hidden = locked;
 		if (locked && fig.ok) { dateBar.setJd(fig.jd); }
 	}
 	function fillDestinations() {
@@ -2010,15 +2035,11 @@ function init() {
 		fillDestinations();
 		rebuildWaypointRows();
 		state.mode = "free"; clearTimeout(targetTimer); targetTimer = 0; targetNote = "";
-		var holdBox = $("emt-hold-phase");
-		holdBox.disabled = FACILITIES[state.from].kind !== "skyhook";
-		state.hold = !holdBox.disabled && !!f.hold;
+		state.hold = FACILITIES[state.from].kind === "skyhook" && !!f.hold;
 		state.heldAngle = state.hold && typeof f.heldAngle === "number" ? f.heldAngle : null;
-		holdBox.checked = state.hold;
 		CARD_ORDER.forEach(function (id) { state.open[id] = id === state.from || id === state.to; });
 		dateBar.setJd(f.dateJd);
-		state.relFrac = Math.max(0, Math.min(1, +f.relFrac || 0));
-		relSlider.value = state.relFrac;
+		state.relFrac = Math.max(0, Math.min(2, +f.relFrac || 0));
 		clockReset(state.clock);
 		syncCards();
 		lockDate();

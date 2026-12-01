@@ -157,12 +157,14 @@ so the whole tether rises and falls by that much. **Altitudes on the card are
 with Phobos at its mean distance**; the card and the key figures also give
 what they are at the instant shown.
 
-The foot may be set from 257 km (Mars's 115 km floor for a tether, plus the
+The foot and top are not set on the card; the model holds the foot from 257 km (Mars's 115 km floor for a tether, plus the
 142 km the tether drops at Phobos's periapsis) to 50 km below Phobos; the top
 from 50 km above Phobos to 19,924 km, short of Deimos (`Shared/body-profiles.js`,
 `anchorConfig`), or to the space elevator's limit where that is lower (see
 "Keeping clear of Phobos"). Defaults: foot 260 km, top 6,800 km. The release point is
-anywhere between, set on the card or by dragging the pink marker.
+anywhere between, set on the card or by dragging the pink marker. Its BP is
+Phobos itself, so the card lists it (Phobos's mean altitude, 5,987 km) rather
+than offering it as a setting.
 
 ## The hanging skyhook
 
@@ -193,7 +195,8 @@ safety factor of 2.5, a station at each end, an anchor station placed where it
 balances the two halves, and two lots of ballast at their homes: one that may
 ride anywhere on the tether (at the foot by default) and an upper one riding
 above the BP (at the top by default). A set of altitudes and masses the
-anchor station cannot balance is refused.
+anchor station cannot balance is refused. The BP is set on the card with a
+number field and a slider under it that runs from the foot to the top.
 
 The card can leave the hanging skyhook out of the design.
 
@@ -485,11 +488,25 @@ flow cause, and how the swing changes the tension.
 The **Flight** card at the top of the sidebar sets the flight: **From** one of
 the skyhooks in the design, **To** the surface or the other skyhook. The
 departure's card shows the release point's controls and the destination's card
-the arrival's readouts.
+the arrival's readouts. The skyhook cards are laid out as the Mission
+Planner's (`Shared/sim/tech-card-controls.js`): the BP altitude (listed for
+the Phobos skyhook, set with a slider from the foot to the top for the
+hanging one), then on the departure's card the release altitude, with the
+press-and-hold control that moves it slower or faster the further it is held
+off centre, and the release time or phase. A chip on the sidebar's edge beside the
+departure's card gives the release's Δv: **impulse**, the release point's own
+speed about what the tether hangs from (Phobos, or Mars for the hanging
+skyhook), and **prograde**, the speed the ship is let go at round Mars.
 
 A ship is let go by the From skyhook with the position and velocity its
-release point has at the release instant: the date bar's date plus the
-**Release** slider, which spans one orbit of that skyhook. It then coasts under
+release point has at the release instant: the date bar's date plus, from
+the Phobos skyhook, the card's **release time**, which spans one orbit of it,
+or from the hanging skyhook, the card's **release phase**. That is the
+skyhook's place round its orbit in degrees, measured from the equator where
+the orbit crosses it heading north (its rising node) and growing the way it
+goes round. The release is the first moment, at or after the date, that the
+skyhook is there (`core/hanging-skyhook.js`, `hangingPhase` and
+`nextHangingPhase`, sidesteps included). It then coasts under
 
     a = -GM r / |r|^3  +  a_bulge(r)  +  a_Sun(r, t)
 

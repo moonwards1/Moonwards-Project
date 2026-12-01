@@ -1,8 +1,8 @@
 ﻿/* MissionPlanner/ui/phase-slider.js — the segmented-timeline widget behind
  * the phase bar's sliders. ONE PER PHASE, three in all, exactly one on screen
  * at a time (mission-view.js's syncSliderVisibility): Departure, Coast,
- * Arrival. Each phase's slider IS that phase's clock control; the raw
- * Ephemeris date bar is only a fallback for a phase with no resolvable span.
+ * Arrival. Each phase's slider IS that phase's clock control; a mission tab
+ * has no raw Ephemeris date bar.
  *
  * Two layers:
  *
@@ -528,9 +528,7 @@ export function createDepartureSlider(container, opts) {
 //     (arrival-leg.js's white dot).
 //   - With no encounter at all, the seam collapses to a single point at the
 //     coast's own end (core/arrival-seam.js's fallback). A
-//     zero-length span is the empty state here, not an error —
-//     mission-view.js falls back to the raw date bar for the clock while that
-//     holds.
+//     zero-length span is the empty state here, not an error.
 //
 // Pure: no DOM, Node-testable. marks are the arrival phase's own flight
 // events, filtered to those actually inside the window (an event outside it

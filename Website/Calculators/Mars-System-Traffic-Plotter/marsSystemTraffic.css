@@ -13,7 +13,7 @@ html, body {
 }
 
 #mst-app { display: flex; flex-direction: column; width: 100%; height: 100vh; overflow: hidden; }
-#mst-main { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; width: 100%; }
+#mst-main { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; width: 100%; }
 #mst-left { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 
 /* ---- date bar ---- */
@@ -88,11 +88,8 @@ html, body {
 .mst-slider-line .mst-slider-end:first-child { text-align: right; }
 /* One width for each end of the date and release lines, so their tracks start and stop together. */
 .mst-slider-line:not(.mst-line-flight) > .mst-slider-end:last-of-type { width: 84px; }
-.mst-line-release .mst-slider-end { color: #ff9fe2; }
-.mst-line-release input[type="range"] { accent-color: #ff5fd0; }
 .mst-line-flight .mst-slider-end { color: #8fe3b4; }
 .mst-line-flight input[type="range"] { accent-color: #40d27f; }
-#mst-release-time-val { width: 84px; }
 #mst-flight-time-val { width: 72px; }
 /* The Flight slider's axis switch and pin, at the end of its line. */
 /* In a narrow window they wrap under the slider rather than crush it. */
@@ -231,11 +228,38 @@ html, body {
 .mst-subhead { margin: 10px 0 4px; padding-top: 8px; border-top: 1px solid #1f2637; font-size: 11px; color: #c7cedd; text-transform: uppercase; letter-spacing: 0.04em; }
 
 .mst-readouts { margin-top: 6px; }
-.mst-release { margin-top: 10px; padding-top: 10px; border-top: 1px solid #1f2637; }
-.mst-release .mst-ro-val { color: #66f0ff; }
-.mst-release input[type="range"] { accent-color: #ff5fd0; }
-.mst-release-line { display: flex; align-items: flex-end; gap: 10px; }
-.mst-release-line .mst-field:last-child { flex: 0 0 92px; }
+/* Technology-card rows, laid out as the Mission Planner's
+   (Shared/sim/tech-card-controls.js): label and number field on one row, the
+   slider or nudge control under it. The label and the controls under it sit
+   20px in from the card's edge, clear of the Δv chip that straddles it. */
+.mst-inrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 3px 0; font-size: 13px; }
+.mst-inrow label { color: #8b94a7; }
+.mst-tech-row label { margin-left: 20px; }
+.mst-inrow input[type="number"] { width: 110px; }
+.mst-unit { color: #5f6a82; font-size: 11.5px; margin-left: 4px; }
+.mst-listed { color: #e6ebf4; font-weight: 600; }
+.mst-phase-slider-row { padding: 2px 0 6px; margin-left: 20px; }
+.mst-nudge-slider-row { display: flex; align-items: center; gap: 6px; padding: 2px 0 6px; margin-left: 20px; }
+.mst-nudge-slider-row input[type="range"] { flex: 1; }
+.mst-nudge-arrow { color: #5f6a82; font-size: 10px; line-height: 1; user-select: none; }
+.mst-tech-check { margin-left: 20px; }
+.mst-tech-note { margin: 4px 0 0 20px; }
+
+/* The Δv chip straddling the sidebar's edge (Shared/sim/readout-panes.js,
+   compact), as the Mission Planner's. */
+.mst-readout-layer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+.mst-readout {
+	position: absolute; box-sizing: border-box; padding: 7px 11px;
+	background: rgba(20, 26, 42, 0.94); border: 1px solid #2a3450; border-radius: 7px;
+	box-shadow: 0 2px 12px rgba(0, 0, 0, 0.55); pointer-events: none;
+}
+.mst-readout-row { display: flex; flex-direction: column; align-items: flex-start; margin: 4px 0; }
+.mst-readout-label { color: #8a93a8; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+.mst-readout-val { font-size: 13px; font-weight: 600; line-height: 1.2; }
+.mst-readout-title { font-size: 12px; font-weight: 700; color: #e8ecf5; text-align: center; letter-spacing: 0.02em; }
+.mst-readout-compact { min-width: 68px; padding: 6px 10px; text-align: center; }
+.mst-readout-compact .mst-readout-row { align-items: center; margin: 6px 0 0; }
+.mst-readout-compact .mst-readout-label { line-height: 1.15; }
 .mst-ro { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 3px 0; }
 .mst-ro-label { color: #8b94a7; font-size: 11px; }
 .mst-ro-val { font-size: 13px; font-weight: 600; color: #e6ebf4; white-space: nowrap; }

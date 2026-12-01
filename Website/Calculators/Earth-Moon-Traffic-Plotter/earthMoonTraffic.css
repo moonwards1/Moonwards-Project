@@ -13,7 +13,7 @@ html, body {
 }
 
 #emt-app { display: flex; flex-direction: column; width: 100%; height: 100vh; overflow: hidden; }
-#emt-main { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; width: 100%; }
+#emt-main { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; width: 100%; }
 #emt-left { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 
 /* ---- date bar ---- */
@@ -87,11 +87,8 @@ html, body {
 .emt-slider-line .emt-slider-end:first-child { text-align: right; }
 /* One width for each end of the date and release lines, so their tracks start and stop together. */
 .emt-slider-line:not(.emt-line-flight) > .emt-slider-end:last-of-type { width: 84px; }
-.emt-line-release .emt-slider-end { color: #ff9fe2; }
-.emt-line-release input[type="range"] { accent-color: #ff5fd0; }
 .emt-line-flight .emt-slider-end { color: #8fe3b4; }
 .emt-line-flight input[type="range"] { accent-color: #40d27f; }
-#emt-release-time-val { width: 84px; }
 #emt-flight-time-val { width: 72px; }
 /* The Flight slider's axis switch and pin, at the end of its line. */
 /* In a narrow window they wrap under the slider rather than crush it. */
@@ -220,6 +217,37 @@ html, body {
 .emt-pick-label { font-size: 11px; color: #8b94a7; text-transform: uppercase; letter-spacing: 0.03em; }
 .emt-pick .emt-mode button { font-size: 12px; padding: 4px 11px; }
 .emt-release-line .emt-field:last-child { flex: 0 0 92px; }
+/* Technology-card rows, laid out as the Mission Planner's
+   (Shared/sim/tech-card-controls.js): label and number field on one row, the
+   slider or nudge control under it. The label and the controls under it sit
+   20px in from the card's edge, clear of the Δv chip that straddles it. */
+.emt-inrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 3px 0; font-size: 13px; }
+.emt-inrow label { color: #8b94a7; }
+.emt-tech-row label { margin-left: 20px; }
+.emt-inrow input[type="number"] { width: 110px; }
+.emt-unit { color: #5f6a82; font-size: 11.5px; margin-left: 4px; }
+.emt-listed { color: #e6ebf4; font-weight: 600; }
+.emt-phase-slider-row { padding: 2px 0 6px; margin-left: 20px; }
+.emt-nudge-slider-row { display: flex; align-items: center; gap: 6px; padding: 2px 0 6px; margin-left: 20px; }
+.emt-nudge-slider-row input[type="range"] { flex: 1; }
+.emt-nudge-arrow { color: #5f6a82; font-size: 10px; line-height: 1; user-select: none; }
+.emt-card-body > div > .emt-check.emt-hold { margin: 2px 0 6px 20px; }
+
+/* The Δv chip straddling the sidebar's edge (Shared/sim/readout-panes.js,
+   compact), as the Mission Planner's. */
+.emt-readout-layer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+.emt-readout {
+	position: absolute; box-sizing: border-box; padding: 7px 11px;
+	background: rgba(20, 26, 42, 0.94); border: 1px solid #2a3450; border-radius: 7px;
+	box-shadow: 0 2px 12px rgba(0, 0, 0, 0.55); pointer-events: none;
+}
+.emt-readout-row { display: flex; flex-direction: column; align-items: flex-start; margin: 4px 0; }
+.emt-readout-label { color: #8a93a8; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+.emt-readout-val { font-size: 13px; font-weight: 600; line-height: 1.2; }
+.emt-readout-title { font-size: 12px; font-weight: 700; color: #e8ecf5; text-align: center; letter-spacing: 0.02em; }
+.emt-readout-compact { min-width: 68px; padding: 6px 10px; text-align: center; }
+.emt-readout-compact .emt-readout-row { align-items: center; margin: 6px 0 0; }
+.emt-readout-compact .emt-readout-label { line-height: 1.15; }
 
 input[type="range"] { width: 100%; accent-color: #5aa9ff; }
 input[type="date"], select, input[type="number"] {

@@ -58,11 +58,24 @@ No facility has a phase dial. A skyhook's angle at any Julian date is
 - `omega` — its rotation rate, rad/s: the circular orbital rate of its balance point
 - `jd` — Julian date
 
+The skyhook cards are laid out as the Mission Planner's
+(`Shared/sim/tech-card-controls.js`): the BP altitude, with a slider from the
+foot to the top; then, on the departure's card, the release altitude, with
+the press-and-hold control that moves it slower or faster the further it is
+held off centre, and the release phase. The foot and top are not set on the
+card. A chip on the sidebar's edge beside the departure's card gives the
+release's Δv: **impulse**, the release point's own speed about the tether's
+body, and **prograde**, the speed the ship is let go at round Earth (the same
+two figures for the Earth skyhook).
+
 so two facilities shown at the same instant are where they would really be
 relative to each other. The date bar's two sliders (2080 to mid-2098, one
 18.6-year turn of the Moon's orbital plane against Earth's equator, then one
-lunar orbit) and the **Release** slider (one orbit of the departure skyhook)
-together set the release instant; the **Flight** slider moves the whole scene
+lunar orbit) and the departure card's **release phase** together set the
+release instant: the release is the first moment, at or after the date, that
+the tether stands at that angle from the Earth direction (from the Moon
+direction, for the Earth skyhook). The L1 elevator's card takes a **release
+time** over the day after the date instead. The **Flight** slider moves the whole scene
 — Moon, Sun, tethers, ship — to a point of the flight. With a destination it
 runs to half an hour past the flight's closest pass to the destination's body
 (`core/flight.js`'s `bodyPass`), so the ship can be watched coming up on the
@@ -293,8 +306,8 @@ and a right-drag pan lets go.
 Dragging the ship moves it along its path with the camera on it, the way a map is
 dragged: the ship stays centred and the scene scrolls. A waypoint's marker drags
 the same way, moving the burn along the path. Double-clicking the path
-puts the ship at that point. **Hold phase**,
-at the right end of the Release slider, keeps the departure tether's angle to the Earth direction fixed while the
+puts the ship at that point. **Hold phase while the date changes**,
+under the release phase, keeps the departure tether's angle to the Earth direction fixed while the
 date changes. Shift (¼) and Ctrl (1/10) slow any slider and both drags.
 
 ## Saved flights

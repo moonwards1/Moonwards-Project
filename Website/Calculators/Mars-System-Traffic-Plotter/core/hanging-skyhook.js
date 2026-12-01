@@ -404,3 +404,28 @@ export function hangingAt(fig, jd, timing) {
 export function hangingPointState(at, s) {
 	return { r: O.vScale(at.u, at.rCom + s), v: O.vScale(at.uDot, at.rCom + s) };
 }
+
+// The skyhook's release phase at jd (rad, 0..2pi): its place round its orbit,
+// measured from the equator at the rising node, where the orbit crosses
+// Mars's equator heading north, the way the skyhook goes round. This is
+// hangingAt's angle, sidesteps included.
+export function hangingPhase(fig, jd, timing) {
+	var a = hangingAt(fig, jd, timing).angle % TWO_PI;
+	return a < 0 ? a + TWO_PI : a;
+}
+
+// The first Julian date at or after jd at which hangingPhase equals `phase`
+// (rad). The angle grows at very nearly omega (a sidestep changes the rate by
+// a fraction of a percent), so one estimate and a few corrections land on it;
+// it is always within a little over one orbit.
+export function nextHangingPhase(fig, jd, phase, timing) {
+	function err(t) {
+		var e = (phase - hangingPhase(fig, t, timing)) % TWO_PI;
+		return e > Math.PI ? e - TWO_PI : (e <= -Math.PI ? e + TWO_PI : e);
+	}
+	var first = err(jd);
+	if (first < -1e-9) { first += TWO_PI; }
+	var t = jd + first / fig.omega / DAY;
+	for (var i = 0; i < 4; i++) { t += err(t) / fig.omega / DAY; }
+	return t < jd ? jd : t;
+}

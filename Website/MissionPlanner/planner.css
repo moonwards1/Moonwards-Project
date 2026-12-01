@@ -733,7 +733,7 @@ body {
    runs to the card's own edge. */
 .mp-phase-slider-row { padding: 2px 0 6px; margin-left: 20px; }
 .mp-phase-slider-row input[type=range] { width: 100%; accent-color: var(--acc); }
-/* A "nudge" control (platform-roles.js's attachNudgeSlider): same slot as
+/* A "nudge" control (Shared/sim/tech-card-controls.js's attachNudgeSlider): same slot as
    .mp-phase-slider-row, but the handle is a rate, not a position, so it's
    flanked by direction arrows rather than running edge-to-edge. */
 .mp-nudge-slider-row { display: flex; align-items: center; gap: 6px; padding: 2px 0 6px; margin-left: 20px; }

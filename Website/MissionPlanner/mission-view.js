@@ -1,8 +1,8 @@
 ﻿/* Mission Planner — the per-mission view factory.
  *
  * Everything that belongs to ONE mission lives here: its World + recompute
- * engine, its Three.js frames, its panes, its sidebar cards, its date bar and
- * phase sliders, its compliance and events bars, and its slice of workspace
+ * engine, its Three.js frames, its panes, its sidebar cards, its phase
+ * sliders, its compliance and events bars, and its slice of workspace
  * persistence. The shell (planner.js) creates one instance per mission tab and
  * switches between them with show()/hide(); N instances coexist.
  *
@@ -48,7 +48,6 @@ import { packMissionLink, WINDOW_ID } from "./ui/share-link.js";
 import { createHistory, recordUpdate, packSets } from "./core/revisions.js";
 import { updateCamera, bindCameraControls, raycastPickPoint } from "../Shared/sim/camera-controller.js";
 import { orientMarkerSprite } from "../Shared/sim/marker-card.js";
-import { createDateBar } from "../Shared/sim/date-bar.js";
 import { dateYM, dateYMDH } from "../Shared/date-format.js";
 import { updateLabels as brUpdateLabels, updateScales as brUpdateScales, worldSizeAtPointForPx, pickBodyName } from "../Shared/sim/body-renderer.js";
 import { createCoastSlider, createDepartureSlider, createArrivalSlider } from "./ui/phase-slider.js";
@@ -275,7 +274,6 @@ export function createMissionView(opts) {
 	readoutLayer.className = "mp-readout-layer";
 	mainEl.appendChild(readoutLayer);
 	var readoutBoxes = [];
-	var dateBarEl = q(".mp-datebar");
 	var coastSliderEl = q(".mp-coast-slider");
 	var depSliderEl = q(".mp-dep-slider");
 	var arrSliderEl = q(".mp-arr-slider");
@@ -661,23 +659,14 @@ export function createMissionView(opts) {
 	// Which slider shows: one per phase, exactly one at a time — Departure gets
 	// the flight slider, Coast the date-scaled one ending at the seam, Arrival
 	// the seam window (all three from ui/phase-slider.js). Each phase's slider
-	// IS its clock control, so the raw Ephemeris date bar is only a FALLBACK: it
-	// appears in the Arrival phase while there is no arrival window to scrub (no
-	// encounter, so core/arrival-seam.js collapses the window to a point),
-	// because otherwise that phase would have no clock at all. Departure and
-	// Coast keep it hidden unconditionally; both always resolve a span in
-	// practice, and their empty states are transient.
+	// IS its clock control; a mission tab has no raw date bar. With no arrival
+	// window to scrub (no encounter, so core/arrival-seam.js collapses the
+	// window to a point) the Arrival slider shows its empty state.
 	function syncSliderVisibility() {
 		var phase = workspace.phase;
 		depSliderEl.style.display = phase === "departure" ? "" : "none";
 		coastSliderEl.style.display = phase === "coast" ? "" : "none";
 		arrSliderEl.style.display = phase === "arrival" ? "" : "none";
-		// arrSlider is built further down (it needs setClock and coastSeam), so
-		// this runs once before it exists — treat that as "no window yet",
-		// which is exactly the state that wants the date bar. Every arrival
-		// slider update re-runs this, so it corrects itself on the first
-		// recompute.
-		dateBarEl.style.display = (phase === "arrival" && (!arrSlider || arrSlider.empty)) ? "" : "none";
 	}
 
 	// The phase selectors drive the main-pane frame (via PHASE_FRAME —
@@ -1219,7 +1208,7 @@ export function createMissionView(opts) {
 				headerHost: h,   // the card's title row (null on a plainCard), for a control at its right
 				exchange: Exchange,
 				onResult: function (cb) { entry.callbacks.push(cb); },
-				setClock: setClock   // the mission's clock, through the date bar
+				setClock: setClock   // the mission's clock
 			});
 		}
 	}
@@ -2268,31 +2257,16 @@ export function createMissionView(opts) {
 	// (the one whose date the mission is currently living in); before the
 	// first event it falls back to that first (upcoming) one so the readout
 	// never shows a blank selection.
-	// ---- the mission's clock: Shared/sim/date-bar.js writing world.set({jd})
+	// ---- the mission's clock: the phase sliders writing world.set({jd})
 	function shortDate(jd) { return dateYM(jd); }   // "2030/01"
 	// A finer stamp for the departure and arrival sliders — their milestones
 	// can sit hours apart, which a year-month label would collapse.
 	function shortStamp(jd) { return dateYMDH(jd); }   // "2030/01/14 h7"
 
-	var dateState = { jd: world.jd, baseDays: 0 };
-	var dateBar = createDateBar(dateState, {
-		coarseSlider: q(".mp-date-coarse"),
-		fineSlider: q(".mp-date-fine"),
-		fineLoLabel: q(".mp-fine-lo"),
-		fineHiLabel: q(".mp-fine-hi"),
-		dateField: q(".mp-date-field"),
-		calendarButton: q(".mp-date-cal"),
-		jdLabel: q(".mp-jd"),
-		jd0: JD0,
-		spanDays: SPAN_DAYS,
-		shortDate: shortDate
-	});
-	dateBar.bind(function () { world.set({ jd: dateState.jd }); });
-
-	function setClock(jd) {
-		dateBar.setJd(jd);   // exact jd (keeps sub-day precision the departure
-		world.set({ jd: dateState.jd });   // slider and event clicks need)
-	}
+	// Exact jd (keeps the sub-day precision the departure slider and event
+	// clicks need), clamped to the planner's 2030–2130 ephemeris span.
+	function clampJd(jd) { return JD0 + Math.max(0, Math.min(SPAN_DAYS, jd - JD0)); }
+	function setClock(jd) { world.set({ jd: clampJd(jd) }); }
 
 	// ---- the Coast slider: date-scaled, spanning the plan's committed dates
 	// and ending at the arrival seam (coastSpan) — see ui/phase-slider.js.
@@ -2592,8 +2566,7 @@ export function createMissionView(opts) {
 	// null when there is no window to scrub: no transfer-leg/destination at all,
 	// or a coast that never encounters the destination — core/arrival-seam.js
 	// then collapses the seam to a single point at the coast's own end, which is
-	// not a span. The slider shows its empty state and
-	// syncSliderVisibility hands the clock back to the date bar.
+	// not a span. The slider shows its empty state.
 	function arrivalSpan(results) {
 		var seam = coastSeam(results);
 		if (!seam || !seam.hasEncounter) { return null; }
@@ -2991,9 +2964,6 @@ export function createMissionView(opts) {
 		arrSlider.update(arr
 			? { start: arr.start, end: arr.end, zero: arr.zero, jd: world.jd, marks: arr.marks }
 			: { start: NaN, end: NaN, jd: world.jd, marks: [] });
-		// the arrival slider's empty state decides whether the date bar has to
-		// stand in as the Arrival phase's clock — re-check it whenever it moves
-		syncSliderVisibility();
 	});
 
 	// Scratch cam for float rendering (below) — reused every pane/tick rather
@@ -3188,16 +3158,15 @@ export function createMissionView(opts) {
 		root.remove();
 	}
 
-	// ---- go: one initial set opens the clock at the world's EXACT jd (the
-	// precise setJd path, not setBaseDays's whole-day snap) and fires the first
-	// recompute/draw pass through normal wiring. The exactness matters: a fresh
+	// ---- go: one initial set opens the clock at the world's EXACT jd (never
+	// snapped to a whole day) and fires the first recompute/draw pass through
+	// normal wiring. The exactness matters: a fresh
 	// mission opens at the plan's release anchor, and a skyhook tether turns
 	// every ~2.25 h, so a whole-day snap can place the drawn tether tip on the
 	// opposite side of the Moon from the departure trajectory's start. The
 	// in-card phase slider cannot close that gap — both ends rotate together —
 	// so only the exact jd gets it right.
-	dateBar.setJd(world.jd);
-	world.set({ jd: dateState.jd });
+	world.set({ jd: clampJd(world.jd) });
 	placeAll();
 	updateShipCard();   // a no-op jd set skips the recompute that would fill it
 

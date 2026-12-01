@@ -249,8 +249,7 @@ to its phase), which slider shows, and the buttons' own worst-status-wins
 status dots.
 
 Each phase has its own timeline slider (`ui/phase-slider.js`), one visible at
-a time — the raw Ephemeris date bar is only a fallback for a phase with no
-resolvable span:
+a time; a mission tab has no raw Ephemeris date bar:
 
 - **Departure** — spans from release to the Departure→Coast hand-off. For an
   Moon origin the left edge is pinned at the release anchor and the right edge floats at the predicted SOI-exit; for any other origin the right edge is pinned at the plan's
