@@ -2406,7 +2406,7 @@ export function createMissionView(opts) {
 	//
 	// The LEFT edge is the release epoch — the departure leg's own `releaseJd`
 	// (core/release-epoch.js), or the first resolved flight event once a tech
-	// produces one — except for a carrier aimed by its release time (an
+	// produces one — except for a carrier aimed by its release phase (an
 	// elevator fixed to a spinning body): there it is the earliest release the
 	// card can set (`earliestRelease`), so the track stays put while the
 	// release slides along it as a mark, and before the release the ship rides

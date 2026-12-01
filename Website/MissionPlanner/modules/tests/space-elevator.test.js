@@ -19,8 +19,14 @@ import { evaluateChain, appendElement, emptyChain } from "../../../Shared/kinema
 import { ELEVATOR_DEFAULTS, elevatorAt } from "../../../Shared/mars-elevator.js";
 import { OrbitalMath as O } from "../../../Shared/math-utils.js";
 import { systems } from "../../../Shared/orbit.js";
+import { MarsEphemeris as EPH } from "../../../Shared/mars-ephemeris.js";
+import { rotationPhaseDeg } from "../../core/release-epoch.js";
 
 var JD = 2480821.875;   // the Mars → Earth 2080 example's release
+var ORIENT = EPH.orientation;
+function BASE(p) { return p; }
+
+function arcDeg(a, b) { var d = ((a - b) % 360 + 540) % 360 - 180; return d; }
 var R_MARS = +systems.get("Mars").radius;
 var GM_MARS = systems.get("Mars").GM;
 
@@ -79,12 +85,31 @@ test("the chain element is the tether point turning with Mars: position, and spi
 	});
 });
 
-test("the release time moves the epoch from its base, and half a day turns the release round", function () {
+test("the release phase sets the epoch within half a turn of its base, and half a day turns the release round", function () {
 	var spec = SPACE_ELEVATOR.release;
-	assert.equal(spec.epoch({ releaseBaseJd: null, releaseHours: 3 }), null);
-	within(spec.epoch({ releaseBaseJd: JD, releaseHours: 6 }), JD + 0.25, 1e-12, "epoch");
-	assert.deepEqual(spec.epochSeed({ releaseBaseJd: null, releaseHours: 0 }, JD), { releaseBaseJd: JD });
-	assert.equal(spec.epochSeed({ releaseBaseJd: JD, releaseHours: 0 }, JD + 1), null);
+	// The release phase is the body's rotation angle; the epoch is the one
+	// within half a turn of the base at which the body stands there.
+	assert.equal(spec.epoch({ releaseBaseJd: null, releaseDeg: 30 }), null);
+	assert.equal(spec.epoch(BASE({ releaseBaseJd: JD, releaseDeg: null })), JD, "at the base until set");
+	var w0 = rotationPhaseDeg(ORIENT, JD), halfDays = Math.PI / Math.abs(ORIENT(JD).rate) / 86400;
+	within(spec.epoch(BASE({ releaseBaseJd: JD, releaseDeg: w0 })), JD, 1e-9, "the phase at the base is the base");
+	[40, 170, -170, -40].forEach(function (off) {
+		var deg = ((w0 + off) % 360 + 360) % 360, jd = spec.epoch(BASE({ releaseBaseJd: JD, releaseDeg: deg }));
+		within(arcDeg(rotationPhaseDeg(ORIENT, jd), deg), 0, 1e-6, "stands at " + deg.toFixed(1) + "°");
+		assert.ok(Math.abs(jd - JD) <= halfDays + 1e-9, "within half a turn of the base");
+		assert.ok((jd - JD) * off > 0, "later for a phase ahead, earlier for one behind");
+	});
+	// Seeded with the base, the phase is the body's there; a mission saved with
+	// a release time in hours keeps the instant it gave.
+	var seed = spec.epochSeed(BASE({ releaseBaseJd: null, releaseDeg: null }), JD);
+	assert.equal(seed.releaseBaseJd, JD);
+	within(arcDeg(seed.releaseDeg, w0), 0, 1e-5, "seeded phase");
+	assert.equal(spec.epochSeed(BASE({ releaseBaseJd: JD, releaseDeg: 12 }), JD + 1), null);
+	var old = spec.epochSeed(BASE({ releaseBaseJd: JD, releaseHours: 3 }), JD + 1);
+	within(spec.epoch(BASE({ releaseBaseJd: JD, releaseDeg: old.releaseDeg })), JD + 3 / 24, 1e-7, "a release time in hours keeps its instant");
+	// At 0° the prime meridian points along the reference direction: W is 0 there.
+	var at0 = spec.epoch(BASE({ releaseBaseJd: JD, releaseDeg: 0 }));
+	within(arcDeg(ORIENT(at0).angle * 180 / Math.PI % 360, 0), 0, 1e-6, "W at 0°");
 	var g = geometryFor({ body: "Mars" });
 	var half = Math.PI / g.omega / 86400;
 	var a = releasePointAt(g, JD).v, b = releasePointAt(g, JD + half).v;

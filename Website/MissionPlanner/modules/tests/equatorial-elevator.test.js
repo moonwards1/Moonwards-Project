@@ -19,8 +19,13 @@ import { platformAppliesTo, resolvePlatformParams } from "../platform/platform-s
 import { evaluateChain, appendElement, emptyChain } from "../../../Shared/kinematic-chain.js";
 import { OrbitalMath as O } from "../../../Shared/math-utils.js";
 import { systems } from "../../../Shared/orbit.js";
+import { rotationPhaseDeg } from "../../core/release-epoch.js";
 
 var JD = 2480100.5;
+var ORIENT = elevatorBody("Ceres").at;
+function BASE(p) { return Object.assign({ body: "Ceres" }, p); }
+
+function arcDeg(a, b) { var d = ((a - b) % 360 + 540) % 360 - 180; return d; }
 var R_CERES = +systems.get("Ceres").radius;
 
 function within(actual, expected, tol, label) {
@@ -94,15 +99,33 @@ test("the chain element is the tether point turning with the body, on the prime 
 	});
 });
 
-test("the release time moves the epoch from its base; its slider spans one sidereal day", function () {
+test("the release phase sets the epoch within half a turn of its base; a turn is one sidereal day", function () {
 	var spec = EQUATORIAL_ELEVATOR.release;
-	assert.equal(spec.epoch({ releaseBaseJd: null, releaseHours: 3 }), null);
-	within(spec.epoch({ releaseBaseJd: JD, releaseHours: 2 }), JD + 2 / 24, 1e-12, "epoch");
-	assert.deepEqual(spec.epochSeed({ releaseBaseJd: null, releaseHours: 0 }, JD), { releaseBaseJd: JD });
-	assert.equal(spec.epochSeed({ releaseBaseJd: JD, releaseHours: 0 }, JD + 1), null);
-	var hours = EQUATORIAL_ELEVATOR.params.find(function (p) { return p.name === "releaseHours"; });
+	// The release phase is the body's rotation angle; the epoch is the one
+	// within half a turn of the base at which the body stands there.
+	assert.equal(spec.epoch({ releaseBaseJd: null, releaseDeg: 30 }), null);
+	assert.equal(spec.epoch(BASE({ releaseBaseJd: JD, releaseDeg: null })), JD, "at the base until set");
+	var w0 = rotationPhaseDeg(ORIENT, JD), halfDays = Math.PI / Math.abs(ORIENT(JD).rate) / 86400;
+	within(spec.epoch(BASE({ releaseBaseJd: JD, releaseDeg: w0 })), JD, 1e-9, "the phase at the base is the base");
+	[40, 170, -170, -40].forEach(function (off) {
+		var deg = ((w0 + off) % 360 + 360) % 360, jd = spec.epoch(BASE({ releaseBaseJd: JD, releaseDeg: deg }));
+		within(arcDeg(rotationPhaseDeg(ORIENT, jd), deg), 0, 1e-6, "stands at " + deg.toFixed(1) + "°");
+		assert.ok(Math.abs(jd - JD) <= halfDays + 1e-9, "within half a turn of the base");
+		assert.ok((jd - JD) * off > 0, "later for a phase ahead, earlier for one behind");
+	});
+	// Seeded with the base, the phase is the body's there; a mission saved with
+	// a release time in hours keeps the instant it gave.
+	var seed = spec.epochSeed(BASE({ releaseBaseJd: null, releaseDeg: null }), JD);
+	assert.equal(seed.releaseBaseJd, JD);
+	within(arcDeg(seed.releaseDeg, w0), 0, 1e-5, "seeded phase");
+	assert.equal(spec.epochSeed(BASE({ releaseBaseJd: JD, releaseDeg: 12 }), JD + 1), null);
+	var old = spec.epochSeed(BASE({ releaseBaseJd: JD, releaseHours: 3 }), JD + 1);
+	within(spec.epoch(BASE({ releaseBaseJd: JD, releaseDeg: old.releaseDeg })), JD + 3 / 24, 1e-7, "a release time in hours keeps its instant");
+	// At 0° the prime meridian points along the reference direction: W is 0 there.
+	var at0 = spec.epoch(BASE({ releaseBaseJd: JD, releaseDeg: 0 }));
+	within(arcDeg(ORIENT(at0).angle * 180 / Math.PI % 360, 0), 0, 1e-6, "W at 0°");
+	within(2 * halfDays * 24, 9.0742, 0.01, "Ceres's sidereal day, h");
 	var p = { body: "Ceres" };
-	within(hours.max(p) - hours.min(p), 9.0742, 0.01, "Ceres's sidereal day, h");
 	var g = geometryFor(p);
 	var half = Math.PI / g.omega / 86400;
 	var a = releasePointAt(g, JD).v, b = releasePointAt(g, JD + half).v;
@@ -185,10 +208,9 @@ test("the arrival stage and the cards' readouts", function () {
 });
 
 test("the Departure timeline starts at the earliest release; before it the ship rides the tether", function () {
-	// The earliest release is the release time's lowest setting.
-	var p = { body: "Ceres", releaseBaseJd: JD, releaseHours: 2 };
-	var hours = EQUATORIAL_ELEVATOR.params.find(function (q) { return q.name === "releaseHours"; });
-	within(equatorialElevator.earliestRelease(p), JD + hours.min(p) / 24, 1e-12, "earliest release");
+	// The earliest release is half a turn before the base, the earliest the phase can set.
+	var p = { body: "Ceres", releaseBaseJd: JD, releaseDeg: 10 };
+	within(equatorialElevator.earliestRelease(p), JD - Math.PI / elevatorBody("Ceres").omega / 86400, 1e-12, "earliest release");
 	assert.equal(equatorialElevator.earliestRelease({ body: "Ceres" }), null);
 	// Before the release the ship is on the tether, turning with it; after it, on the flight.
 	var m = departure({});

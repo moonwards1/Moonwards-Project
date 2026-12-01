@@ -74,8 +74,8 @@ relative to each other. The date bar's two sliders (2080 to mid-2098, one
 lunar orbit) and the departure card's **release phase** together set the
 release instant: the release is the first moment, at or after the date, that
 the tether stands at that angle from the Earth direction (from the Moon
-direction, for the Earth skyhook). The L1 elevator's card takes a **release
-time** over the day after the date instead. The **Flight** slider moves the whole scene
+direction, for the Earth skyhook). The L1 elevator lets go at the date
+itself. The **Flight** slider moves the whole scene
 — Moon, Sun, tethers, ship — to a point of the flight. With a destination it
 runs to half an hour past the flight's closest pass to the destination's body
 (`core/flight.js`'s `bodyPass`), so the ship can be watched coming up on the

@@ -306,7 +306,7 @@ export function stateAtElapsed(leg, t) {
 
 // The ship's state (r, v; body-centric) at Julian date jd: before the release
 // it is still on the carrier chain, carried round with it (the Departure
-// timeline starts early for a carrier aimed by its release time); from the
+// timeline starts early for a carrier aimed by its release phase); from the
 // release on, the flight (stateAtElapsed).
 export function stateAtJd(leg, jd) {
 	if (!leg) { return null; }

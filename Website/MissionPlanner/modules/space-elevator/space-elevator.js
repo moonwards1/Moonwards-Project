@@ -31,12 +31,14 @@
  * axial offset, Shared/kinematic-chain.js), phase 0 the point's own place at
  * the release epoch.
  *
- * AIMED BY THE HOUR. Fixed to the ground, the release point's direction of
- * motion turns once a sidereal day, so WHEN it lets go decides which way the
- * ship leaves. The card's release time moves the departure leg's release
- * epoch up to half a sidereal day either side of where it stood when the
- * elevator was added (`releaseBaseJd`; release.epoch below), and the whole
- * departure flight moves with it.
+ * AIMED BY THE RELEASE PHASE. Fixed to the ground, the release point's
+ * direction of motion turns once a sidereal day, so WHEN it lets go decides
+ * which way the ship leaves. The card's release phase is Mars's IAU rotation
+ * angle at the release, in degrees: 0 when the prime meridian points along
+ * the direction that angle is counted from (core/release-epoch.js). The
+ * release falls at the moment Mars stands there within half a sidereal day
+ * either side of where it stood when the elevator was added (`releaseBaseJd`;
+ * release.epoch below), and the whole departure flight moves with it.
  *
  * ESCAPE GATE. A release point below about 25,700 km from Mars's centre moves
  * slower than Mars's escape speed there and leaves the ship in orbit about
@@ -68,6 +70,7 @@ import { ELEVATOR_DEFAULTS, ELEVATOR_MATERIALS, LAT_MAX, CW_MAX, elevatorShape, 
 	from "../../../Shared/mars-elevator.js";
 import { makeDiagnostic } from "../../core/diagnostics.js";
 import { resolvePlatformParams } from "../platform/platform-spec.js";
+import { rotationPhaseDeg, epochAtRotation } from "../../core/release-epoch.js";
 
 var O = OrbitalMath;
 var DAY = 86400;
@@ -86,7 +89,7 @@ var SEARCH_STEP = 600;
 // counterweight, at the release epoch the elevator was added on.
 export var defaultParams = Object.assign({ body: null }, ELEVATOR_DEFAULTS, {
 	relAlt: ELEVATOR_DEFAULTS.rCW - R_MARS,
-	releaseHours: 0,
+	releaseDeg: null,          // seeded with releaseBaseJd (release.epochSeed)
 	releaseBaseJd: null
 });
 
@@ -127,10 +130,10 @@ export function geometryFor(params) {
 		return { ok: false, diagnostic: makeDiagnostic(fig.diagnostic.code, fig.diagnostic.message,
 			{ values: design(p) }) };
 	}
-	if (!isFinite(p.relAlt) || !isFinite(p.releaseHours)) {
+	if (!isFinite(p.relAlt) || (p.releaseDeg !== null && p.releaseDeg !== undefined && !isFinite(p.releaseDeg))) {
 		return { ok: false, diagnostic: makeDiagnostic("bad-params",
-			"The space elevator needs a number for the release altitude and the release time.",
-			{ values: { relAlt: p.relAlt, releaseHours: p.releaseHours } }) };
+			"The space elevator needs a number for the release altitude and the release phase.",
+			{ values: { relAlt: p.relAlt, releaseDeg: p.releaseDeg } }) };
 	}
 	var want = R_MARS + p.relAlt, rRel = Math.max(fig.rA, Math.min(fig.rCW, want));
 	var q = alongPath(fig.path, rRel), xCW = alongPath(fig.path, fig.rCW).x;
@@ -140,7 +143,7 @@ export function geometryFor(params) {
 		rRel: rRel, held: want > fig.rCW, xRel: q.x, zRel: q.z,
 		vRel: vRel, vEscBody: O.escapeVelocity(GM, rRel), vInfBody: O.hyperbolicExcess(vRel, GM, rRel),
 		vCW: SPIN * xCW, rEsc: escapeRadius(fig),
-		releaseHours: p.releaseHours, releaseBaseJd: p.releaseBaseJd
+		releaseDeg: p.releaseDeg, releaseBaseJd: p.releaseBaseJd
 	};
 }
 
@@ -302,7 +305,6 @@ function dotAt(point, colorHex, size) {
 		sizeAttenuation: false, transparent: true, depthTest: false }));
 }
 
-function hoursText(h) { return (h >= 0 ? "+" : "−") + Math.abs(h).toFixed(2) + " h"; }
 
 // ---- the platform spec ----------------------------------------------------
 
@@ -330,15 +332,18 @@ export var SPACE_ELEVATOR = {
 		{ name: "cargoFlow", label: "cargo flow up", unit: "kg/s", step: 1, decimals: 0 },
 		{ name: "relAlt", label: "release altitude", unit: "km", scale: 1e3, kind: "slider",
 		  min: 20000, max: CW_MAX / 1e3, step: 10, spinStep: 100, roles: ["release"] },
-		{ name: "releaseHours", label: "release time", unit: "h", kind: "slider",
-		  min: -+HALF_DAY_H.toFixed(2), max: +HALF_DAY_H.toFixed(2), step: 0.01, spinStep: 0.1, decimals: 2, roles: ["release"] }
+		// Mars's rotation angle at the release: 0° with the prime meridian on its
+		// IAU reference direction (header, "Aimed by the release phase").
+		{ name: "releaseDeg", label: "release phase", unit: "°", kind: "slider",
+		  min: 0, max: 360, step: 0.1, spinStep: 1, decimals: 1, roles: ["release"] }
 	],
 
 	note: function (params, role) {
 		return "One tether from an anchor off Mars's equator, bowing toward the equatorial plane and passing above " +
 			"Phobos, out past areostationary orbit to a counterweight. It turns with Mars, " +
 			(role === "release"
-				? "so the release time sets which way the ship leaves: it moves the departure up to half a day either way."
+				? "so the release phase sets which way the ship leaves: Mars's turn at the release, 0° with the prime meridian " +
+				  "on its IAU reference direction. The departure moves up to half a day either way."
 				: "and the ship is caught wherever it meets the tether.");
 	},
 
@@ -354,8 +359,7 @@ export var SPACE_ELEVATOR = {
 			rows.push(["speed on release", ms(geo.vRel) + " (escape there " + ms(geo.vEscBody) + ")"]);
 			rows.push(["v∞ from Mars", geo.vInfBody > 0 ? ms(geo.vInfBody) : "bound"]);
 			if (geo.anchorJd !== undefined) {
-				rows.push(["released", dateYMDHM(geo.anchorJd) +
-					(isFinite(geo.releaseBaseJd) ? " (" + hoursText(geo.releaseHours) + ")" : "")]);
+				rows.push(["released", dateYMDHM(geo.anchorJd)]);
 			}
 		} else {
 			rows.push(["counterweight speed", ms(geo.vCW)]);
@@ -372,20 +376,30 @@ export var SPACE_ELEVATOR = {
 	release: {
 		gate: escapeGate,
 		element: elementFor,
-		// Aimed by the hour (header): the release epoch is the base plus the release time.
+		// Aimed by the release phase (header): the epoch within half a turn of
+		// the base at which Mars stands at it; at the base itself until set.
 		epoch: function (p) {
-			return (typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd) && isFinite(p.releaseHours))
-				? p.releaseBaseJd + p.releaseHours / 24 : null;
+			if (!(typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd))) { return null; }
+			return isFinite(p.releaseDeg) && p.releaseDeg !== null
+				? epochAtRotation(EPH.orientation, p.releaseBaseJd, p.releaseDeg) : p.releaseBaseJd;
 		},
+		// The base is the release as it stands when the elevator is added, and
+		// the phase is Mars's there; a mission saved with a release time in
+		// hours keeps the instant it gave.
 		epochSeed: function (p, releaseJd) {
-			if (typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd)) { return null; }
+			var hasBase = typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd);
+			if (hasBase) {
+				if (isFinite(p.releaseDeg) && p.releaseDeg !== null) { return null; }
+				var hours = isFinite(p.releaseHours) ? p.releaseHours : 0;
+				return { releaseDeg: +rotationPhaseDeg(EPH.orientation, p.releaseBaseJd + hours / 24).toFixed(6) };
+			}
 			if (!(typeof releaseJd === "number" && isFinite(releaseJd))) { return null; }
-			return { releaseBaseJd: releaseJd - (isFinite(p.releaseHours) ? p.releaseHours : 0) / 24 };
+			return { releaseBaseJd: releaseJd, releaseDeg: +rotationPhaseDeg(EPH.orientation, releaseJd).toFixed(6) };
 		},
-		// The release time's earliest setting, where the Departure timeline starts.
+		// The earliest release the phase can set, where the Departure timeline starts.
 		earliest: function (p) {
 			return (typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd))
-				? p.releaseBaseJd - +HALF_DAY_H.toFixed(2) / 24 : null;
+				? p.releaseBaseJd - HALF_DAY_H / 24 : null;
 		}
 	},
 

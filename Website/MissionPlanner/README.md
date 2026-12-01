@@ -333,8 +333,8 @@ the released flight with restricted N-body gravity. The release **epoch**
 belongs to this phase: it is the departure leg's own `releaseJd`, seeded at
 mission creation from `core/departure-phase-estimate.js` and read back by everything
 upstream through `core/release-epoch.js`'s `releaseEpochFor`. A carrier fixed to a
-spinning body's ground (the Mars space elevator) moves it from its card, its
-release time being its aim (`release.epoch` on its platform spec). The adopted plan
+spinning body's ground (a space elevator) moves it from its card, its
+release phase being its aim (`release.epoch` on its platform spec). The adopted plan
 does not own it — the plan states where the ship must be when this phase ENDS,
 never when it started.
 
@@ -402,10 +402,12 @@ never when it started.
   (the Deimos dodges are the plotter's). `space-elevator-departure.js`
   registers the carrier `space-elevator`: a point of the tether, a rotor about
   Mars's pole stood off the equator, let go at its release altitude (refused
-  below escape speed). It turns with Mars, so its **release time** is its aim:
-  the card moves the departure leg's release epoch up to half a sidereal day
-  either side of where it stood when the elevator was added, and the whole
-  departure moves with it. The Departure timeline starts at the earliest
+  below escape speed). It turns with Mars, so its **release phase** is its
+  aim: Mars's IAU rotation angle at the release, in degrees, 0° with the
+  prime meridian on the direction that angle is counted from
+  (`core/release-epoch.js`). The release falls at the moment Mars stands
+  there within half a sidereal day either side of where it stood when the
+  elevator was added, and the whole departure moves with it. The Departure timeline starts at the earliest
   release the card can set, so the release is a mark on it and the ship
   rides the tether until then. It lets go on its own (`alone`).
   `space-elevator-arrival.js` registers the terminal `arrival-space-elevator`:
@@ -420,8 +422,9 @@ never when it started.
   inside its Hill sphere — Ceres and Vesta; Mars keeps its off-equator
   elevator, and Earth is left out. The card sets the counterweight altitude
   (default twice synchronous radius from the centre), the release altitude (refused below
-  escape, ∛2 × synchronous radius) and the **release time**, which aims it as
-  the Mars elevator's does, over one sidereal day of the body. Module ids
+  escape, ∛2 × synchronous radius) and the **release phase**, the body's
+  rotation angle at the release, which aims it as the Mars elevator's does,
+  within half a sidereal day of the body either way. Module ids
   `equatorial-elevator` and `arrival-equatorial-elevator`; it lets go on its
   own (`alone`).
 - **`modules/departure-leg/`** — HEADLESS (`plainCard`): the integrated

@@ -44,3 +44,30 @@ export function releaseLegFor(world) {
 	}
 	return null;
 }
+
+// A carrier fixed to a spinning body's ground (a space elevator) is aimed by
+// its RELEASE PHASE: the body's IAU rotation angle W at the release, in
+// degrees, 0 when the prime meridian points along the reference direction W
+// is counted from (Q, where the body's equator rises through Earth's;
+// Shared/body-orientation.js, Shared/mars-ephemeris.js). `orient(jd)` is the
+// body's orientation, returning { angle (rad), rate (rad/s) }.
+//
+//     W(t) = W0 + rate * t
+//
+// The phase at jd, degrees in [0, 360).
+export function rotationPhaseDeg(orient, jd) {
+	var d = (orient(jd).angle * 180 / Math.PI) % 360;
+	return d < 0 ? d + 360 : d;
+}
+
+// The release epoch at which the body stands at `deg`: the one within half a
+// turn either side of `baseJd` (where the release stood when the carrier was
+// added), so the departure stays near the plan's own release.
+//
+//     dW  = deg - W(base), wrapped into [-180, 180)
+//     jd  = base + dW / rate
+export function epochAtRotation(orient, baseJd, deg) {
+	var o = orient(baseJd), d = deg * Math.PI / 180 - o.angle;
+	d = ((d % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+	return baseJd + d / o.rate / 86400;
+}
