@@ -25,20 +25,30 @@
 // OWN position is never the value — it is a signed rate, centred at zero, so
 // the handle springs back to centre the instant it's released. Holding it
 // off-centre nudges the field at that rate, log-scaled from barely
-// perceptible near the centre up to the full rate at either end, so a value
-// needing far finer control than a plain step (the skyhook's release
-// altitude, tuned for a close destination pass) can be dialed in as coarsely
-// or as finely as the drag warrants — all the way down to a wiggle just off
-// centre.
+// perceptible near the centre, so a value needing far finer control than a
+// plain step (the skyhook's release altitude, tuned for a close destination
+// pass) can be dialed in as coarsely or as finely as the drag warrants — all
+// the way down to a wiggle just off centre. The last stretch before either
+// end steps the rate up again, to NUDGE_END_RATE exactly at the end.
 var NUDGE_MIN_RATE = 100;      // per second, just off centre (0.1 km/s)
-var NUDGE_MAX_RATE = 100000;   // per second, at full deflection (100 km/s)
+var NUDGE_MAX_RATE = 100000;   // per second, at the log curve's full reach (100 km/s)
+var NUDGE_END_RATE = 1000000;  // per second, at full deflection (1000 km/s)
+var NUDGE_END_ZONE = 0.95;     // deflection fraction where the extra step up begins
 var NUDGE_TICK_MS = 100;
 var NUDGE_DEADZONE = 0.02;  // fraction of full deflection with no effect
 
 function nudgeRate(frac) {
 	var abs = Math.abs(frac);
 	if (abs < NUDGE_DEADZONE) { return 0; }
-	var rate = NUDGE_MIN_RATE * Math.pow(NUDGE_MAX_RATE / NUDGE_MIN_RATE, abs);
+	var curve = NUDGE_MAX_RATE / NUDGE_MIN_RATE;
+	var rate;
+	if (abs <= NUDGE_END_ZONE) {
+		rate = NUDGE_MIN_RATE * Math.pow(curve, abs);
+	} else {
+		var zoneRate = NUDGE_MIN_RATE * Math.pow(curve, NUDGE_END_ZONE);
+		var t = Math.min(1, (abs - NUDGE_END_ZONE) / (1 - NUDGE_END_ZONE));
+		rate = zoneRate * Math.pow(NUDGE_END_RATE / zoneRate, t);
+	}
 	return frac < 0 ? -rate : rate;
 }
 
