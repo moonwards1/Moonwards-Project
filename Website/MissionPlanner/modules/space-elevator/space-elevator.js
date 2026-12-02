@@ -78,6 +78,7 @@ var MARS = systems.get("Mars");
 var GM = MARS.GM, R_MARS = +MARS.radius;
 var SPIN = EPH.orientation(2451545).rate;          // rad/s
 var HALF_DAY_H = Math.PI / SPIN / 3600;             // half a sidereal day, h
+function siderealDay() { return 2 * Math.PI / SPIN; } // s
 
 // How far to one side of the tether the ship may pass and still be caught, m.
 export var CATCH_REACH = 1e3;
@@ -400,12 +401,20 @@ export var SPACE_ELEVATOR = {
 		earliest: function (p) {
 			return (typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd))
 				? p.releaseBaseJd - HALF_DAY_H / 24 : null;
-		}
+		},
+		// Fixed to the ground, it comes round once per sidereal rotation.
+		period: siderealDay,
+		periodNoun: "rotation",
+		datedParams: ["releaseBaseJd"]
 	},
 
 	capture: {
 		kind: "rendezvous",
 		figures: catchFigures,
+		// Fixed to the ground, it cannot re-aim at a late ship: it is back
+		// where it was one sidereal rotation later.
+		period: siderealDay,
+		periodNoun: "rotation",
 		readout: function (cap) {
 			var c = cap.contact;
 			return {

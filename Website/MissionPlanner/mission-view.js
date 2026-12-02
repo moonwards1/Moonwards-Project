@@ -61,6 +61,7 @@ import {
 } from "./scene-frames.js";
 import { renderReadoutBoxes, positionReadoutBoxes } from "../Shared/sim/readout-panes.js";
 import { solveDepartureTarget, rebaseWaypoints } from "./core/retarget.js";
+import { shiftWorld, gapDays, gapText, catchTurnsText, shiftedTitle } from "./core/flight-shift.js";
 import { deliveredFlight, signatureOf } from "./core/delivered-flight.js";
 import { checkPassAltitude, passAltitudeReason, checkCatch, arrivalDvBudget, MAX_CATCH_SPEED } from "./core/proximity.js";
 import { VINF_TOL, AIM_TOL_DEG } from "./modules/adopted-plan/adopted-plan.js";
@@ -216,6 +217,9 @@ export function deleteWorkspaceSlot(missionId) {
 //                 restore an Update's state
 //    onRestore  — optional (worldData, reportLines) called when a report line
 //                 is clicked; the shell rebuilds the mission from worldData
+//    onDuplicateShifted — optional (worldData, title) called by the Departure
+//                 technology card's "Duplicate shifted" control with the copy
+//                 (core/flight-shift.js); the shell opens it as a new tab
 //
 //  Returns { world, engine, root, missionId, planHistory, show, hide, render,
 //  resize, dispose }. Only the active (shown) view should have render()/resize()
@@ -1417,10 +1421,98 @@ export function createMissionView(opts) {
 			card.appendChild(select);
 		}
 
+		card.appendChild(buildShiftControl(carriers[carriers.length - 1] || null));
+
 		var anchor = carriers[0] || legStage;
 		panelEl.insertBefore(card, cards[anchor.id] ? cards[anchor.id].cardEl : null);
 		cards[DEP_TECH_KEY] = { cardEl: card, phase: "departure", callbacks: [] };
 		applyPhaseToCards();
+	}
+
+	// ---- duplicate shifted: the same flight, N carrier periods later --------
+	// The gap is counted in the periods of the carrier that lets go (the last
+	// in the chain): an anchor's orbit, a ground-fixed tether's sidereal
+	// rotation, or hours for hardware with no cadence (the Lagrange
+	// elevators). core/flight-shift.js moves the copy's dates; the shell opens
+	// it as a new tab with a fresh plan history. Nothing is re-targeted.
+	// With no carrier there is no release to repeat, so the control is a note.
+	var shiftN = 1;
+	var refreshShiftLine = null;
+	world.onChange(function () { if (refreshShiftLine) { refreshShiftLine(); } });
+
+	function buildShiftControl(carrier) {
+		var wrap = document.createElement("div"); wrap.className = "mp-shift";
+		refreshShiftLine = null;
+		var desc = carrier ? registry.get(carrier.moduleId) : null;
+		if (!desc || typeof desc.releaseCadence !== "function" || !opts.onDuplicateShifted) {
+			var note = document.createElement("div"); note.className = "mp-muted";
+			note.textContent = "Duplicate shifted: add a departure technology first — the gap is counted in its orbits.";
+			wrap.appendChild(note);
+			return wrap;
+		}
+
+		var row = document.createElement("div"); row.className = "mp-inrow";
+		var lab = document.createElement("label"); lab.textContent = "Duplicate shifted by";
+		var input = document.createElement("input"); input.type = "number";
+		input.className = "mp-shift-n";
+		var unit = document.createElement("span"); unit.className = "mp-muted";
+		var btn = document.createElement("button"); btn.className = "mp-btn"; btn.textContent = "Duplicate";
+		var ctl = document.createElement("span"); ctl.className = "mp-shift-ctl";
+		ctl.appendChild(input); ctl.appendChild(unit); ctl.appendChild(btn);
+		row.appendChild(lab); row.appendChild(ctl);
+		var line = document.createElement("div"); line.className = "mp-muted mp-shift-line";
+		wrap.appendChild(row); wrap.appendChild(line);
+
+		function cadence() {
+			var s = world.getStage(carrier.id);
+			return s ? desc.releaseCadence(s.params) : null;
+		}
+		// Whole periods, except for hours.
+		function count(cad) {
+			var n = parseFloat(input.value);
+			if (!isFinite(n)) { return NaN; }
+			return cad && cad.noun === "hour" ? n : Math.round(n);
+		}
+		function catchLine(days) {
+			var at = arrivalTechStage();
+			var d = at ? registry.get(at.moduleId) : null;
+			var cc = (d && typeof d.catchCadence === "function") ? d.catchCadence(at.params) : null;
+			return cc ? catchTurnsText(days, cc, at.params.body) : "";
+		}
+		refreshShiftLine = function () {
+			var cad = cadence();
+			var hours = !!cad && cad.noun === "hour";
+			input.step = hours ? "0.5" : "1";
+			unit.textContent = cad ? (hours ? "h" : cad.noun + "s") : "";
+			var n = count(cad);
+			var ok = !!cad && isFinite(n) && n !== 0;
+			btn.disabled = !ok;
+			if (!cad) {
+				line.textContent = "The " + stageTitle(carrier) + " has no period until its settings compute.";
+			} else if (!ok) {
+				line.textContent = "Set a gap other than zero.";
+			} else {
+				var days = gapDays(n, cad);
+				line.textContent = gapText(n, cad) + (catchLine(days) ? " · " + catchLine(days) : "");
+			}
+		};
+		input.value = String(shiftN);
+		input.addEventListener("input", function () {
+			var n = parseFloat(input.value);
+			if (isFinite(n)) { shiftN = n; }
+			refreshShiftLine();
+		});
+		btn.addEventListener("click", function () {
+			var cad = cadence(), n = count(cad);
+			if (!cad || !isFinite(n) || n === 0) { return; }
+			var data = shiftWorld(world.serialize(), gapDays(n, cad), function (s) {
+				var d = registry.get(s.moduleId);
+				return (d && d.datedParams) || [];
+			});
+			opts.onDuplicateShifted(data, shiftedTitle(opts.getTitle ? opts.getTitle() : "Mission", n, cad));
+		});
+		refreshShiftLine();
+		return wrap;
 	}
 
 	refreshDepartureTechControl();

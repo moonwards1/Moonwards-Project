@@ -340,7 +340,10 @@ export var PHOBOS_SKYHOOK = {
 		earliest: function (p) {
 			return (typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd))
 				? p.releaseBaseJd - HALF_ORBIT_H / 24 : null;
-		}
+		},
+		// Hanging from Phobos, the tether comes round once per Phobos orbit.
+		period: function () { return PHOBOS.period; },
+		datedParams: ["releaseBaseJd"]
 	},
 
 	capture: {

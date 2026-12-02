@@ -518,7 +518,14 @@ export var SKYHOOK = {
 
 	release: {
 		gate: releaseGate,
-		element: rotorFor
+		element: rotorFor,
+		// The anchor's orbit: the hanging tether comes round once per orbit of
+		// its BP. The release phase is pinned at each release, so it carries
+		// over unchanged.
+		period: function (p) {
+			var geo = tetherGeometry(p);
+			return geo.ok ? geo.period : null;
+		}
 	},
 
 	capture: {

@@ -323,6 +323,8 @@ function relAltMax(p) {
 // Half a turn of the body, h: how far the release phase can move the release
 // either way.
 function halfTurnHours(p) { var b = bodyOf(p); return b ? halfDayHours(b) : 12; }
+// The body's sidereal rotation, s.
+function siderealDay(p) { var b = bodyOf(p); return b ? 2 * Math.PI / b.omega : null; }
 
 // ---- the platform spec ----------------------------------------------------
 
@@ -409,12 +411,20 @@ export var EQUATORIAL_ELEVATOR = {
 		earliest: function (p) {
 			return (typeof p.releaseBaseJd === "number" && isFinite(p.releaseBaseJd) && bodyOf(p))
 				? p.releaseBaseJd - halfTurnHours(p) / 24 : null;
-		}
+		},
+		// Fixed to the ground, it comes round once per sidereal rotation.
+		period: siderealDay,
+		periodNoun: "rotation",
+		datedParams: ["releaseBaseJd"]
 	},
 
 	capture: {
 		kind: "rendezvous",
 		figures: catchFigures,
+		// Fixed to the ground, it cannot re-aim at a late ship: it is back
+		// where it was one sidereal rotation later.
+		period: siderealDay,
+		periodNoun: "rotation",
 		readout: function (cap) {
 			var c = cap.contact;
 			return {

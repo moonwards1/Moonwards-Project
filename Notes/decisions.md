@@ -209,6 +209,12 @@ The seam is a window around the encounter, derived live from `transfer-leg`'s me
 - **arrival-leg takes closest approach only from its segments' own refined minima**, never seeded from the window-start distance, which would let a window edge masquerade as the pass. It flags `caAtEdge`. A test holds the coast's and arrival leg's passes together.
 - **Arrival technology measures at the pass**: `arrival-leg.passFor` through `approachFromPass`. `approachAt`, at a packet's own epoch, is only the fallback. A leg's end is a parameter, not an event.
 
+### A shifted duplicate is the same flight released N carrier periods later
+
+`core/flight-shift.js`. The gap is a whole number of the releasing carrier's periods (`release.period`): a skyhook's anchor orbit, a ground-fixed elevator's sidereal rotation. A carrier with no period (the Lagrange elevators, which can let go at any moment) counts it in hours. Every absolute date moves by the gap: the clock, `releaseJd`, a carrier's declared `datedParams`, the plan's hand-off epoch and `lunarRelease.jd`. Everything counted from a moving zero is kept: all waypoints, the coast's duration and every technology dial.
+
+The plan's hand-off keeps its Departure card: its offset from the escape body is carried on that body's burn frame to the new date. Keeping the heliocentric vector would leave it where the body was. The copy is not re-targeted: closing the gap to the destination is Refine's and Update's job there. It starts its own plan history.
+
 ---
 
 ## Shared libraries

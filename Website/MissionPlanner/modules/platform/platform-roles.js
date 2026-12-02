@@ -85,6 +85,16 @@ export function carrierReadout(geo, element, upstream, anchorJd) {
 	return eff;
 }
 
+// A role half's period (platform-spec.js's release.period / capture.period) as
+// { seconds, noun }, or null when its params don't compute one. A half with no
+// period at all counts in hours. Pure; exported for the Node tests.
+export function cadenceOf(half, params, defaultNoun) {
+	if (typeof half.period !== "function") { return { seconds: 3600, noun: "hour" }; }
+	var s = half.period(params || {});
+	return (typeof s === "number" && isFinite(s) && s > 0)
+		? { seconds: s, noun: half.periodNoun || defaultNoun } : null;
+}
+
 function noBodyDiagnostic(spec, role) {
 	var isRelease = role === RELEASE;
 	return makeDiagnostic("no-body",
@@ -226,7 +236,18 @@ export function makeCarrier(spec, opts) {
 
 		// Lets go on its own (the spec's `alone`): the departure-technology
 		// dropdown offers nothing beside it.
-		alone: !!spec.alone
+		alone: !!spec.alone,
+
+		// What a shifted duplicate counts its gap in (the spec's release.period):
+		// { seconds, noun } — one hour, noun "hour", for hardware with no
+		// cadence — or null when the params don't compute a period.
+		releaseCadence: function (params) {
+			return cadenceOf(spec.release, resolvePlatformParams(spec, params), "orbit");
+		},
+
+		// Params holding an absolute date, moved with the release by a shifted
+		// duplicate (the spec's release.datedParams).
+		datedParams: (spec.release.datedParams || []).slice()
 	};
 	if (!isBaseOnly && rides === "*") { desc.inputOptional = true; }
 	return desc;
@@ -361,7 +382,14 @@ export function makeTerminal(spec, opts) {
 		// The last computed capture (computeCapture, above), for the Arrival
 		// ship card: the platform's own figures, including a rendezvous
 		// platform's contact.
-		captureFor: function (world, stageId) { return cache.get(world, stageId); }
+		captureFor: function (world, stageId) { return cache.get(world, stageId); },
+
+		// How long this hardware takes to come round again (the spec's
+		// capture.period), as { seconds, noun }, or null — hardware with no
+		// declared period has none worth counting a gap in.
+		catchCadence: function (params) {
+			return spec.capture.period ? cadenceOf(spec.capture, resolvePlatformParams(spec, params), "orbit") : null;
+		}
 	};
 }
 

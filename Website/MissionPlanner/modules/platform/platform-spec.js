@@ -110,6 +110,21 @@
  *                          null. The Departure timeline starts there instead
  *                          of at the release, so moving the release slides a
  *                          mark along a timeline that stays put.
+ *     period(params)       optional: the seconds after which the same release
+ *                          comes round again — an anchor's orbit, a ground-
+ *                          fixed tether's body rotation (sidereal) — or null
+ *                          when the params don't compute. A shifted duplicate
+ *                          (core/flight-shift.js) counts its gap in these.
+ *                          Absent, the gap is counted in hours: hardware
+ *                          that can let go at any moment (the Lagrange
+ *                          elevators) has no cadence to count.
+ *     periodNoun           optional, with period: what one period is called on
+ *                          the card ("rotation"); default "orbit".
+ *     datedParams          optional: the names of params holding an absolute
+ *                          date (JD), which a shifted duplicate moves by the
+ *                          shift along with the release (an epoch-aimed
+ *                          carrier's `releaseBaseJd`). Everything else on the
+ *                          card is kept as it is.
  *
  *   capture              the arrival half, or null:
  *     kind                 "rendezvous" — the ship meets moving hardware and
@@ -134,6 +149,11 @@
  *                          "did the coast actually reach the body" check is
  *                          the adapter's, not the platform's.
  *     eventLabel(figures)  the timeline event's text.
+ *     period(params)       optional, for hardware fixed to its body's ground
+ *                          (which cannot re-aim at a late ship): the seconds
+ *                          it takes to come round again, so the departure
+ *                          card can state a shifted duplicate's gap in this
+ *                          end's turns as well. periodNoun as for release.
  *
  *   draw(view, snap, ctx)  the hardware, in the role's own frame. `ctx` is
  *                        { role, params, computed, pinJd, aim, failed } —

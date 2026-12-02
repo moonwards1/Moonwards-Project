@@ -252,6 +252,14 @@ function makeMissionView(world, missionId, defaultMainId, plan, report) {
 		onRestore: function (worldData, reportLines) {
 			restoreMission(missionId, worldData, reportLines);
 		},
+		// "Duplicate shifted" (core/flight-shift.js): the same flight released
+		// later. Its plan is a different commitment, so it starts its own plan
+		// history rather than inheriting this mission's.
+		onDuplicateShifted: function (worldData, title) {
+			var res = deserializeWorld(worldData);
+			if (!res.ok) { return; }
+			spawnMissionTab(res.world, nextUniqueTitle(title), null, null);
+		},
 		registry: registry,
 		renderer: renderer,
 		container: viewsEl,
