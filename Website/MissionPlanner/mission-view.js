@@ -372,7 +372,8 @@ export function createMissionView(opts) {
 	// never built. ------------------------------------------------------------
 	var initialMain = frames[opts.defaultMain] ? opts.defaultMain : "helio";
 	// holds: each phase's own timeline moment, kept while another phase is
-	// active (see heldJd below), as a Julian date. Saved as `holdJds`.
+	// active (see heldJd below), as days from that phase's anchor in the
+	// flight. Saved as `holdOffsets`.
 	var workspace = { main: initialMain, phase: FRAME_PHASE[initialMain] || "departure", cams: {},
 	                  holds: {} };
 	var savedCheck = null;     // a standing Refine, restored where `checked` is declared
@@ -386,7 +387,7 @@ export function createMissionView(opts) {
 		workspace.phase = (typeof saved.phase === "string" && PHASES.indexOf(saved.phase) !== -1)
 			? saved.phase : (FRAME_PHASE[workspace.main] || workspace.phase);
 		PHASES.forEach(function (p) {
-			var h = saved.holdJds && saved.holdJds[p];
+			var h = saved.holdOffsets && saved.holdOffsets[p];
 			if (typeof h === "number" && isFinite(h)) { workspace.holds[p] = h; }
 		});
 		Object.keys(saved.cams || {}).forEach(function (id) {
@@ -414,7 +415,7 @@ export function createMissionView(opts) {
 		var refine = autoRefine ? { runs: autoRefine.runs, wasOnCourse: autoRefine.wasOnCourse } : savedRefine;
 		recordHold(workspace.phase);   // so a reload reopens the active phase where it was
 		saveWorkspaceSlot(missionId, { main: workspace.main, phase: workspace.phase, cams: cams,
-		                               check: check, refine: refine, holdJds: workspace.holds });
+		                               check: check, refine: refine, holdOffsets: workspace.holds });
 	}
 	window.addEventListener("pagehide", saveWorkspace);
 
@@ -1065,17 +1066,27 @@ export function createMissionView(opts) {
 	// Each phase's slider span ({ start, end } or null) from the same pass —
 	// setPhase reads it to decide whether the clock needs to enter the phase.
 	var phaseSpans = { departure: null, coast: null, arrival: null };
-	// A phase's held moment is the DATE its timeline was left at, unchanged by
-	// any tweak: a held view stays on that exact instant while the flight
-	// moves around it, so what a tweak does is all that changes on screen.
-	// Only when a tweak slides the phase's span off that date is it clamped
-	// to the nearer edge, on use (the stored date is kept).
+	// A phase's held moment is a point in the SHIP's flight: its offset from
+	// the phase's anchor, the same zero its slider reads from (the release for
+	// Departure, the hand-off for Coast, the arrival mark for Arrival). A tweak
+	// that slides the timeline moves the anchor, so the held date moves with
+	// it and the held view shows the world when the ship reaches that same
+	// point. Only when the point falls outside the phase's span is the date
+	// clamped to the nearer edge, on use (the stored offset is kept).
+	function holdAnchor(phase) {
+		var s = phaseSpans && phaseSpans[phase];
+		if (!s) { return null; }
+		var a = phase === "departure" ? s.releaseJd : phase === "arrival" ? s.zero : s.start;
+		return (typeof a === "number" && isFinite(a)) ? a : null;
+	}
 	function recordHold(phase) {
-		if (isFinite(world.jd)) { workspace.holds[phase] = world.jd; }
+		var a = holdAnchor(phase);
+		if (a !== null && isFinite(world.jd)) { workspace.holds[phase] = world.jd - a; }
 	}
 	function heldJd(phase) {
-		var jd = workspace.holds[phase];
-		if (!(typeof jd === "number" && isFinite(jd))) { return null; }
+		var off = workspace.holds[phase], a = holdAnchor(phase);
+		if (!(typeof off === "number" && isFinite(off)) || a === null) { return null; }
+		var jd = a + off;
 		var span = phaseSpans && phaseSpans[phase];
 		if (span && isFinite(span.start) && isFinite(span.end)) {
 			jd = Math.max(span.start, Math.min(span.end, jd));

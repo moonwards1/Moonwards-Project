@@ -109,8 +109,10 @@ Refinements the browser shell adds on top of the headless contract:
   clock-shaped draws at `snap.jd`, never `world.jd`: `jd` is the view's own
   display date — the clock for the active phase's frame (whether it is in the
   main pane or a float), and for every other frame its own phase's held
-  moment: the date and time that phase's timeline was left at, unchanged by
-  any tweak (clamped to the phase's span only if a tweak slides the span off
+  moment: the point in the ship's flight that phase's timeline was left at,
+  kept as an offset from the phase's zero (Departure's release, Coast's
+  hand-off, Arrival's mark), so a tweak that slides the timeline carries the
+  held date with it (clamped to the phase's span if the point falls outside
   it), and restored when the phase is re-entered. A phase not yet visited is
   pinned at the seam it shares with the flight (Departure at its arc's end,
   Arrival at closest approach, Coast at whichever end meets the focused
