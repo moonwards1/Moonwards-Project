@@ -846,9 +846,11 @@ export default {
 		}
 
 		var wpHost = document.createElement("div"); host.appendChild(wpHost);
-		// Each waypoint gets ONE outlined card, titled "waypoint N", with two
-		// sections: LOCATION (the plan's info line, reset/remove, the degree
-		// field) and IMPULSE (reset, the cap hint, and one burn gizmo). The
+		// Each waypoint gets ONE outlined card, titled "waypoint N" with the
+		// burn cap beside the title, and two unlabelled sections split by a
+		// dashed rule: position (the plan's info line, reset/remove, the
+		// degree field with the degrees left to the destination) and burn
+		// (reset, and one burn gizmo). The
 		// gizmo is the vector editor's plan-overlay mode: the plan's own burn
 		// as solid arrows, the live burn as a white outline dragged within
 		// ±WAYPOINT_AXIS_CAP_MPS of it — so the plan and the correction read
@@ -865,28 +867,32 @@ export default {
 			wps.forEach(function (wp, i) {
 				var original = planWps[i] || null;
 				var card = document.createElement("div"); card.className = "mp-card mp-card-inset";
-				var title = document.createElement("h3"); title.textContent = "waypoint " + (i + 1);
+				var title = document.createElement("h3");
+				var titleText = document.createElement("span"); titleText.textContent = "waypoint " + (i + 1);
+				var hint = document.createElement("span"); hint.className = "mp-wp-cap-hint";
+				hint.textContent = "up to ±" + WAYPOINT_AXIS_CAP_MPS + " m/s per axis";
+				title.appendChild(titleText); title.appendChild(hint);
 				card.appendChild(title);
 
+				// draw() fills `info` (a plan waypoint's own adopted point) and
+				// `toDest` (degrees still to sweep to the destination) per recompute.
 				var locSection = document.createElement("div");
+				var info = null;
 				if (original) {
-					var info = document.createElement("div"); info.className = "mp-muted";
+					info = document.createElement("div"); info.className = "mp-muted";
 					locSection.appendChild(info);
-					planRows.push({ info: info });
-				} else {
-					planRows.push(null);
 				}
+				var toDest = document.createElement("span"); toDest.className = "mp-wp-to-dest";
+				planRows.push({ info: info, toDest: toDest });
 				card.appendChild(locSection);
 
-				// Location and impulse are separate levers on a waypoint. One
-				// with no plan original has no per-lever reset -- "remove"
-				// drops the whole waypoint instead, next to the location bullet.
+				// Position and burn are separate levers on a waypoint, each with
+				// its own button. One with no plan original has no per-lever
+				// reset -- "remove" drops the whole waypoint instead.
 				var locHead = document.createElement("div"); locHead.className = "mp-wp-subhead";
-				var locBullet = document.createElement("span"); locBullet.className = "mp-wp-bullet"; locBullet.textContent = "•";
-				var locLabel = document.createElement("span"); locLabel.textContent = "location";
-				locHead.appendChild(locBullet); locHead.appendChild(locLabel);
 				var locBtn = document.createElement("button"); locBtn.className = "mp-btn";
 				locBtn.textContent = original ? "reset" : "remove";
+				locBtn.title = original ? "Put the waypoint back where the plan placed it" : "Remove this waypoint";
 				locHead.appendChild(locBtn);
 				locSection.appendChild(locHead);
 
@@ -907,9 +913,11 @@ export default {
 				var atLab = document.createElement("label"); atLab.textContent = "at"; atRow.appendChild(atLab);
 				var dayInput = document.createElement("input");
 				dayInput.type = "number"; dayInput.step = 0.1;
-				atRow.appendChild(dayInput);
-				var atUnit = document.createElement("span"); atUnit.className = "mp-unit"; atUnit.textContent = "degrees";
-				atRow.appendChild(atUnit);
+				var degWrap = document.createElement("span"); degWrap.className = "mp-wp-deg-wrap";
+				var degSym = document.createElement("span"); degSym.className = "mp-wp-deg-sym"; degSym.textContent = "°";
+				degWrap.appendChild(dayInput); degWrap.appendChild(degSym);
+				atRow.appendChild(degWrap);
+				atRow.appendChild(toDest);
 				locSection.appendChild(atRow);
 
 				function commitAtDeg(v) {
@@ -972,20 +980,14 @@ export default {
 					if (freeSlider) { freeSlider.value = day; }
 				});
 				var impHead = document.createElement("div"); impHead.className = "mp-wp-subhead mp-wp-subhead-sep";
-				var impBullet = document.createElement("span"); impBullet.className = "mp-wp-bullet"; impBullet.textContent = "•";
-				var impLabel = document.createElement("span"); impLabel.textContent = "impulse";
-				impHead.appendChild(impBullet); impHead.appendChild(impLabel);
 				var impBtn = null;
 				if (original) {
 					impBtn = document.createElement("button"); impBtn.className = "mp-btn";
 					impBtn.textContent = "reset";
+					impBtn.title = "Put the burn back to the plan's own";
 					impHead.appendChild(impBtn);
 				}
 				card.appendChild(impHead);
-
-				var hint = document.createElement("div"); hint.className = "mp-muted";
-				hint.textContent = "up to ±" + WAYPOINT_AXIS_CAP_MPS + " m/s per axis";
-				card.appendChild(hint);
 
 				var burnBaseline = original ? original.burn : { pro: 0, rad: 0, nrm: 0 };
 				var burnHost = document.createElement("div"); burnHost.className = "mp-pane-host"; card.appendChild(burnHost);
@@ -996,6 +998,7 @@ export default {
 						list[i].burn[axis] = mps;
 						commitWaypoints(list);
 					}, { baseline: burnBaseline, maxDeltaMps: WAYPOINT_AXIS_CAP_MPS, showBaseline: true,
+					     baselineCaption: !!original,
 					     displayDiv: 1, decimals: 2, step: 0.1, unitLabel: "m/s" });
 				}
 				drawBurnEditor(wp.burn);
@@ -1205,17 +1208,31 @@ export default {
 				if (wpHosts[i]) {
 					view.readoutEntries.push({ host: wpHosts[i], data: eff });
 				}
+
+				// Degrees the coast still sweeps (heliocentric, in the
+				// direction of travel) from the waypoint to the closest
+				// approach — or to the coast's end when it never reaches the
+				// destination.
+				var row = planRows[i];
+				if (row && row.toDest) {
+					var endState = seam && seam.jd > leg.jd0 + (wp.days || 0)
+						? stateAtElapsedDrawn(leg, (seam.jd - leg.jd0) * DAY) : null;
+					row.toDest.textContent = endState
+						? sweepAngleFrom(wpState.r, wpState.v, endState.r).toFixed(1) + "° to " +
+						  (seam.hasEncounter ? "destination" : "coast end")
+						: (seam ? "past the destination" : "");
+				}
 			});
 		}
 
-		// The location section's plan info line ("+475 d, 2.966 AU from
+		// The position section's plan info line ("+475 d, 2.966 AU from
 		// Sun...") always describes the adopted plan's own day — it never
-		// changes, unlike its readout pane's Δv box (now fed live, above,
+		// changes, unlike its readout pane's Δv box (fed live, above,
 		// from wherever the waypoint currently sits).
 		if (planRows.length && planLeg) {
 			planWpsDraw.forEach(function (wp, i) {
 				var row = planRows[i];
-				if (!row) { return; }
+				if (!row || !row.info) { return; }
 				var wpState = stateAtElapsed(planLeg, (wp.days || 0) * DAY);
 				if (!wpState) { return; }
 				row.info.textContent = "+" + Math.round(wp.days) + " d, " +

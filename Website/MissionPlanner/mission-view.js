@@ -57,7 +57,7 @@ import { createShipCard, vInfComponents, speedModel, speedAlong, peakSpeed, spee
 import { techOptionsFor, arrivalTechOptionsFor } from "./ui/tech-options.js";
 import {
 	buildHelioFrame, buildEarthMoonFrame, buildBodyFrame, disposeScene,
-	makeBodyMarkerRing, updateBodyMarkerRing
+	makeBodyMarkerRing, updateBodyMarkerRing, updateHelioOverlays
 } from "./scene-frames.js";
 import { renderReadoutBoxes, positionReadoutBoxes } from "../Shared/sim/readout-panes.js";
 import { solveDepartureTarget, rebaseWaypoints } from "./core/retarget.js";
@@ -3432,6 +3432,7 @@ export function createMissionView(opts) {
 		}
 		brUpdateScales(frame.camera, pane.el, frame.scaleList, { wantSOI: frame.wantSOI });
 		brUpdateLabels(frame.camera, pane.el, frame.labelList);
+		if (pane.frameId === "helio") { updateHelioOverlays(frame, pane.el, [originBody, arrivalBody]); }
 
 		renderer.setViewport(x, y, w, h);
 		renderer.setScissor(x, y, w, h);

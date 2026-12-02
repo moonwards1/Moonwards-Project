@@ -21,7 +21,7 @@ import { LunarEphemeris } from "../Shared/lunar-ephemeris.js";
 import { createCam } from "../Shared/sim/camera-controller.js";
 import {
 	createBody, createSunBody, makePoint, makeSOIShell, soiRadiusAU, tiltBody,
-	addLabel as brAddLabel, worldSizeAtPointForPx
+	addLabel as brAddLabel, worldSizeAtPointForPx, pixelScaleFactor
 } from "../Shared/sim/body-renderer.js";
 import { createKeplerOrbitRing, makeArcLine } from "../Shared/sim/orbit-rings.js";
 
@@ -177,6 +177,146 @@ export function disposeScene(scene) {
 	});
 }
 
+// ---- solar-system chart overlays -----------------------------------------
+// Three helio-frame aids for reading the scene at solar-system scale: a fixed
+// outline sun glyph over the Sun, longitude spokes from the Sun shown while
+// the camera looks straight down (or up) on the ecliptic, and name labels
+// that fade out once their bodies crowd together at the frame's centre.
+
+var SUN_GLYPH_PX = 30;
+var SUN_GLYPH_COLOR = "#ffd75e";
+
+// The glyph is an SVG in the frame's label layer, positioned like a label, so
+// it holds an exact on-screen size and draws crisp at any zoom.
+function makeSunGlyph() {
+	var NS = "http://www.w3.org/2000/svg";
+	var c = SUN_GLYPH_PX / 2;
+	var svg = document.createElementNS(NS, "svg");
+	svg.setAttribute("class", "mp-sun-glyph");
+	svg.setAttribute("width", SUN_GLYPH_PX);
+	svg.setAttribute("height", SUN_GLYPH_PX);
+	svg.setAttribute("viewBox", "0 0 " + SUN_GLYPH_PX + " " + SUN_GLYPH_PX);
+	var g = document.createElementNS(NS, "g");
+	g.setAttribute("fill", "none");
+	g.setAttribute("stroke", SUN_GLYPH_COLOR);
+	g.setAttribute("stroke-width", "1.3");
+	g.setAttribute("stroke-linejoin", "round");
+	var disc = document.createElementNS(NS, "circle");
+	disc.setAttribute("cx", c); disc.setAttribute("cy", c); disc.setAttribute("r", 7);
+	g.appendChild(disc);
+	// Eight triangular rays: base on a ring just outside the disc, tip at the
+	// glyph's edge.
+	var rBase = 9.5, rTip = c - 0.8, halfBase = 0.24;   // half-width in radians
+	for (var k = 0; k < 8; k++) {
+		var a = k * Math.PI / 4;
+		var pts = [
+			[c + rBase * Math.cos(a - halfBase), c + rBase * Math.sin(a - halfBase)],
+			[c + rTip * Math.cos(a), c + rTip * Math.sin(a)],
+			[c + rBase * Math.cos(a + halfBase), c + rBase * Math.sin(a + halfBase)]
+		];
+		var tri = document.createElementNS(NS, "polygon");
+		tri.setAttribute("points", pts.map(function (p) { return p[0].toFixed(2) + "," + p[1].toFixed(2); }).join(" "));
+		g.appendChild(tri);
+	}
+	svg.appendChild(g);
+	return svg;
+}
+
+// Eight unit-length spokes in the ecliptic plane from the Sun, every 45° of
+// ecliptic longitude. The scene is J2000 ecliptic with +X toward the vernal
+// equinox, so the first spoke (+X) is longitude 0° and is drawn brighter.
+// Scaled each frame to reach past the screen edge.
+function makeLongitudeSpokes() {
+	var group = new THREE.Group();
+	for (var k = 0; k < 8; k++) {
+		var a = k * Math.PI / 4;
+		var geo = new THREE.BufferGeometry().setFromPoints([
+			new THREE.Vector3(0, 0, 0), new THREE.Vector3(Math.cos(a), Math.sin(a), 0)]);
+		var line = new THREE.Line(geo, new THREE.LineBasicMaterial({
+			color: k === 0 ? 0xc8d2e6 : 0x7f8aa3, transparent: true, opacity: 0, depthWrite: false }));
+		line.userData.baseOpacity = k === 0 ? 0.55 : 0.32;
+		group.add(line);
+	}
+	group.visible = false;
+	return group;
+}
+
+// Label fading. Each group of labels fades out across a band of on-screen
+// size for a reference orbit, measured as that orbit's widest extent
+// (2 × aphelion) at the Sun's distance from the camera, against the pane's
+// height:
+//   inner bodies (Sun to Mars) — gone once Mars's orbit is half the pane
+//     height, fully shown above 0.6 of it;
+//   asteroids — gone once Saturn's whole orbit fits the pane height, fully
+//     shown above 1.2 of it.
+var LABEL_FADES = [
+	{ names: ["Sun", "Mercury", "Venus", "Earth", "Moon", "Mars"], ref: "Mars", gone: 0.5, full: 0.6 },
+	{ names: ["Ceres", "Vesta", "Psyche"], ref: "Saturn", gone: 1.0, full: 1.2 }
+];
+LABEL_FADES.forEach(function (f) { f.widthAU = 2 * systems.get(f.ref).orbit.apoapsis / AU; });
+
+// Spokes show within 15° of looking straight down/up on the ecliptic, fading
+// out by 25°.
+var SPOKES_FULL_DEG = 15, SPOKES_GONE_DEG = 25;
+
+function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+
+var _ovDir = new THREE.Vector3();
+var _ovSun = new THREE.Vector3();
+
+// Per-frame, per-pane, after updateLabels: frame is a buildHelioFrame()
+// result, holderEl the pane it is about to render into, keepNames the bodies
+// whose labels never fade (a mission's origin and destination).
+export function updateHelioOverlays(frame, holderEl, keepNames) {
+	var camera = frame.camera;
+	var h = holderEl.clientHeight || 1, w = holderEl.clientWidth || 1;
+	var sunDist = camera.position.length() || 1e-9;        // the Sun sits at the origin
+	var pxPerAU = pixelScaleFactor(camera, holderEl) / sunDist;
+
+	var keep = {};
+	(keepNames || []).forEach(function (n) {
+		if (!n) { return; }
+		keep[n] = true;
+		// A Moon end is drawn on Earth's dot until the two separate on screen.
+		if (n === "Moon") { keep.Earth = true; }
+	});
+	LABEL_FADES.forEach(function (f) {
+		var frac = f.widthAU * pxPerAU / h;
+		var op = clamp01((frac - f.gone) / (f.full - f.gone));
+		f.names.forEach(function (n) {
+			var el = frame.labelByName[n];
+			if (!el) { return; }
+			var o = keep[n] ? 1 : op;
+			el.style.opacity = o;
+			if (o === 0) { el.style.display = "none"; }
+		});
+	});
+
+	// Sun glyph: centred on the Sun's projected position.
+	var glyph = frame.sunGlyph;
+	_ovSun.set(0, 0, 0).project(camera);
+	if (_ovSun.z < 1 && _ovSun.x > -1.1 && _ovSun.x < 1.1 && _ovSun.y > -1.1 && _ovSun.y < 1.1) {
+		glyph.style.display = "block";
+		glyph.style.left = ((_ovSun.x * 0.5 + 0.5) * w) + "px";
+		glyph.style.top = ((-_ovSun.y * 0.5 + 0.5) * h) + "px";
+	} else {
+		glyph.style.display = "none";
+	}
+
+	// Longitude spokes: by how far the view direction tilts from the ecliptic pole.
+	camera.getWorldDirection(_ovDir);
+	var tiltDeg = Math.acos(Math.min(1, Math.abs(_ovDir.z))) * 180 / Math.PI;
+	var spokeOp = clamp01((SPOKES_GONE_DEG - tiltDeg) / (SPOKES_GONE_DEG - SPOKES_FULL_DEG));
+	var spokes = frame.longitudeSpokes;
+	spokes.visible = spokeOp > 0;
+	if (spokes.visible) {
+		spokes.scale.setScalar(3 * sunDist);
+		spokes.children.forEach(function (line) {
+			line.material.opacity = spokeOp * line.userData.baseOpacity;
+		});
+	}
+}
+
 export function buildHelioFrame() {
 	var scene = new THREE.Scene();
 	scene.background = new THREE.Color(0x0d111c);
@@ -190,14 +330,25 @@ export function buildHelioFrame() {
 	var bodyGroups = {};
 	var pickMeshes = [], pickSoiSpheres = [];
 
+	var labelByName = {};
+	function addNamedLabel(name, obj, gate) {
+		brAddLabel(labelLayer, labelList, name, obj, "mp-label", gate);
+		labelByName[name] = labelList[labelList.length - 1].el;
+	}
+
 	var sunBody = createSunBody(scene, scaleList, { sys: SUN, AU: AU });
-	brAddLabel(labelLayer, labelList, "Sun", sunBody.group, "mp-label");
+	addNamedLabel("Sun", sunBody.group);
+	labelByName.Sun.style.marginLeft = (SUN_GLYPH_PX / 2) + "px";   // clear of the glyph
+	var sunGlyph = makeSunGlyph();
+	labelLayer.appendChild(sunGlyph);
+	var longitudeSpokes = makeLongitudeSpokes();
+	scene.add(longitudeSpokes);
 
 	HELIO_BODIES.forEach(function (name) {
 		var sys = systems.get(name);
 		var b = createBody(scene, scaleList, name, { sys: sys, AU: AU, primaryMass: SUN.mass });
 		bodyGroups[name] = b.group;
-		brAddLabel(labelLayer, labelList, name, b.group, "mp-label");
+		addNamedLabel(name, b.group);
 		scene.add(createKeplerOrbitRing({
 			orbit: sys.orbit, GM: GM_SUN, color: new THREE.Color(sys.color || "#bcc3d0"), AU: AU }));
 	});
@@ -210,7 +361,7 @@ export function buildHelioFrame() {
 		sys: MOON, AU: AU, primaryMass: EARTH.mass });
 	moonBody.nearOnly = { relativeTo: bodyGroups.Earth, minPx: MOON_MIN_SEPARATION_PX };
 	bodyGroups.Moon = moonBody.group;
-	brAddLabel(labelLayer, labelList, "Moon", moonBody.group, "mp-label", function () {
+	addNamedLabel("Moon", moonBody.group, function () {
 		return moonBody.core.visible || moonBody.point.visible;
 	});
 	scaleList.forEach(function (b) {
@@ -229,6 +380,7 @@ export function buildHelioFrame() {
 		zoomMin: 1e-4, zoomMax: 500,
 		metresPerUnit: AU,
 		scaleList: scaleList, labelList: labelList, labelLayer: labelLayer,
+		labelByName: labelByName, sunGlyph: sunGlyph, longitudeSpokes: longitudeSpokes,
 		wantSOI: true,
 		focusBody: null,
 		focusChevron: null,

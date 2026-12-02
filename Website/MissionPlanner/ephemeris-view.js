@@ -168,7 +168,7 @@ import { loreMarkPhrase } from "../Shared/lore.js";
 import { makeRingSprite, applyTierToSprite, scaleApproachMark, pickProximityTier } from "../Shared/sim/approach-markers.js";
 import {
 	buildHelioFrame, ORIGIN_BODIES, DESTINATION_BODIES,
-	makeBodyMarkerRing, updateBodyMarkerRing
+	makeBodyMarkerRing, updateBodyMarkerRing, updateHelioOverlays
 } from "./scene-frames.js";
 import { computeLeg, stateAtElapsed as legStateAtElapsed, defaultParams as legDefaults } from "./modules/transfer-leg/transfer-leg.js";
 import { adoptMissionWorld, defaultMissionTitle } from "./core/adopt.js";
@@ -3360,6 +3360,7 @@ export function createEphemerisView(opts) {
 		updateCamera(frame.camera, frame.cam);
 		brUpdateScales(frame.camera, paneMainEl, frame.scaleList, { wantSOI: frame.wantSOI });
 		brUpdateLabels(frame.camera, paneMainEl, frame.labelList);
+		updateHelioOverlays(frame, paneMainEl, [state.origin, state.leg.destination]);
 		updateBodyMarkerRing(frame, paneMainEl, originRing, state.origin,
 			ORIGIN_RING_COLOR, ORIGIN_MOON_RING_COLOR, BODY_RING_PX);
 		// Once a marker exists, draw the ring on updateDestinationMarker's own

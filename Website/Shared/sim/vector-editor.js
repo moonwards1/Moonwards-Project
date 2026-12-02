@@ -75,6 +75,10 @@
  *   delta-cap mode. Focus zoom here zooms until the axis's ±cap span is
  *   most of the view's width, so the allowed adjustment is comfortably
  *   draggable however large the plan burn is.
+ * - opts.baselineCaption — prints each axis's baseline value (displayDiv/
+ *   decimals formatting, in the axis colour) on its own line between the
+ *   axis name and its field: the Coast phase's imported plan waypoints show
+ *   their burn as imported, above the field holding the fine-tune delta.
  *
  * Styling comes from the page's own CSS (.sst-vecwidget, .sst-vec-controls,
  * .sst-vec-nums, .sst-vec-num, .sst-vec-num-row, .sst-vec-num-narrow —
@@ -219,6 +223,13 @@ export function buildVectorEditor(host, values, onChange, opts) {
 		var label = a.name.charAt(0).toUpperCase() + a.name.slice(1);
 		tag.textContent = unitLabel ? (label + " " + unitLabel) : label;
 		tag.style.color = a.col;
+		cell.appendChild(tag);
+		if (opts && opts.baselineCaption) {
+			var base = document.createElement("span"); base.className = "sst-vec-num-base";
+			base.textContent = ((baseline[a.key] || 0) / dispDiv).toFixed(decimals);
+			base.style.color = a.col;
+			cell.appendChild(base);
+		}
 		var inp = document.createElement("input");
 		inp.type = "number"; inp.step = numStep;
 		inp.value = ((values[a.key] - baseline[a.key]) / dispDiv).toFixed(decimals);
@@ -241,7 +252,6 @@ export function buildVectorEditor(host, values, onChange, opts) {
 			redraw(); onChange(a.key, values[a.key]);
 		});
 		nums[a.key] = inp;
-		cell.appendChild(tag);
 		cell.appendChild(inp);
 		row.appendChild(cell);
 	});

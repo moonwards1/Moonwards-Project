@@ -231,7 +231,13 @@ View at `http://localhost:8000/MissionPlanner/planner.html` via `serve.bat`
   `mission-view.js` and `ephemeris-view.js`: `"helio"` (the whole solar
   system), `"body:Earth-Moon"` (geocentric), and a generic `"body:<name>"` for
   any other origin/destination, so the Ephemeris tab and a mission tab render
-  the identical scene rather than two forks of it. (Not to be confused with
+  the identical scene rather than two forks of it. The helio frame also
+  carries chart aids, refreshed per pane by `updateHelioOverlays`: an outline
+  sun glyph at a fixed 30 px over the Sun, 45° ecliptic-longitude spokes
+  from the Sun (0° = vernal equinox, brighter) while the view is within ~20°
+  of straight down or up, and label fading — Sun-to-Mars labels go once
+  Mars's orbit is half the pane height, asteroid labels once Saturn's orbit
+  fits it, origin and destination always kept. (Not to be confused with
   `Shared/frames.js`, which converts ship-state *vectors* between frames —
   this file builds the renderable *scene*.)
 
