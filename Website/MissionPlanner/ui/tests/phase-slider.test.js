@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 
 import { coastSliderState, departureSliderState, arrivalSliderState,
          elapsedStamp, approachStamp, coastArrivalBoundaryFrac,
-         coastFracForJd, coastJdForFrac } from "../phase-slider.js";
+         coastFracForJd, coastJdForFrac,
+         arrivalZone, arrivalFracForJd, arrivalJdForFrac } from "../phase-slider.js";
 
 function shortDate(jd) { return "jd" + Math.round(jd); }
 function stamp(jd) { return "t" + jd; }
@@ -279,11 +280,38 @@ test("arrivalSliderState: empty when the window collapses (the no-encounter case
 	assert.equal(arrivalSliderState({ start: 101, end: 97, jd: 100, stamp }).empty, true);   // inverted
 });
 
-test("arrivalSliderState: linear over the window, playhead at (jd-start)/span", () => {
+test("arrivalSliderState: the zero zone takes most of the track, playhead follows the piecewise map", () => {
 	var s = arrivalSliderState({ start: AW.start, end: AW.end, jd: CA, zero: CA, stamp });
 	assert.equal(s.empty, false);
-	assert.equal(s.playheadFrac, 0.75);            // closest approach, 3 of 4 days in
-	assert.equal(arrivalSliderState({ start: AW.start, end: AW.end, jd: 99, zero: CA, stamp }).playheadFrac, 0.5);
+	var z = arrivalZone(AW.start, AW.end, CA);
+	assert.ok(Math.abs((z.f1 - z.f0) - 0.6) < 1e-12);          // the zone's share
+	assert.ok(Math.abs(s.playheadFrac - (z.f0 + z.f1) / 2) < 1e-12);   // zero is the zone's midpoint
+	assert.equal(s.segments.length, 3);
+	assert.equal(s.segments[1].cls, "mp-seg-arrival");
+	assert.equal(s.segments[0].label, stamp(AW.start));
+	assert.equal(s.segments[2].label, stamp(AW.end));
+});
+
+test("arrival zone: jd <-> fraction round-trips and the zone scrubs far finer than linear", () => {
+	var z = arrivalZone(AW.start, AW.end, CA);
+	[97, 98, 99.75, 99.9, 100, 100.2, 100.25, 100.7, 101].forEach(jd => {
+		var f = arrivalFracForJd(jd, AW.start, AW.end, z);
+		assert.ok(Math.abs(arrivalJdForFrac(f, AW.start, AW.end, z) - jd) < 1e-9);
+	});
+	assert.equal(arrivalFracForJd(97, 97, 101, z), 0);
+	assert.equal(arrivalFracForJd(101, 97, 101, z), 1);
+	// days per unit of track inside the zone vs a linear track
+	var zoneRate = (z.j1 - z.j0) / (z.f1 - z.f0);
+	assert.ok(zoneRate < (AW.end - AW.start) / 6);
+});
+
+test("arrival zone: no zero inside the window means linear", () => {
+	assert.equal(arrivalZone(97, 101, NaN), null);
+	assert.equal(arrivalZone(97, 101, 97), null);
+	assert.equal(arrivalFracForJd(99, 97, 101, null), 0.5);
+	assert.equal(arrivalJdForFrac(0.5, 97, 101, null), 99);
+	var s = arrivalSliderState({ start: 97, end: 101, jd: 99, zero: NaN, stamp });
+	assert.equal(s.playheadFrac, 0.5);
 });
 
 test("arrivalSliderState: closest approach is not a track mark (see the header — the crossing carries it)", () => {
@@ -297,7 +325,7 @@ test("arrivalSliderState: arrival events inside the window become marks, outside
 		        { jd: 50, label: "still in the coast" }] });
 	assert.equal(s.marks.length, 1);
 	assert.equal(s.marks[0].title, "SOI entry");
-	assert.equal(s.marks[0].frac, 0.25);
+	assert.equal(s.marks[0].frac, arrivalFracForJd(98, AW.start, AW.end, arrivalZone(AW.start, AW.end, CA)));
 });
 
 test("arrivalSliderState: the playhead readout is relative to closest approach", () => {
@@ -331,19 +359,10 @@ test("arrivalSliderState: BOTH edges move with the encounter, and the marks move
 	assert.equal(b.playheadFrac, a.playheadFrac);
 	assert.equal(b.marks[0].frac, a.marks[0].frac);
 	assert.equal(b.marks[0].jd, CA + d);
-	// and a Δt that CHANGES (v∞ shifted) rescales the track: Δt 5 -> the mark at 5/6
+	// a mark at the zero sits at the zone's midpoint whatever Δt is
 	var wide = arrivalSliderState({ start: CA - 5, end: CA + 1, jd: CA, zero: CA, stamp,
 		marks: [{ jd: CA, label: "crossing" }] });
-	assert.ok(Math.abs(wide.marks[0].frac - 5 / 6) < 1e-12);
+	var z = arrivalZone(CA - 5, CA + 1, CA);
+	assert.ok(Math.abs(wide.marks[0].frac - (z.f0 + z.f1) / 2) < 1e-12);
 });
 
-test("arrivalSliderState: even time ticks across the window, labeled only at the ends", () => {
-	var s = arrivalSliderState({ start: AW.start, end: AW.end, jd: CA, zero: CA, ticks: 4, stamp });
-	assert.equal(s.segments.length, 4);
-	assert.equal(s.segments[0].frac0, 0);
-	assert.equal(s.segments[3].frac1, 1);
-	assert.equal(s.segments[0].label, stamp(AW.start));
-	assert.equal(s.segments[3].label, stamp(AW.end));
-	assert.equal(s.segments[1].label, undefined);
-	assert.equal(s.segments[2].label, undefined);
-});

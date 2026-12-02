@@ -20,12 +20,12 @@
  *     has a thin create* wrapper that feeds it to the DOM primitive and turns
  *     track clicks/drags into jd values.
  *
- * All three sliders are linear in time over a span the CALLER computes
- * (mission-view.js's departureSpan / coastSpan / arrivalSpan); they differ
- * only in which edges are anchored and how the playhead readout is stamped.
- * Coast alone is piecewise: its own span stays linear, but the tacked-on
- * Arrival tail past it is stretched and slowed relative to that — see its
- * own section below.
+ * All three sliders run over a span the CALLER computes (mission-view.js's
+ * departureSpan / coastSpan / arrivalSpan); they differ in which edges are
+ * anchored and how the playhead readout is stamped. Departure is linear in
+ * time. Coast and Arrival are piecewise linear: Coast stretches and slows its
+ * tacked-on Arrival tail, Arrival gives a wide zone around its zero most of
+ * the track — see each section below.
  */
 
 function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
@@ -530,29 +530,74 @@ export function createDepartureSlider(container, opts) {
 //     coast's own end (core/arrival-seam.js's fallback). A
 //     zero-length span is the empty state here, not an error.
 //
+// The track is piecewise linear in time so the ship's motion around the
+// encounter can be scrubbed finely: a ZONE of ±1/ARRIVAL_ZONE_DIV of the window
+// around the zero is drawn as one wide bar taking ARRIVAL_ZONE_SHARE of the
+// track, and the two outer pieces share the rest at one common rate. The
+// scrub rate inside the zone is therefore ~7x finer than a linear track's.
+// Without a zero inside the window the track is linear throughout.
+export var ARRIVAL_ZONE_DIV = 24;
+export var ARRIVAL_ZONE_SHARE = 0.6;
+
+// The zone as { j0, j1, f0, f1 } (jd edges, track-fraction edges), or null when
+// there is no zero strictly inside the window. No DOM — Node-testable.
+export function arrivalZone(start, end, zero) {
+	if (!(isFinite(zero) && zero > start && zero < end)) { return null; }
+	var half = (end - start) / ARRIVAL_ZONE_DIV;
+	var j0 = Math.max(start, zero - half), j1 = Math.min(end, zero + half);
+	var outer = (end - start) - (j1 - j0);
+	var rate = outer > 0 ? (1 - ARRIVAL_ZONE_SHARE) / outer : 0;
+	var f0 = (j0 - start) * rate;
+	var f1 = outer > 0 ? f0 + ARRIVAL_ZONE_SHARE : 1;
+	if (!(outer > 0)) { f0 = 0; }
+	return { j0: j0, j1: j1, f0: f0, f1: f1 };
+}
+
+// jd -> track fraction and back, piecewise linear through the zone. No DOM.
+export function arrivalFracForJd(jd, start, end, zone) {
+	if (!zone) { return (jd - start) / (end - start); }
+	if (jd <= zone.j0) { return zone.j0 > start ? zone.f0 * (jd - start) / (zone.j0 - start) : zone.f0; }
+	if (jd <= zone.j1) { return zone.f0 + (zone.f1 - zone.f0) * (jd - zone.j0) / (zone.j1 - zone.j0); }
+	return zone.j1 < end ? zone.f1 + (1 - zone.f1) * (jd - zone.j1) / (end - zone.j1) : 1;
+}
+export function arrivalJdForFrac(frac, start, end, zone) {
+	if (!zone) { return start + frac * (end - start); }
+	if (frac <= zone.f0) { return zone.f0 > 0 ? start + (frac / zone.f0) * (zone.j0 - start) : start; }
+	if (frac <= zone.f1) { return zone.j0 + ((frac - zone.f0) / (zone.f1 - zone.f0)) * (zone.j1 - zone.j0); }
+	return zone.f1 < 1 ? zone.j1 + ((frac - zone.f1) / (1 - zone.f1)) * (end - zone.j1) : end;
+}
+
 // Pure: no DOM, Node-testable. marks are the arrival phase's own flight
 // events, filtered to those actually inside the window (an event outside it
 // is simply not on this track — same rule departureSliderState uses).
 export function arrivalSliderState(opts) {
 	var start = opts.start, end = opts.end, jd = opts.jd, zero = opts.zero;
-	var ticks = opts.ticks || 5;
 	var stamp = opts.stamp;
 	if (!(isFinite(start) && isFinite(end) && end > start)) { return { empty: true }; }
-	var span = end - start;
 
-	var segments = buildTickSegments(start, end, ticks, stamp);
+	var zone = arrivalZone(start, end, zero);
+	var segments = [];
+	if (zone) {
+		segments.push({ frac0: 0, frac1: zone.f0, tickOnly: true, label: stamp(start) });
+		segments.push({ frac0: zone.f0, frac1: zone.f1, cls: "mp-seg-arrival" });
+		if (zone.f1 < 1) {
+			segments.push({ frac0: zone.f1, frac1: 1, tickOnly: true, label: stamp(end) });
+		}
+	} else {
+		segments = buildTickSegments(start, end, 1, stamp);
+	}
 
 	var marks = [];
 	(opts.marks || [])
 		.filter(function (m) { return m && isFinite(m.jd); })
-		.map(function (m) { return { frac: (m.jd - start) / span, title: m.label, jd: m.jd }; })
+		.map(function (m) { return { frac: arrivalFracForJd(m.jd, start, end, zone), title: m.label, jd: m.jd }; })
 		.filter(function (m) { return m.frac > 0.001 && m.frac < 0.999; })
 		.forEach(function (m) { marks.push(m); });
 
 	var pinnedAt = jd < start ? "start" : (jd > end ? "end" : null);
 	var playheadFrac = pinnedAt === "start" ? 0
 		: pinnedAt === "end" ? 1
-		: (jd - start) / span;
+		: arrivalFracForJd(jd, start, end, zone);
 	// Relative to the zero, not to the window's start — see approachStamp.
 	// The readout always shows the TRUE clock offset even while the handle is
 	// pinned at an edge, matching the other two sliders. With no usable zero
@@ -580,7 +625,7 @@ export function createArrivalSlider(container, opts) {
 
 	var slider = createSegmentedSlider(container, {
 		onScrub: function (fraction) {
-			if (span) { onSetJd(span.start + fraction * (span.end - span.start)); }
+			if (span) { onSetJd(arrivalJdForFrac(fraction, span.start, span.end, span.zone)); }
 		}
 	});
 
@@ -596,7 +641,7 @@ export function createArrivalSlider(container, opts) {
 				slider.setEmpty(emptyMsg);
 				return;
 			}
-			span = { start: state.start, end: state.end };
+			span = { start: state.start, end: state.end, zone: arrivalZone(state.start, state.end, state.zero) };
 			slider.setSegments(s.segments);
 			slider.setMarks(s.marks);
 			slider.setPlayhead(s.playheadFrac, !!s.pinnedAt, s.playheadDays, s.playheadTime);
