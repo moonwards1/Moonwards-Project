@@ -298,12 +298,18 @@ body {
 .mp-compare-seed { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .mp-compare-seed .mp-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-/* A flight's letter in its group, on its tab. */
+/* A flight group's tab: the other flights as offset buttons beside the
+   original's name; the flight shown is marked (its button, or the name). */
+.mp-tab[hidden] { display: none; }
+.mp-tab-flights { display: flex; gap: 4px; }
+.mp-tab-flights:empty { display: none; }
 .mp-tab-flight {
-	min-width: 14px; padding: 0 4px; border: 1px solid var(--line2); border-radius: 4px;
-	font-size: 10.5px; text-align: center; color: var(--acc);
+	min-width: 14px; padding: 1px 5px; border: 1px solid var(--line2); border-radius: 4px;
+	font-size: 11px; text-align: center; color: var(--dim); cursor: pointer;
 }
-.mp-tab-flight:empty { display: none; }
+.mp-tab-flight:hover { color: var(--bright); border-color: var(--acc); }
+.mp-tab-flight.mp-tab-shown { color: var(--bright); border-color: var(--acc); background: rgba(120, 160, 255, 0.18); }
+.mp-tab-name.mp-tab-shown { color: var(--acc); }
 
 
 /* ---------- phase sliders (ui/phase-slider.js) ---------- */

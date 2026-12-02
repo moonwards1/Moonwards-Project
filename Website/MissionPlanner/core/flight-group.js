@@ -9,8 +9,9 @@
  *   { id, letter, n, noun }
  *
  *   id      the group, "g1", "g2", …
- *   letter  the flight's name in the group, "A", "B", … — stable for as long
- *           as the flight is in the group, so a column keeps its name
+ *   letter  the flight's place in creation order, "A", "B", … — stable for
+ *           as long as the flight is in the group; it picks the anchor
+ *           (below) and is never shown
  *   n       its release offset, in periods of the departure carrier
  *           (orbits, rotations, or hours for hardware with no period)
  *   noun    that period's noun ("orbit", "rotation", "hour"); every member of
@@ -20,6 +21,11 @@
  * Flight A at n = 0 and the copy joins at the shift. Shifting any member again
  * adds to its own n, so the gap from A stays exact. A group with one member
  * left is no group: it dissolves.
+ *
+ * The whole group shares one tab, its ANCHOR's (anchorOf): the original, or
+ * the oldest flight left once that is closed. Every other member appears
+ * beside the anchor's name as its offset from the anchor, a bare number of
+ * the group's periods (offsetLabel).
  *
  * `entries` below are the shell's missions, anything carrying { id, group }.
  */
@@ -87,6 +93,31 @@ export function loneMembers(entries) {
 	return entries.filter(function (e) {
 		return e.group && membersOf(entries, e.group.id).length === 1;
 	}).map(function (e) { return e.id; });
+}
+
+// Letters in creation order: "A" < "B" < … < "Z" < "AA".
+function letterBefore(a, b) { return a.length !== b.length ? a.length < b.length : a < b; }
+
+// The member whose tab holds the whole group: the original (Flight A), or,
+// once that is closed, the oldest flight left. The others show as offset
+// buttons beside its name rather than tabs of their own.
+export function anchorOf(entries, groupId) {
+	return membersOf(entries, groupId).reduce(function (best, e) {
+		return !best || letterBefore(e.group.letter, best.group.letter) ? e : best;
+	}, null);
+}
+
+// A member's offset from its group's anchor, in the group's periods.
+export function offsetFromAnchor(entries, e) {
+	var a = e && e.group ? anchorOf(entries, e.group.id) : null;
+	return a ? e.group.n - a.group.n : NaN;
+}
+
+// "0", "+2", "−1", "+6.5": an offset as the bare number its button shows.
+export function offsetLabel(dn) {
+	if (!isFinite(dn)) { return "?"; }
+	if (dn === 0) { return "0"; }
+	return (dn < 0 ? "−" : "+") + String(+Math.abs(dn).toFixed(2));
 }
 
 // "0", "+1 orbit", "−2 rotations", "+6.5 h": an offset of `dn` periods.

@@ -5,7 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { letterAt, readGroup, membersOf, joinShifted, loneMembers, gapLabel, seedTargets, matchAltitude }
+import { letterAt, readGroup, membersOf, joinShifted, loneMembers, gapLabel, seedTargets, matchAltitude,
+	anchorOf, offsetFromAnchor, offsetLabel }
 	from "../flight-group.js";
 
 test("letters run A…Z then AA", function () {
@@ -89,4 +90,23 @@ test("match altitude: r* = r_c + Δv_pro/ω", function () {
 	assert.ok(matchAltitude(1000e3, -20, omega) < 1000e3);
 	assert.ok(isNaN(matchAltitude(1000e3, 20, 0)));
 	assert.ok(isNaN(matchAltitude(NaN, 20, omega)));
+});
+
+test("the group's tab is its oldest flight; others are bare offsets from it", function () {
+	var ms = [
+		{ id: "m2", group: { id: "g1", letter: "B", n: 2, noun: "orbit" } },
+		{ id: "m1", group: { id: "g1", letter: "A", n: 0, noun: "orbit" } },
+		{ id: "m3", group: { id: "g1", letter: "C", n: -1, noun: "orbit" } },
+		{ id: "m4", group: { id: "g1", letter: "AA", n: 5, noun: "orbit" } }
+	];
+	assert.equal(anchorOf(ms, "g1").id, "m1");
+	assert.equal(offsetLabel(offsetFromAnchor(ms, ms[2])), "−1");
+	assert.equal(offsetLabel(offsetFromAnchor(ms, ms[0])), "+2");
+	// With the original closed, the oldest left ("B", not "AA") holds the tab.
+	var rest = ms.filter(function (e) { return e.id !== "m1"; });
+	assert.equal(anchorOf(rest, "g1").id, "m2");
+	assert.equal(offsetLabel(offsetFromAnchor(rest, rest[1])), "−3");
+	assert.equal(offsetLabel(0), "0");
+	assert.equal(offsetLabel(6.5), "+6.5");
+	assert.equal(offsetLabel(NaN), "?");
 });

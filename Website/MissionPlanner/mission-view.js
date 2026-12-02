@@ -222,13 +222,14 @@ export function deleteWorkspaceSlot(missionId) {
 //                 the Departure technology card's "Duplicate shifted" control
 //                 with the copy (core/flight-shift.js) and its shift in
 //                 periods of the releasing carrier; the shell opens it as a
-//                 new tab in this mission's flight group
+//                 new member of this mission's flight group
 //    flightGroup — optional () -> null, or this mission's flight group
 //                 (core/flight-group.js) for the Compare flights popup:
-//                 { noun, members: [{ id, letter, n, title, self, figures }] }
-//                 in release order, `figures` being each member view's
-//                 compareFigures()
-//    onSelectFlight — optional (missionId) switches to another member's tab
+//                 { noun, members: [{ id, dn, label, title, self, figures }] }
+//                 in release order, `dn` being the offset from the group's
+//                 tab and `label` its button text, `figures` each member
+//                 view's compareFigures()
+//    onSelectFlight — optional (missionId) switches to another member
 //    onSeedFlights — optional () rebuilds every other member of the group
 //                 as this flight shifted by its own offset (the shell asks
 //                 first)
@@ -2373,10 +2374,9 @@ export function createMissionView(opts) {
 	}
 	// The rows, by section: [label, unit, cell(member)].
 	function compareRows(members) {
-		var n0 = members[0].n;
 		return [
 			{ section: "Flight" },
-			["Gap from " + members[0].letter, "", function (m, noun) { return gapLabel(m.n - n0, noun); }],
+			["Gap", "", function (m, noun) { return gapLabel(m.dn, noun); }],
 			["Release", "UTC", function (m) { return isFinite(m.figures.releaseJd) ? dateYMDHM(m.figures.releaseJd) : "—"; }],
 			{ section: "Departure" },
 			["Tech Δv", "km/s", function (m) { return reportKms(m.figures.metrics.depTech); }],
@@ -2426,7 +2426,7 @@ export function createMissionView(opts) {
 		head.appendChild(document.createElement("th"));
 		members.forEach(function (m) {
 			var th = document.createElement("th");
-			th.textContent = m.letter;
+			th.textContent = m.label;
 			th.title = m.title + (m.self ? " (this flight)" : " — click to open");
 			if (m.self) { th.className = "self"; }
 			else if (opts.onSelectFlight) {
@@ -2471,7 +2471,7 @@ export function createMissionView(opts) {
 			var seed = document.createElement("div"); seed.className = "mp-compare-seed";
 			var btn = document.createElement("button");
 			btn.className = "mp-btn"; btn.type = "button";
-			btn.textContent = "Seed the other flights from " + (self ? "Flight " + self.letter : "this one");
+			btn.textContent = "Seed the other flights from " + (self ? "Flight " + self.label : "this one");
 			btn.title = "Rebuild every other flight as this one, released its own gap later or earlier";
 			btn.disabled = !!why;
 			btn.addEventListener("click", function () { opts.onSeedFlights(); });

@@ -37,7 +37,8 @@ import { decodeFragmentAny } from "../Shared/exchange.js";
 import { unpackMissionLink } from "./ui/share-link.js";
 import { confirmDialog } from "./ui/confirm-dialog.js";
 import { readHistory, readSets } from "./core/revisions.js";
-import { readGroup, membersOf, joinShifted, loneMembers, seedTargets } from "./core/flight-group.js";
+import { readGroup, membersOf, joinShifted, loneMembers, seedTargets, anchorOf, offsetFromAnchor, offsetLabel }
+	from "./core/flight-group.js";
 import { createMissionView, deleteWorkspaceSlot } from "./mission-view.js";
 import { createEphemerisView } from "./ephemeris-view.js";
 import { initLore } from "../Shared/lore.js";
@@ -321,22 +322,55 @@ function flightGroupFor(missionId) {
 	return {
 		noun: e.group.noun,
 		members: ms.map(function (m) {
-			return { id: m.id, letter: m.group.letter, n: m.group.n, title: m.title,
+			var dn = offsetFromAnchor(missions, m);
+			return { id: m.id, dn: dn, label: offsetLabel(dn), title: m.title,
 			         self: m.id === missionId, figures: m.view.compareFigures() };
 		})
 	};
 }
 
+// A flight's name in its group: its offset from the group's tab.
+function flightLabel(m) { return offsetLabel(offsetFromAnchor(missions, m)); }
+
+// The mission whose tab shows `m`: its group's anchor, or itself.
+function tabHolder(m) {
+	return m.group ? (anchorOf(missions, m.group.id) || m) : m;
+}
+
+// The tab bar's grouped state: a group's members other than its anchor have
+// no tab of their own; they are offset buttons on the anchor's tab, which is
+// highlighted while any of them is shown, with the shown one's button (or the
+// anchor's own name) marked.
+function paintTabs() {
+	missions.forEach(function (m) {
+		var holder = tabHolder(m);
+		m.tabEl.hidden = holder !== m;
+		m.flightsEl.innerHTML = "";
+		var shown = missions.find(function (x) { return x.id === activeTabId; });
+		var showingThis = !!shown && tabHolder(shown) === m;
+		m.tabEl.classList.toggle("active", showingThis);
+		m.labelEl.classList.toggle("mp-tab-shown", showingThis && !!m.group && shown === m);
+		if (holder !== m || !m.group) { return; }
+		membersOf(missions, m.group.id).forEach(function (f) {
+			if (f === m) { return; }
+			var b = document.createElement("span");
+			b.className = "mp-tab-flight" + (f.id === activeTabId ? " mp-tab-shown" : "");
+			b.textContent = flightLabel(f);
+			b.title = f.title;
+			b.addEventListener("click", function (e) { e.stopPropagation(); selectTab(f.id); });
+			m.flightsEl.appendChild(b);
+		});
+	});
+}
+
 // After any change to membership: a group left with one flight dissolves,
-// each tab shows its flight letter, and every view re-reads its group.
+// the tab bar regroups, and every view re-reads its group.
 function refreshGroups() {
 	loneMembers(missions).forEach(function (id) {
 		missions.find(function (m) { return m.id === id; }).group = null;
 	});
-	missions.forEach(function (m) {
-		m.letterEl.textContent = m.group ? m.group.letter : "";
-		m.view.groupChanged();
-	});
+	paintTabs();
+	missions.forEach(function (m) { m.view.groupChanged(); });
 	saveMissionsStore();
 }
 
@@ -351,10 +385,13 @@ async function seedFlights(missionId) {
 	var targets = seedTargets(missions, missionId);
 	var cad = src.view.releaseCadence();
 	if (!targets.length || !cad || cad.noun !== src.group.noun) { return; }
-	var names = targets.map(function (t) { return "Flight " + t.letter; });
+	var names = targets.map(function (t) {
+		return "Flight " + flightLabel(missions.find(function (m) { return m.id === t.id; }));
+	});
+	var srcName = "Flight " + flightLabel(src);
 	var ok = await confirmDialog({
-		title: "Seed " + names.join(", ") + " from Flight " + src.group.letter + "?",
-		message: (names.length > 1 ? "Each" : names[0]) + " becomes Flight " + src.group.letter +
+		title: "Seed " + names.join(", ") + " from " + srcName + "?",
+		message: (names.length > 1 ? "Each" : names[0]) + " becomes " + srcName +
 			" released its own gap earlier or later: every technology setting, waypoint and the plan" +
 			" are copied, and only the dates move. Current settings are replaced; this session's" +
 			" Update rows in Mission data can still restore earlier ones.",
@@ -435,7 +472,7 @@ function selectTab(tabId) {
 		var next = activeMission();
 		if (next) { next.view.show(); }
 	}
-	missions.forEach(function (m) { m.tabEl.classList.toggle("active", m.id === tabId); });
+	paintTabs();
 	updatePlusTab();
 }
 
@@ -544,7 +581,11 @@ async function closeMissionTab(missionId) {
 	if (idx === -1) { return; }
 
 	if (activeTabId === missionId) {
-		var fallback = missions[idx - 1] || missions[idx + 1];
+		// A grouped flight falls back to another flight of its group, so the
+		// group's tab stays the one shown.
+		var sibling = entry.group ? membersOf(missions, entry.group.id).find(function (m) { return m !== entry; }) : null;
+		var anchor = entry.group ? anchorOf(missions, entry.group.id) : null;
+		var fallback = (anchor !== entry && anchor) || sibling || missions[idx - 1] || missions[idx + 1];
 		selectTab(fallback ? fallback.id : "eph");
 	}
 
@@ -555,32 +596,35 @@ async function closeMissionTab(missionId) {
 	refreshGroups();   // saves the store
 }
 
+// A mission's tab: its title, then (while it anchors a flight group) the
+// other flights' offset buttons, which paintTabs() fills, then ×. A group's
+// tab closes whichever of its flights is shown, or its own when none is.
 function addMissionTab(view, title, group) {
 	var tabEl = document.createElement("div");
 	tabEl.className = "mp-tab";
-	var letterEl = document.createElement("span");
-	letterEl.className = "mp-tab-flight";
-	letterEl.title = "Its flight letter in Compare flights";
-	letterEl.textContent = group ? group.letter : "";
-	tabEl.appendChild(letterEl);
 	var label = document.createElement("span");
+	label.className = "mp-tab-name";
 	label.textContent = title;
+	var flightsEl = document.createElement("span");
+	flightsEl.className = "mp-tab-flights";
 	var x = document.createElement("span");
 	x.className = "mp-tab-x";
 	x.textContent = "×";
-	x.title = "Close this mission";
+	x.title = "Close the mission shown";
 	tabEl.appendChild(label);
+	tabEl.appendChild(flightsEl);
 	tabEl.appendChild(x);
 	missionTabsEl.appendChild(tabEl);
 
-	var entry = { id: view.missionId, title: title, view: view, tabEl: tabEl, letterEl: letterEl,
-	              group: group || null };
+	var entry = { id: view.missionId, title: title, view: view, tabEl: tabEl, labelEl: label,
+	              flightsEl: flightsEl, group: group || null };
 	missions.push(entry);
 
 	tabEl.addEventListener("click", function () { selectTab(entry.id); });
 	x.addEventListener("click", function (e) {
 		e.stopPropagation();
-		closeMissionTab(entry.id);
+		var shown = activeMission();
+		closeMissionTab(shown && tabHolder(shown) === entry ? shown.id : entry.id);
 	});
 	saveMissionsStore();
 	return entry;
