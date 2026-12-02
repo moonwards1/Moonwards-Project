@@ -140,6 +140,31 @@ test("burnComponents: an arbitrary Δv re-applies to exactly itself", () => {
 	assert.ok(O.vMag(O.vSub(dvBack, dv)) < 1e-6);
 });
 
+test("orbitBurnFrame: normal is the orbit normal; a normal burn only tilts the plane", () => {
+	// Inclined 12°, at a point where the ecliptic-anchored normal has a radial part.
+	var s = O.stateFromElements(GM_SUN, 1.3 * AU, 0.3, 12 * Math.PI / 180, 0.7, 1.9, 0.5);
+	var h = O.vUnit(O.vCross(s.r, s.v));
+	var f = O.orbitBurnFrame(s.r, s.v);
+	assert.ok(O.vMag(O.vSub(f.nrm, h)) < 1e-12);
+	assert.ok(Math.abs(O.vDot(f.pro, f.rad)) < 1e-12 && Math.abs(O.vDot(f.nrm, f.rad)) < 1e-12);
+	assert.ok(O.vDot(f.rad, s.r) < 0, "radial points sunward, as burnFrame's does");
+	// Null control: the ecliptic-anchored normal here is NOT the orbit normal.
+	var eclRadialPart = O.vDot(O.burnFrame(s.r, s.v).nrm, f.rad);
+	assert.ok(Math.abs(eclRadialPart) > 0.05, "test point should separate the two frames, got " + eclRadialPart);
+	// A pure normal burn leaves the in-plane velocity untouched.
+	var dv = O.vSub(O.applyOrbitBurn(s.r, s.v, 0, 40, 0), s.v);
+	assert.ok(Math.abs(O.vDot(dv, f.pro)) < 1e-9 && Math.abs(O.vDot(dv, f.rad)) < 1e-9);
+	assert.ok(Math.abs(O.vDot(dv, h) - 40) < 1e-9);
+});
+
+test("orbitBurnComponents: round-trips applyOrbitBurn", () => {
+	var s = O.stateFromElements(GM_SUN, AU, 0.1, 5 * Math.PI / 180, 0.2, 0.9, 2.1);
+	var dv = [431.7, -1200.2, 88.8];
+	var c = O.orbitBurnComponents(s.r, s.v, dv);
+	var dvBack = O.vSub(O.applyOrbitBurn(s.r, s.v, c.pro, c.nrm, c.rad), s.v);
+	assert.ok(O.vMag(O.vSub(dvBack, dv)) < 1e-6);
+});
+
 test("lambert: a feasible transfer's v1 really coasts to r2 in dt", () => {
 	// 1 AU -> 1.5 AU, ~120° prograde sweep, 200 days: a tame elliptical case.
 	var r1 = [AU, 0, 0];

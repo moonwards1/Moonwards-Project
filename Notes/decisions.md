@@ -20,6 +20,12 @@ Each axis of a waypoint burn — a coast course correction or an arrival-phase w
 
 Why: a waypoint is a trim, not an injection.
 
+### Coast waypoint burns are on the ship's own orbit axes
+
+A heliocentric Coast waypoint's prograde/normal/radial are `OrbitalMath.orbitBurnFrame`: normal along the orbit normal r × v. This applies everywhere a coast burn becomes a vector: `computeLeg`, its gizmo and readout, `retarget.js`'s conic propagation, and the Ephemeris tab's sketch, arrows, gizmo, readout and Target mode. The Departure card and the departure/arrival legs keep `burnFrame`'s ecliptic-anchored axes.
+
+Why: on an orbit inclined to the ecliptic, the ecliptic-anchored normal has a radial part (0.7 m/s per 10 m/s on a 9° Ceres→Mars coast). Near the point 180° before arrival, where a true normal burn barely moves the arrival, that radial part drifts the arrival along-track and dominates what a "normal" edit does.
+
 ### Carrier release phase is free
 
 The user sets a carrier platform's release phase (`releasePhaseDeg`) freely; it is not constrained by the carrier's real-time kinematics. This holds for the whole carrier-chain family, at every origin.

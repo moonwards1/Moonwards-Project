@@ -101,11 +101,11 @@
  * mechanical layer — sprites, card skeleton, slider physics, the
  * closest-approach search — is Shared/sim/marker-card.js; the mode state
  * machine stays local, per that file's header. Placement is click-to-place on
- * the drawn path (handlePick). One deliberate difference from the SST: Target
- * mode decomposes its Lambert Δv with O.burnComponents — the same
- * ecliptic-anchored frame O.applyBurn re-applies it in — where the SST used the
- * osculating r×v frame, which re-applies to a slightly different Δv on inclined
- * arcs.
+ * the drawn path (handlePick). Target mode decomposes its Lambert Δv in the
+ * same frame the term re-applies it in: the departure card's ecliptic-anchored
+ * axes (O.burnComponents / O.applyBurn), or a waypoint's orbit axes
+ * (O.orbitBurnComponents / O.applyOrbitBurn). Decomposing in one frame and
+ * re-applying in the other gives a slightly different Δv on inclined arcs.
  *
  * "START MISSION PLAN" lives on the marker card, which ALWAYS exists as a
  * floating overlay on the 3D pane: with no marker placed it collapses to a hint
@@ -897,7 +897,7 @@ export function createEphemerisView(opts) {
 			var durS = Math.max(0, (e.days || 0) - tPrev) * DAY;
 			var end = O.propagateState(GM_SUN, segR, segV, durS);
 			e.preR = end.r; e.preV = end.v;
-			segV = O.applyBurn(end.r, end.v, e.burn.pro || 0, e.burn.nrm || 0, e.burn.rad || 0);
+			segV = O.applyOrbitBurn(end.r, end.v, e.burn.pro || 0, e.burn.nrm || 0, e.burn.rad || 0);
 			segR = end.r; segBurn = e.burn; tPrev = e.days || tPrev;
 		});
 
@@ -1004,7 +1004,7 @@ export function createEphemerisView(opts) {
 	// leg's own "after" velocity outright.
 	function burnReadoutData(r, vBefore, burn) {
 		return readoutBetween(r, vBefore,
-			O.applyBurn(r, vBefore, burn.pro || 0, burn.nrm || 0, burn.rad || 0));
+			O.applyOrbitBurn(r, vBefore, burn.pro || 0, burn.nrm || 0, burn.rad || 0));
 	}
 
 	// True when there is no departure to describe: a Moon origin whose card
@@ -1047,7 +1047,7 @@ export function createEphemerisView(opts) {
 	}
 
 	function addBurnArrowsAt(r, vBefore, burn) {
-		var vAfter = O.applyBurn(r, vBefore, burn.pro || 0, burn.nrm || 0, burn.rad || 0);
+		var vAfter = O.applyOrbitBurn(r, vBefore, burn.pro || 0, burn.nrm || 0, burn.rad || 0);
 		var dSpeed = O.vMag(vAfter) - O.vMag(vBefore);
 		var dSpeedVec = O.vScale(O.vUnit(vAfter), dSpeed);
 		var origin = new THREE.Vector3(r[0] / AU, r[1] / AU, r[2] / AU);
@@ -1421,7 +1421,10 @@ export function createEphemerisView(opts) {
 				var e = mg > 1e-6 ? edgeVInf(mg, state.origin) : null;
 				if (e != null) { vec = O.vScale(dvVec, e / mg); }
 			}
-			return { c: O.burnComponents(fr.r, fr.v, vec), mag: O.vMag(vec) };
+			// The card is stated on the body's ecliptic-anchored axes; a
+			// waypoint burn on the ship's own orbit axes (applyOrbitBurn).
+			var split = term.isDeparture ? O.burnComponents : O.orbitBurnComponents;
+			return { c: split(fr.r, fr.v, vec), mag: O.vMag(vec) };
 		}
 
 		var got = cardFor(O.vSub(sol.v1, v1), ref);
@@ -3077,7 +3080,7 @@ export function createEphemerisView(opts) {
 
 			rw.entries.forEach(function (e) {
 				var giz = createWaypointGizmo(e.preR, e.preV,
-					new THREE.Vector3(e.preR[0] / AU, e.preR[1] / AU, e.preR[2] / AU));
+					new THREE.Vector3(e.preR[0] / AU, e.preR[1] / AU, e.preR[2] / AU), true);
 				frame.scene.add(giz); wpMarkers.push(giz);
 				addBurnArrowsAt(e.preR, e.preV, e.burn);
 				entries.push({ host: wpRows[e.originalIndex].host, data: burnReadoutData(e.preR, e.preV, e.burn) });

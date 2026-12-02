@@ -47,8 +47,8 @@ export var marsJupiter2037UnbuiltMission = {
 						"days": 392.3701466276847,
 						"burn": {
 							"pro": 0,
-							"rad": 0,
-							"nrm": -150.40772621662197
+							"rad": 1.7846640324740954,
+							"nrm": -150.39713787152166
 						}
 					}
 				]
@@ -63,8 +63,8 @@ export var marsJupiter2037UnbuiltMission = {
 						"days": 392.3701466276847,
 						"burn": {
 							"pro": 0,
-							"rad": 0,
-							"nrm": -150.40772621662197
+							"rad": 1.7846640324740954,
+							"nrm": -150.39713787152166
 						}
 					}
 				],

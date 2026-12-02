@@ -62,9 +62,9 @@ function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
 // =======================================================================
 
 // A heliocentric v∞ vector (m/s) split onto the burn frame at (r, v) — the
-// SAME ecliptic-anchored frame every waypoint editor's axes mean
-// (OrbitalMath.burnComponents), so "prograde" reads identically wherever it
-// appears. Returns km/s components plus the vector's own magnitude, or null
+// ecliptic-anchored frame the Departure card states its numbers in
+// (OrbitalMath.burnComponents). Coast waypoints use the ship's own orbit
+// axes instead (OrbitalMath.orbitBurnFrame). Returns km/s components plus the vector's own magnitude, or null
 // when any input is missing.
 export function vInfComponents(r, v, vec) {
 	if (!r || !v || !vec) { return null; }

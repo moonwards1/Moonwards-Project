@@ -369,7 +369,7 @@ export function computeLeg(params, data) {
 			totalDv += mag;
 			out.events.push({ jd: jd0 + wps[seg].days,
 			                  label: "Waypoint impulse — " + (mag / 1000).toFixed(2) + " km/s" });
-			v = O.applyBurn(r, v, wb.pro || 0, wb.nrm || 0, wb.rad || 0);
+			v = O.applyOrbitBurn(r, v, wb.pro || 0, wb.nrm || 0, wb.rad || 0);
 		}
 	}
 
@@ -656,6 +656,15 @@ export function dayAtDegAnywhere(leg, legDays, targetDeg) {
 		prevDay = day; prevRaw = cur.raw; prevU = cur.u;
 	}
 	return hi;
+}
+
+// Where "+ add waypoint" on Coast puts a new waypoint: DEFAULT_WAYPOINT_DEG
+// swept from the coast's start, the angle the card's "at" field shows. A
+// coast that never sweeps that far gets it at its end.
+export var DEFAULT_WAYPOINT_DEG = 50;
+
+export function defaultWaypointDay(leg, legDays) {
+	return dayAtDegAnywhere(leg, legDays, DEFAULT_WAYPOINT_DEG);
 }
 
 // ---- holding waypoints by swept angle --------------------------------------
@@ -1037,9 +1046,11 @@ export default {
 				var add = document.createElement("button"); add.className = "mp-btn mp-ghost";
 				add.textContent = "+ add waypoint";
 				add.addEventListener("click", function () {
-					// Starts at the leg's midpoint with no burn; the card's
-					// degree field and slider then place it anywhere.
-					commitWaypoints([{ days: stageParams().legDays / 2, burn: { pro: 0, rad: 0, nrm: 0 } }]);
+					// Starts with no burn, placed by defaultWaypointDay; the
+					// card's degree field and slider then place it anywhere.
+					var p = stageParams();
+					var day = defaultWaypointDay(legFor(ctx.world, ctx.stageId), p.legDays);
+					commitWaypoints([{ days: day, burn: { pro: 0, rad: 0, nrm: 0 } }]);
 					rebuildWaypointRows();
 				});
 				wpHost.appendChild(add);
@@ -1169,7 +1180,7 @@ export default {
 
 				// Create the waypoint gizmo (three axes: prograde, radial, normal)
 				var gizPos = new THREE.Vector3(wpState.r[0] / U, wpState.r[1] / U, wpState.r[2] / U);
-				var giz = createWaypointGizmo(wpState.r, wpState.v, gizPos);
+				var giz = createWaypointGizmo(wpState.r, wpState.v, gizPos, true);
 				view.group.add(giz);
 				view.pxScaled.push({ obj: giz, px: GIZMO_PX });
 
@@ -1178,7 +1189,7 @@ export default {
 				// unconditionally — matching the other three leg modules, whose
 				// wpVisuals-based readouts don't gate on burn magnitude either).
 				var eff = burnEffect(GM_SUN, wpState.r, wpState.v,
-					{ pro: wp.burn.pro || 0, rad: wp.burn.rad || 0, nrm: wp.burn.nrm || 0 });
+					{ pro: wp.burn.pro || 0, rad: wp.burn.rad || 0, nrm: wp.burn.nrm || 0 }, true);
 
 				// Prograde speed change arrow (yellow) and delta-v arrow (pink),
 				// the dV arrow drawn relative to the pinned prograde one

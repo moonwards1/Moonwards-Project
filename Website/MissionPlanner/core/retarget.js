@@ -74,7 +74,7 @@ export function propagateWithWaypoints(r0, v0, waypoints, tDays) {
 		var st = O.propagateState(GM_SUN(), r, v, (wps[i].days - t) * DAY);
 		var b = wps[i].burn || {};
 		r = st.r;
-		v = O.applyBurn(st.r, st.v, b.pro || 0, b.nrm || 0, b.rad || 0);
+		v = O.applyOrbitBurn(st.r, st.v, b.pro || 0, b.nrm || 0, b.rad || 0);
 		t = wps[i].days;
 	}
 	return O.propagateState(GM_SUN(), r, v, (tDays - t) * DAY);

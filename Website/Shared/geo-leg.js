@@ -359,8 +359,11 @@ export function stateDeltaEffect(GM, rBefore, vBefore, rAfter, vAfter) {
 // this is stateDeltaEffect at a single point (rBefore === rAfter === rLocal),
 // with burnDv taken from the authored burn components rather than
 // re-derived from vAfter − vBefore (identical in theory; exact in practice).
-export function burnEffect(GM, rLocal, vBefore, burn) {
-	var vAfter = O.applyBurn(rLocal, vBefore, burn.pro, burn.nrm, burn.rad);
+// orbitAxes true reads the burn in OrbitalMath.orbitBurnFrame's axes (normal
+// along the ship's own orbit normal) instead of burnFrame's ecliptic-anchored
+// ones — what the Mission Planner's Coast waypoints are authored in.
+export function burnEffect(GM, rLocal, vBefore, burn, orbitAxes) {
+	var vAfter = (orbitAxes ? O.applyOrbitBurn : O.applyBurn)(rLocal, vBefore, burn.pro, burn.nrm, burn.rad);
 	var eff = stateDeltaEffect(GM, rLocal, vBefore, rLocal, vAfter);
 	eff.burnDv = Math.hypot(burn.pro, burn.nrm, burn.rad) / 1000;
 	return eff;

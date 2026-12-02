@@ -19,7 +19,7 @@ import departureLeg, { computeDepartureLeg, stateAtElapsed as depStateAtElapsed 
 import adoptedPlan from "../adopted-plan/adopted-plan.js";
 import transferLeg, { computeLeg, stateAtElapsed, degAtDay, dayAtDeg, MISS_WARN_AU,
 	copyWaypoints, legFor, nearestApproach,
-	sweptAnglesOf, placeAtSweptAngles }
+	sweptAnglesOf, placeAtSweptAngles, defaultWaypointDay, DEFAULT_WAYPOINT_DEG }
 	from "../transfer-leg/transfer-leg.js";
 import { findClosestApproach as findClosestApproachEvent,
 	computeArrivalSeam as computeArrivalSeamFor } from "../../core/arrival-seam.js";
@@ -326,6 +326,18 @@ test("dayAtDeg: inverts degAtDay back to (about) the same day", function () {
 		var deg = degAtDay(leg, day);
 		var back = dayAtDeg(leg, 480, day, deg);
 		assert.ok(Math.abs(back - day) < 0.05, "day " + day + " -> " + deg + "deg -> " + back);
+	});
+});
+
+// ---- defaultWaypointDay (where "+ add waypoint" on Coast lands) -------------
+
+test("defaultWaypointDay: lands at 50° swept from the coast's start", function () {
+	[200, 480, 900].forEach(function (legDays) {
+		var leg = computeLeg({ waypoints: [], legDays: legDays, destination: "" }, HELIO_START);
+		var day = defaultWaypointDay(leg, legDays);
+		assert.ok(day > 0 && day < legDays / 2, legDays + " d: day " + day);
+		assert.ok(Math.abs(degAtDay(leg, day) - DEFAULT_WAYPOINT_DEG) < 0.05,
+			legDays + " d: at " + degAtDay(leg, day) + "°");
 	});
 });
 

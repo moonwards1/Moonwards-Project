@@ -66,8 +66,10 @@ export function makeAxisLine(dir, colorHex) {
 //   it, so a flyby's frame/position split works without a special case here.
 // Returns a THREE.Group, renderOrder 10, held at constant on-screen size by
 // the caller (see module header) — not added to any scene.
-export function createWaypointGizmo(rLocal, vLocal, renderPos) {
-	var f = OrbitalMath.burnFrame(rLocal, vLocal);
+// orbitAxes true aligns it to OrbitalMath.orbitBurnFrame instead (normal
+// along the orbit normal), for burns authored in those axes.
+export function createWaypointGizmo(rLocal, vLocal, renderPos, orbitAxes) {
+	var f = orbitAxes ? OrbitalMath.orbitBurnFrame(rLocal, vLocal) : OrbitalMath.burnFrame(rLocal, vLocal);
 	var vhat = f.pro, rhat = f.rad, nhat = f.nrm;
 	var g = new THREE.Group();
 	g.add(makeAxisLine(vhat, 0x6fd49a));   // prograde

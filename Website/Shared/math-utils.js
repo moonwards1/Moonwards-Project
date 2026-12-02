@@ -1297,6 +1297,32 @@ export const OrbitalMath = {
 			return { pro: O.vDot(dv, f.pro), nrm: O.vDot(dv, f.nrm), rad: O.vDot(dv, f.rad) };
 		},
 
+		// The burn frame anchored on the ship's OWN orbit instead of the
+		// ecliptic: prograde along v, normal along r x v (the orbit normal),
+		// radial 90 deg to both (sunward in the circular case, as in burnFrame).
+		// A normal burn in this frame only tilts the orbit's plane, with no
+		// in-plane part. burnFrame's ecliptic-anchored normal differs from it by
+		// the orbit's inclination to the ecliptic at its highest, so on an
+		// inclined orbit a "normal" burn there also carries a radial part.
+		orbitBurnFrame: function (rvec, vvec) {
+			var O = OrbitalMath;
+			return O.burnFrame(rvec, vvec, O.vUnit(O.vCross(rvec, vvec)));
+		},
+
+		// applyBurn and burnComponents in orbitBurnFrame's axes.
+		applyOrbitBurn: function (rvec, vvec, dvPrograde, dvNormal, dvRadial) {
+			var O = OrbitalMath;
+			var f = O.orbitBurnFrame(rvec, vvec);
+			return O.vAdd(vvec,
+				O.vAdd(O.vScale(f.pro, dvPrograde),
+				O.vAdd(O.vScale(f.nrm, dvNormal), O.vScale(f.rad, dvRadial))));
+		},
+		orbitBurnComponents: function (rvec, vvec, dv) {
+			var O = OrbitalMath;
+			var f = O.orbitBurnFrame(rvec, vvec);
+			return { pro: O.vDot(dv, f.pro), nrm: O.vDot(dv, f.nrm), rad: O.vDot(dv, f.rad) };
+		},
+
 		// Solve a 3x3 linear system M x = b by Gaussian elimination with partial
 		// pivoting. Null if the matrix is singular to working precision. The
 		// differential correctors in MissionPlanner/core both take a step this
