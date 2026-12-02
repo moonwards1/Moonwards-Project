@@ -37,6 +37,7 @@ import { decodeFragmentAny } from "../Shared/exchange.js";
 import { unpackMissionLink } from "./ui/share-link.js";
 import { confirmDialog } from "./ui/confirm-dialog.js";
 import { readHistory, readSets } from "./core/revisions.js";
+import { readGroup, membersOf, joinShifted, loneMembers, seedTargets } from "./core/flight-group.js";
 import { createMissionView, deleteWorkspaceSlot } from "./mission-view.js";
 import { createEphemerisView } from "./ephemeris-view.js";
 import { initLore } from "../Shared/lore.js";
@@ -114,8 +115,10 @@ function saveMissionsStore() {
 			// Update, not the two a link carries. It is this user's working
 			// record and costs about a kilobyte a commit, so there is no reason
 			// to trim it here; the trimming happens at the link and at Finish.
+			// `group` is the mission's place in a flight group
+			// (core/flight-group.js), absent when it is in none.
 			return { id: m.id, title: m.title, world: m.view.world.serialize(),
-			         plan: m.view.planHistory() };
+			         plan: m.view.planHistory(), group: m.group || undefined };
 		})
 	};
 	try { localStorage.setItem(MISSIONS_KEY, JSON.stringify(store)); }
@@ -135,7 +138,7 @@ function deserializeStoredList(list) {
 		// null, which createMissionView reads as "no history yet").
 		if (res.ok) {
 			restored.push({ id: m.id, title: typeof m.title === "string" ? m.title : m.id,
-			                world: res.world, plan: readHistory(m.plan) });
+			                world: res.world, plan: readHistory(m.plan), group: readGroup(m.group) });
 		}
 		else { failures++; }
 	});
@@ -254,12 +257,20 @@ function makeMissionView(world, missionId, defaultMainId, plan, report) {
 		},
 		// "Duplicate shifted" (core/flight-shift.js): the same flight released
 		// later. Its plan is a different commitment, so it starts its own plan
-		// history rather than inheriting this mission's.
-		onDuplicateShifted: function (worldData, title) {
+		// history rather than inheriting this mission's. It joins this
+		// mission's flight group, which forms here if there is none yet.
+		onDuplicateShifted: function (worldData, title, shift) {
 			var res = deserializeWorld(worldData);
 			if (!res.ok) { return; }
-			spawnMissionTab(res.world, nextUniqueTitle(title), null, null);
+			var src = missions.find(function (m) { return m.id === missionId; });
+			var j = src ? joinShifted(missions, missionId, shift.n, shift.noun) : { copy: null };
+			if (src) { src.group = j.source; }
+			spawnMissionTab(res.world, nextUniqueTitle(title), null, null, j.copy);
+			refreshGroups();
 		},
+		flightGroup: function () { return flightGroupFor(missionId); },
+		onSelectFlight: function (id) { selectTab(id); },
+		onSeedFlights: function () { seedFlights(missionId); },
 		registry: registry,
 		renderer: renderer,
 		container: viewsEl,
@@ -280,24 +291,93 @@ function restoreMission(missionId, worldData, reportLines) {
 		if (!entry) { return; }
 		var res = deserializeWorld(worldData);
 		if (!res.ok) { return; }
-		var wasActive = activeTabId === missionId;
-		var plan = entry.view.planHistory();
-		if (wasActive) { entry.view.hide(); }
-		entry.view.dispose();
-		entry.view = makeMissionView(res.world, missionId, null, plan, reportLines);
-		if (wasActive) { entry.view.show(); }
+		rebuildMission(entry, res.world, reportLines);
 		saveMissionsStore();
 	}, 0);
+}
+
+// A mission tab's view rebuilt in place on `world`: the tab, its title, its
+// plan history and its flight group stay; `reportLines` become its report's
+// Update lines.
+function rebuildMission(entry, world, reportLines) {
+	var wasActive = activeTabId === entry.id;
+	var plan = entry.view.planHistory();
+	if (wasActive) { entry.view.hide(); }
+	entry.view.dispose();
+	entry.view = makeMissionView(world, entry.id, null, plan, reportLines);
+	if (wasActive) { entry.view.show(); }
+}
+
+// ---- flight groups (core/flight-group.js): missions that are the same
+// flight released whole periods apart, compared side by side --------------
+
+// What a member's Compare flights popup shows: every member in release
+// order, with its live figures. null outside a group.
+function flightGroupFor(missionId) {
+	var e = missions.find(function (m) { return m.id === missionId; });
+	if (!e || !e.group) { return null; }
+	var ms = membersOf(missions, e.group.id);
+	if (ms.length < 2) { return null; }
+	return {
+		noun: e.group.noun,
+		members: ms.map(function (m) {
+			return { id: m.id, letter: m.group.letter, n: m.group.n, title: m.title,
+			         self: m.id === missionId, figures: m.view.compareFigures() };
+		})
+	};
+}
+
+// After any change to membership: a group left with one flight dissolves,
+// each tab shows its flight letter, and every view re-reads its group.
+function refreshGroups() {
+	loneMembers(missions).forEach(function (id) {
+		missions.find(function (m) { return m.id === id; }).group = null;
+	});
+	missions.forEach(function (m) {
+		m.letterEl.textContent = m.group ? m.group.letter : "";
+		m.view.groupChanged();
+	});
+	saveMissionsStore();
+}
+
+// Seeds the group from one flight: every other member is rebuilt as this
+// flight shifted by its own offset from it, counted in this flight's
+// departure carrier's period now. Asks first, since it replaces their
+// settings; their tabs, titles, plan histories and report lines stay, so an
+// Update row in a seeded flight's Mission data still restores what it was.
+async function seedFlights(missionId) {
+	var src = missions.find(function (m) { return m.id === missionId; });
+	if (!src || !src.group) { return; }
+	var targets = seedTargets(missions, missionId);
+	var cad = src.view.releaseCadence();
+	if (!targets.length || !cad || cad.noun !== src.group.noun) { return; }
+	var names = targets.map(function (t) { return "Flight " + t.letter; });
+	var ok = await confirmDialog({
+		title: "Seed " + names.join(", ") + " from Flight " + src.group.letter + "?",
+		message: (names.length > 1 ? "Each" : names[0]) + " becomes Flight " + src.group.letter +
+			" released its own gap earlier or later: every technology setting, waypoint and the plan" +
+			" are copied, and only the dates move. Current settings are replaced; this session's" +
+			" Update rows in Mission data can still restore earlier ones.",
+		okLabel: "Seed flights"
+	});
+	if (!ok) { return; }
+	targets.forEach(function (t) {
+		var e = missions.find(function (m) { return m.id === t.id; });
+		var data = e ? src.view.shiftedWorldBy(t.dn) : null;
+		var res = data ? deserializeWorld(data) : { ok: false };
+		if (res.ok) { rebuildMission(e, res.world, e.view.reportLines()); }
+	});
+	refreshGroups();
 }
 
 // Register a freshly built World as a new mission tab and switch to it — the
 // shared back half of every way a mission tab comes into being ("Start Mission
 // Plan" on the Ephemeris tab's marker card, the "+" duplicate button, the
 // example-mission dropdown). defaultMainId picks the pane/phase the tab opens
-// on.
-function spawnMissionTab(world, title, defaultMainId, plan) {
+// on; `group` its place in a flight group, if any.
+function spawnMissionTab(world, title, defaultMainId, plan, group) {
 	var id = nextMissionId(missions);
-	addMissionTab(makeMissionView(world, id, defaultMainId, plan), title);
+	addMissionTab(makeMissionView(world, id, defaultMainId, plan), title, group);
 	selectTab(id);
 	saveMissionsStore();   // capture the new activeId, not just the new mission
 	return id;
@@ -472,12 +552,17 @@ async function closeMissionTab(missionId) {
 	entry.tabEl.remove();
 	entry.view.dispose();
 	deleteWorkspaceSlot(missionId);
-	saveMissionsStore();
+	refreshGroups();   // saves the store
 }
 
-function addMissionTab(view, title) {
+function addMissionTab(view, title, group) {
 	var tabEl = document.createElement("div");
 	tabEl.className = "mp-tab";
+	var letterEl = document.createElement("span");
+	letterEl.className = "mp-tab-flight";
+	letterEl.title = "Its flight letter in Compare flights";
+	letterEl.textContent = group ? group.letter : "";
+	tabEl.appendChild(letterEl);
 	var label = document.createElement("span");
 	label.textContent = title;
 	var x = document.createElement("span");
@@ -488,7 +573,8 @@ function addMissionTab(view, title) {
 	tabEl.appendChild(x);
 	missionTabsEl.appendChild(tabEl);
 
-	var entry = { id: view.missionId, title: title, view: view, tabEl: tabEl };
+	var entry = { id: view.missionId, title: title, view: view, tabEl: tabEl, letterEl: letterEl,
+	              group: group || null };
 	missions.push(entry);
 
 	tabEl.addEventListener("click", function () { selectTab(entry.id); });
@@ -507,12 +593,12 @@ ephTabEl.addEventListener("click", function () { selectTab("eph"); });
 // already guaranteed — the render loop starts after the tabs exist.
 var initial = await initialMissions();
 initial.missions.forEach(function (m) {
-	addMissionTab(makeMissionView(m.world, m.id, null, m.plan), m.title);
+	addMissionTab(makeMissionView(m.world, m.id, null, m.plan), m.title, m.group);
 });
 selectTab(initial.activeId);
-saveMissionsStore();   // normalizes the store right away (accurate activeId,
-                        // any corrupt entries dropped) rather than waiting
-                        // for the next pagehide.
+refreshGroups();   // normalizes the store right away (accurate activeId, any
+                    // corrupt entries dropped, a group left with one flight
+                    // dissolved) rather than waiting for the next pagehide.
 
 // Load-failure banner (bad/foreign share link, or an unreadable saved mission).
 if (loadNotice) {

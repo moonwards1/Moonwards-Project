@@ -128,7 +128,7 @@ body {
 .mp-bar-mission .mp-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .mp-update:not(:disabled) { border-color: var(--ok); color: var(--ok); }
 .mp-update:not(:disabled):hover { background: var(--ok); color: #101613; }
-.mp-report, .mp-copy-mission {
+.mp-report, .mp-copy-mission, .mp-compare {
 	line-height: 1 !important; padding: 6px 12px !important; border-radius: 14px !important;
 }
 
@@ -284,6 +284,26 @@ body {
    metric-label row and every data row despite their different cell counts
    (colspan collapses the header rows to fewer actual <th> elements). */
 .mp-report-table .mp-report-sep { border-left: 1px solid var(--line2); }
+
+/* Compare flights (mission-view.js's renderCompare): the report popup's look,
+   one column per flight, tall enough for its sections without scrolling. */
+.mp-bar-mission .mp-compare[hidden] { display: none; }
+.mp-compare-popup { max-height: 70vh; }
+.mp-compare-table th { text-align: right; }
+.mp-compare-table th.self, .mp-compare-table td.self { color: var(--bright); }
+.mp-compare-table th.mp-compare-pick { cursor: pointer; color: var(--acc); }
+.mp-compare-table th.mp-compare-pick:hover { text-decoration: underline; }
+.mp-compare-table td.mp-compare-section { text-align: left; padding-top: 6px; }
+.mp-compare-table td.mp-compare-unit { text-align: left; color: #4c5568; }
+.mp-compare-seed { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.mp-compare-seed .mp-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* A flight's letter in its group, on its tab. */
+.mp-tab-flight {
+	min-width: 14px; padding: 0 4px; border: 1px solid var(--line2); border-radius: 4px;
+	font-size: 10.5px; text-align: center; color: var(--acc);
+}
+.mp-tab-flight:empty { display: none; }
 
 
 /* ---------- phase sliders (ui/phase-slider.js) ---------- */

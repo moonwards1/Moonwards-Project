@@ -48,7 +48,7 @@ import { packMissionLink, WINDOW_ID } from "./ui/share-link.js";
 import { createHistory, recordUpdate, packSets } from "./core/revisions.js";
 import { updateCamera, bindCameraControls, raycastPickPoint } from "../Shared/sim/camera-controller.js";
 import { orientMarkerSprite } from "../Shared/sim/marker-card.js";
-import { dateYM, dateYMDH } from "../Shared/date-format.js";
+import { dateYM, dateYMDH, dateYMDHM } from "../Shared/date-format.js";
 import { updateLabels as brUpdateLabels, updateScales as brUpdateScales, worldSizeAtPointForPx, pickBodyName } from "../Shared/sim/body-renderer.js";
 import { createCoastSlider, createDepartureSlider, createArrivalSlider } from "./ui/phase-slider.js";
 import { createShipCard, vInfComponents, speedModel, speedAlong, peakSpeed, speedRange,
@@ -62,6 +62,7 @@ import {
 import { renderReadoutBoxes, positionReadoutBoxes } from "../Shared/sim/readout-panes.js";
 import { solveDepartureTarget, rebaseWaypoints } from "./core/retarget.js";
 import { shiftWorld, gapDays, gapText, catchTurnsText, shiftedTitle } from "./core/flight-shift.js";
+import { gapLabel, matchAltitude } from "./core/flight-group.js";
 import { deliveredFlight, signatureOf } from "./core/delivered-flight.js";
 import { checkPassAltitude, passAltitudeReason, checkCatch, arrivalDvBudget, MAX_CATCH_SPEED } from "./core/proximity.js";
 import { VINF_TOL, AIM_TOL_DEG } from "./modules/adopted-plan/adopted-plan.js";
@@ -217,12 +218,24 @@ export function deleteWorkspaceSlot(missionId) {
 //                 restore an Update's state
 //    onRestore  — optional (worldData, reportLines) called when a report line
 //                 is clicked; the shell rebuilds the mission from worldData
-//    onDuplicateShifted — optional (worldData, title) called by the Departure
-//                 technology card's "Duplicate shifted" control with the copy
-//                 (core/flight-shift.js); the shell opens it as a new tab
+//    onDuplicateShifted — optional (worldData, title, { n, noun }) called by
+//                 the Departure technology card's "Duplicate shifted" control
+//                 with the copy (core/flight-shift.js) and its shift in
+//                 periods of the releasing carrier; the shell opens it as a
+//                 new tab in this mission's flight group
+//    flightGroup — optional () -> null, or this mission's flight group
+//                 (core/flight-group.js) for the Compare flights popup:
+//                 { noun, members: [{ id, letter, n, title, self, figures }] }
+//                 in release order, `figures` being each member view's
+//                 compareFigures()
+//    onSelectFlight — optional (missionId) switches to another member's tab
+//    onSeedFlights — optional () rebuilds every other member of the group
+//                 as this flight shifted by its own offset (the shell asks
+//                 first)
 //
-//  Returns { world, engine, root, missionId, planHistory, show, hide, render,
-//  resize, dispose }. Only the active (shown) view should have render()/resize()
+//  Returns { world, engine, root, missionId, planHistory, reportLines,
+//  releaseCadence, shiftedWorldBy, compareFigures, groupChanged, show, hide,
+//  render, resize, dispose }. Only the active (shown) view should have render()/resize()
 //  called; the shell must show() another view (or park the canvas) before
 //  disposing the one that holds it.
 // =======================================================================
@@ -1440,6 +1453,25 @@ export function createMissionView(opts) {
 	var refreshShiftLine = null;
 	world.onChange(function () { if (refreshShiftLine) { refreshShiftLine(); } });
 
+	// The releasing carrier's period now ({ seconds, noun }), or null with no
+	// carrier or one whose settings don't compute.
+	function releaseCadenceNow() {
+		var carriers = carrierStages();
+		var carrier = carriers[carriers.length - 1];
+		var desc = carrier ? registry.get(carrier.moduleId) : null;
+		return (desc && typeof desc.releaseCadence === "function") ? desc.releaseCadence(carrier.params) : null;
+	}
+	// This mission as a serialized World released `n` periods of its carrier
+	// later, or null with no period to count in.
+	function shiftedWorldBy(n) {
+		var cad = releaseCadenceNow();
+		if (!cad || !isFinite(n)) { return null; }
+		return shiftWorld(world.serialize(), gapDays(n, cad), function (s) {
+			var d = registry.get(s.moduleId);
+			return (d && d.datedParams) || [];
+		});
+	}
+
 	function buildShiftControl(carrier) {
 		var wrap = document.createElement("div"); wrap.className = "mp-shift";
 		refreshShiftLine = null;
@@ -1505,11 +1537,10 @@ export function createMissionView(opts) {
 		btn.addEventListener("click", function () {
 			var cad = cadence(), n = count(cad);
 			if (!cad || !isFinite(n) || n === 0) { return; }
-			var data = shiftWorld(world.serialize(), gapDays(n, cad), function (s) {
-				var d = registry.get(s.moduleId);
-				return (d && d.datedParams) || [];
-			});
-			opts.onDuplicateShifted(data, shiftedTitle(opts.getTitle ? opts.getTitle() : "Mission", n, cad));
+			var data = shiftedWorldBy(n);
+			if (!data) { return; }
+			opts.onDuplicateShifted(data, shiftedTitle(opts.getTitle ? opts.getTitle() : "Mission", n, cad),
+				{ n: n, noun: cad.noun });
 		});
 		refreshShiftLine();
 		return wrap;
@@ -2270,7 +2301,7 @@ export function createMissionView(opts) {
 	q(".mp-report").addEventListener("click", function (ev) {
 		ev.stopPropagation();
 		if (reportPopupEl.classList.contains("open")) { closeReportPopup(); }
-		else { renderReport(); }
+		else { closeComparePopup(); renderReport(); }
 	});
 	document.addEventListener("click", function (ev) {
 		if (reportPopupEl.classList.contains("open") &&
@@ -2286,6 +2317,187 @@ export function createMissionView(opts) {
 		reportPopupEl.appendChild(wrap);
 		reportPopupEl.classList.add("open");
 	}
+
+	// ---- Compare flights: this mission beside the rest of its flight group --
+	// One column per flight (core/flight-group.js), in release order, each
+	// read live from that flight's own mission (compareFigures). The button
+	// shows only while the mission is in a group. Clicking another flight's
+	// column header switches to its tab. Below the table, the seed button
+	// rebuilds every other flight as this one shifted by its own offset.
+	var comparePopupEl = q(".mp-compare-popup");
+	var compareBtn = q(".mp-compare");
+
+	// What the comparison reads from a flight: its release, the report's
+	// Δv figures, and the catch — the contact (or nearest pass) and the
+	// catching tether's turn rate, where the hardware turns with its body.
+	function compareFigures() {
+		var dep = departureSpan(engine.results());
+		var c = catchNow(), contact = c.contact;
+		var at = arrivalTechStage();
+		var ad = at ? registry.get(at.moduleId) : null;
+		var cc = (ad && typeof ad.catchCadence === "function") ? ad.catchCadence(at.params) : null;
+		return {
+			releaseJd: dep ? dep.releaseJd : releaseEpochFor(world),
+			metrics: snapshotForReport(),
+			body: c.cap ? c.cap.body : null,
+			contact: contact ? { ok: !!contact.ok, jd: contact.jd, altitude: contact.altitude,
+			                     miss: contact.miss, components: contact.components || null } : null,
+			catchOmega: cc ? 2 * Math.PI / cc.seconds : NaN
+		};
+	}
+
+	function groupNow() { return opts.flightGroup ? opts.flightGroup() : null; }
+	function closeComparePopup() { comparePopupEl.classList.remove("open"); }
+	function refreshCompareIfOpen() {
+		if (comparePopupEl.classList.contains("open")) { renderCompare(); }
+	}
+	// The shell calls this whenever the group changes (a flight added,
+	// closed or seeded).
+	function groupChanged() {
+		var has = !!groupNow();
+		compareBtn.hidden = !has;
+		if (!has) { closeComparePopup(); } else { refreshCompareIfOpen(); }
+	}
+
+	function fixed(v, digits) { return isFinite(v) ? v.toFixed(digits) : "—"; }
+	function kmText(m, digits) {
+		return isFinite(m) ? (m / 1000).toLocaleString("en-US",
+			{ minimumFractionDigits: digits, maximumFractionDigits: digits }) : "—";
+	}
+	function comp(f, axis) {
+		var c = f.contact && f.contact.components;
+		return c ? c[axis] : NaN;
+	}
+	function matchAlt(f) {
+		return f.contact ? matchAltitude(f.contact.altitude, comp(f, "pro"), f.catchOmega) : NaN;
+	}
+	// The rows, by section: [label, unit, cell(member)].
+	function compareRows(members) {
+		var n0 = members[0].n;
+		return [
+			{ section: "Flight" },
+			["Gap from " + members[0].letter, "", function (m, noun) { return gapLabel(m.n - n0, noun); }],
+			["Release", "UTC", function (m) { return isFinite(m.figures.releaseJd) ? dateYMDHM(m.figures.releaseJd) : "—"; }],
+			{ section: "Departure" },
+			["Tech Δv", "km/s", function (m) { return reportKms(m.figures.metrics.depTech); }],
+			["Fuel Δv", "km/s", function (m) { return reportKms(m.figures.metrics.depFuel); }],
+			{ section: "Coast" },
+			["Waypoint Δv", "km/s", function (m) { return reportKms(m.figures.metrics.coastDv); }],
+			{ section: "Arrival" },
+			["Waypoint Δv", "km/s", function (m) { return reportKms(m.figures.metrics.arrFuel); }],
+			["v∞ in", "km/s", function (m) { return reportKms(m.figures.metrics.vInfIn); }],
+			["Contact", "", function (m) {
+				var c = m.figures.contact;
+				return !c ? "—" : c.ok ? "caught" : isFinite(c.miss) ? "missed" : "none";
+			}],
+			["At", "UTC", function (m) {
+				var c = m.figures.contact;
+				return c && isFinite(c.jd) ? dateYMDHM(c.jd) : "—";
+			}],
+			["Altitude", "km", function (m) { return kmText(m.figures.contact ? m.figures.contact.altitude : NaN, 0); }],
+			["Miss", "km", function (m) {
+				var miss = m.figures.contact ? m.figures.contact.miss : NaN;
+				return kmText(miss, miss < 100e3 ? 1 : 0);
+			}],
+			["Prograde", "m/s", function (m) { return fixed(comp(m.figures, "pro"), 1); }],
+			["Normal", "m/s", function (m) { return fixed(comp(m.figures, "nrm"), 1); }],
+			["Radial", "m/s", function (m) { return fixed(comp(m.figures, "rad"), 1); }],
+			["Net", "m/s", function (m) { return fixed(comp(m.figures, "net"), 1); }],
+			["Speed match", "km", function (m) { return kmText(matchAlt(m.figures), 0); }],
+			["Match − contact", "km", function (m) {
+				var f = m.figures;
+				return kmText(f.contact ? matchAlt(f) - f.contact.altitude : NaN, 1);
+			}]
+		];
+	}
+
+	function renderCompare() {
+		var g = groupNow();
+		if (!g) { closeComparePopup(); return; }
+		var members = g.members;
+		comparePopupEl.innerHTML = "";
+		var wrap = document.createElement("div");
+		wrap.className = "mp-msg";
+
+		var t = document.createElement("table");
+		t.className = "mp-report-table mp-compare-table";
+		var head = document.createElement("tr");
+		head.appendChild(document.createElement("th"));
+		head.appendChild(document.createElement("th"));
+		members.forEach(function (m) {
+			var th = document.createElement("th");
+			th.textContent = m.letter;
+			th.title = m.title + (m.self ? " (this flight)" : " — click to open");
+			if (m.self) { th.className = "self"; }
+			else if (opts.onSelectFlight) {
+				th.className = "mp-compare-pick";
+				th.addEventListener("click", function () { closeComparePopup(); opts.onSelectFlight(m.id); });
+			}
+			head.appendChild(th);
+		});
+		t.appendChild(head);
+
+		compareRows(members).forEach(function (row) {
+			var tr = document.createElement("tr");
+			if (row.section) {
+				var sh = document.createElement("td");
+				sh.colSpan = members.length + 2;
+				sh.className = "mp-report-group mp-compare-section";
+				sh.textContent = row.section;
+				tr.appendChild(sh);
+				t.appendChild(tr);
+				return;
+			}
+			var lab = document.createElement("td"); lab.textContent = row[0];
+			var unit = document.createElement("td"); unit.className = "mp-compare-unit"; unit.textContent = row[1];
+			tr.appendChild(lab); tr.appendChild(unit);
+			members.forEach(function (m) {
+				var td = document.createElement("td");
+				td.textContent = row[2](m, g.noun);
+				if (m.self) { td.className = "self"; }
+				tr.appendChild(td);
+			});
+			t.appendChild(tr);
+		});
+		wrap.appendChild(t);
+
+		var self = members.find(function (m) { return m.self; });
+		var cad = releaseCadenceNow();
+		var why = !opts.onSeedFlights ? "" :
+			!cad ? "Seeding needs this flight's departure technology, to count the gaps in its periods." :
+			cad.noun !== g.noun ? "This flight's departure technology counts in " + cad.noun + "s; the group counts in " +
+				g.noun + "s, so it can't seed them." : "";
+		if (opts.onSeedFlights) {
+			var seed = document.createElement("div"); seed.className = "mp-compare-seed";
+			var btn = document.createElement("button");
+			btn.className = "mp-btn"; btn.type = "button";
+			btn.textContent = "Seed the other flights from " + (self ? "Flight " + self.letter : "this one");
+			btn.title = "Rebuild every other flight as this one, released its own gap later or earlier";
+			btn.disabled = !!why;
+			btn.addEventListener("click", function () { opts.onSeedFlights(); });
+			seed.appendChild(btn);
+			if (why) {
+				var note = document.createElement("span"); note.className = "mp-muted"; note.textContent = why;
+				seed.appendChild(note);
+			}
+			wrap.appendChild(seed);
+		}
+
+		comparePopupEl.appendChild(wrap);
+		comparePopupEl.classList.add("open");
+	}
+
+	compareBtn.addEventListener("click", function (ev) {
+		ev.stopPropagation();
+		if (comparePopupEl.classList.contains("open")) { closeComparePopup(); }
+		else { closeReportPopup(); renderCompare(); }
+	});
+	document.addEventListener("click", function (ev) {
+		if (comparePopupEl.classList.contains("open") &&
+			!comparePopupEl.contains(ev.target) && !compareBtn.contains(ev.target)) {
+			closeComparePopup();
+		}
+	});
 
 	// ---- rendering the bar --------------------------------------------------
 	function renderComplianceBar(results) {
@@ -3119,6 +3331,7 @@ export function createMissionView(opts) {
 		renderComplianceBar(engine.results());
 		updateShipCard();
 		refreshReportIfOpen();
+		refreshCompareIfOpen();
 	}
 
 	var unRecompute = engine.onRecompute(function (results) {
@@ -3135,6 +3348,7 @@ export function createMissionView(opts) {
 		renderComplianceBar(results);
 		updateShipCard();
 		refreshReportIfOpen();
+		refreshCompareIfOpen();
 		updateDepartureInfo();
 		updateArrivalInfo();
 		coastSlider.update({ start: span ? span.start : NaN, end: span ? span.end : NaN, jd: world.jd,
@@ -3309,6 +3523,7 @@ export function createMissionView(opts) {
 		sceneEl.insertBefore(renderer.domElement, sceneEl.firstChild);
 		active = true;
 		resize();
+		groupChanged();
 	}
 
 	function hide() {
@@ -3362,6 +3577,13 @@ export function createMissionView(opts) {
 		// a reference handed out at construction would go stale on the first
 		// Update.
 		planHistory: function () { return planHistory; },
+		// The mission report's Update lines, for the shell to carry over when it
+		// rebuilds this view.
+		reportLines: function () { return history.slice(); },
+		releaseCadence: releaseCadenceNow,
+		shiftedWorldBy: shiftedWorldBy,
+		compareFigures: compareFigures,
+		groupChanged: groupChanged,
 		show: show,
 		hide: hide,
 		render: render,

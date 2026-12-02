@@ -215,6 +215,14 @@ The seam is a window around the encounter, derived live from `transfer-leg`'s me
 
 The plan's hand-off keeps its Departure card: its offset from the escape body is carried on that body's burn frame to the new date. Keeping the heliocentric vector would leave it where the body was. The copy is not re-targeted: closing the gap to the destination is Refine's and Update's job there. It starts its own plan history.
 
+### Shifted flights form a group; seeding copies the whole flight
+
+`core/flight-group.js`. A shifted duplicate joins its source's flight group (the source becomes Flight A at offset 0 when it had none). Each member stores `{ id, letter, n, noun }` with its mission: offsets count in the group's one period noun, a member shifted again adds to its own `n`, and letters stay put while a flight is in the group. A copy whose shift counts a different noun than its source's group stays out of it. A group with one member left dissolves. Groups live in the local missions store only, not in share links.
+
+Seeding from a member rebuilds every other member as that flight shifted by `(n_other − n_source)` periods of its departure carrier as it is now — the whole flight, every dial and waypoint, with only the dates moved — keeping each member's tab, title and plan history. Nothing is passed between flights automatically.
+
+The comparison's speed-match height is reading A, the prograde match: $r^* = r_c + \Delta v_\text{pro}/\omega$, for a catching tether turning rigidly with its body ($\omega$ from `capture.period`). Radial stays its own row. For a tether leaning off the equator (Mars's), $\Delta v_\text{pro}/\omega$ is the change in distance from the spin axis, not along the tether.
+
 ---
 
 ## Shared libraries

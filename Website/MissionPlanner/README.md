@@ -52,6 +52,8 @@ Pure ES modules, named exports, no DOM. One responsibility per file:
 | `ephemeris-pov-window.js`         | `originWindow`, `destinationWindow`, `soiEntryBefore`                                          | Which stretch of the flight an Ephemeris-tab POV shows, as times along the drawn leg (0 is the SOI exit): at the origin, from the release arc's start (before 0) to `POV_MIN_DAYS` (10 d) after the exit; at a destination, from SOI entry to `POV_AFTER_CA_DAYS` (1 d) past closest approach, never shorter than 10 d — so a giant planet's months-long approach is shown whole. Pure.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `workbench-import.js`   | `workbenchConfigs`, `readWorkbenchDesign`, `importsFromWorkbench`, `WORKBENCH_STORE_KEY` | What the design saved on the home page's workbench offers a technology card: per matching installation at the card's body, a label, a one-line description and the params to merge in. Reads the workbench calculators' saved field keys (`Home/design-model.js` format, `CalcShell.getState()` fields), so renaming one of those fields breaks the import here. Pure. |
 | `revisions.js`          | `createHistory`, `recordUpdate`, `markFinished`, `packSets`, `planSummaryOf`, `changesBetween` | The mission's PLAN HISTORY: the plan as `adopt.js` first wrote it, plus a whole serialized World per commit (never a diff — a World already is the complete description of a mission). Locally the full run of commits is kept; a share LINK carries exactly two sets, the original and the latest, because intermediate commits are the author's working record and a link has to fit in a chat message. `markFinished` compacts to those same two — the control that calls it belongs to the unbuilt arrival phase. `planSummaryOf` reads a plan's STORED values off a serialized World with no physics involved (the adopted-plan commitment, the coast horizon, the release epoch, and every technology stage's own dials, keyed by module and occurrence rather than chain position); `changesBetween` merges two summaries by key, which is what the mission report's "as adopted / now" table draws. Pure.                                                                                                                                                                                                                                                                         |
+| `flight-shift.js`       | `shiftWorld`, `shiftHandoff`, `gapDays`, `gapText`, `catchTurnsText`, `shiftedTitle`           | "Duplicate shifted": a serialized World released N periods of its departure carrier later (an anchor's orbit, a ground-fixed elevator's sidereal rotation, or hours for the Lagrange elevators). Every absolute date moves by the gap — the clock, the release, a carrier's declared dated params, the plan's hand-off — and everything counted from a moving zero is kept. The hand-off keeps its Departure card, re-laid on the escape body's own prograde/normal/radial axes at the new date. Nothing is re-targeted. Pure. |
+| `flight-group.js`       | `letterAt`, `readGroup`, `membersOf`, `joinShifted`, `loneMembers`, `gapLabel`, `seedTargets`, `matchAltitude` | Flight groups: mission tabs that are the same flight released whole periods apart, compared side by side. Each member carries `{ id, letter, n, noun }` — its group, its stable flight letter, its offset in carrier periods and that period's noun. A shifted duplicate joins its source's group (forming one, source as Flight A, if there is none); a group left with one member dissolves; seeding rebuilds every other member at its own offset from the source. `matchAltitude` is the speed-match height on a tether turning with its body, $r^* = r_c + \Delta v_\text{pro}/\omega$. Pure. |
 
 Engine-generated diagnostic codes: `unknown-module`, `missing-input`,
 `input-type-mismatch`, `module-error` (an `update()` that threw),
@@ -149,7 +151,9 @@ View at `http://localhost:8000/MissionPlanner/planner.html` via `serve.bat`
   synchronous inflate — the per-mission plan history it persists alongside
   each World, the tab bar (the Ephemeris tab + one tab per mission, active
   highlight, confirm-then-close, a "+" duplicate button, and the
-  example-mission dropdown), and the render loop.
+  example-mission dropdown), the flight groups (`core/flight-group.js`: each
+  member's place is stored with its mission, its letter shows on its tab, and
+  seeding rebuilds the other members), and the render loop.
 - **`mission-view.js`** exports `createMissionView({ world, registry,
   renderer, container, template, missionId, defaultMain, plan })` — everything
   that belongs to one mission: its World + engine, frames, panes, sidebar cards,
@@ -157,7 +161,8 @@ View at `http://localhost:8000/MissionPlanner/planner.html` via `serve.bat`
   plan history (`core/revisions.js`: appended on Update, two of its sets put in
   a share link, and drawn as the mission report's "as adopted / now" table), and
   its slice of workspace persistence. Returns `{ world, engine, root,
-  planHistory, show, hide, render, resize, dispose }`; N instances coexist, one per mission tab. Its
+  planHistory, reportLines, releaseCadence, shiftedWorldBy, compareFigures,
+  groupChanged, show, hide, render, resize, dispose }`; N instances coexist, one per mission tab. Its
   DOM is cloned from `planner.html`'s `<template id="mp-mission-template">`,
   addressed by class, never id (ids can't repeat across instances).
 - **`ephemeris-view.js`** — the Ephemeris tab: a scratchpad for authoring a
@@ -320,6 +325,20 @@ mission. Clicking an Update line rebuilds the mission from its stored World
 (the tab, plan history and report lines are kept; the lines are session-only).
 The mission link is a separate button. Update and Mission report write into
 the **message area** beside the flight timeline.
+
+**Duplicate shifted** (bottom of the Departure technology card) opens a copy of
+the mission released N periods of its departure carrier later
+(`core/flight-shift.js`), and puts both in a **flight group**. While a mission
+is in a group, **Compare flights** opens a table with one column per flight, in
+release order: the gap and release time; the Departure tech and fuel Δv; the
+Coast and Arrival waypoint Δv; v∞ in; and the catch — contact or nearest pass,
+its time, height and miss distance, the ship's velocity relative to the tether
+point (prograde, normal, radial, net), and, for a tether turning with its body,
+the height where the tether's own speed matches the ship's prograde speed.
+Each column is read live from that flight's own mission; clicking another
+flight's letter opens its tab. **Seed the other flights from this one**
+rebuilds every other member as this flight shifted by its own offset (after a
+confirm), keeping each one's tab, title and plan history.
 
 The Coast→Arrival seam has no such boundary and no commit step: a waypoint
 edit moves the coast, the arrival window and the Arrival phase in the same
