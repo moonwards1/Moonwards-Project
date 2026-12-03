@@ -24,6 +24,11 @@
  * judged against that skyhook's tether (core/arrival.js): its closest pass,
  * and whether the ship can be caught there.
  *
+ * A flight may instead start with a ship arriving from another world, where it
+ * crosses into Mars's sphere of influence: it is trimmed there, passes
+ * through the air (core/aerobrake.js) and flies on (flyArrival, below). Bound
+ * for a skyhook, it is judged only after it has left the air.
+ *
  * Pure (no DOM, no THREE): Node-tested in core/tests/.
  */
 
@@ -33,6 +38,7 @@ import { MarsEphemeris as ME } from "../../../Shared/mars-ephemeris.js";
 import { buildIntegratedLeg, bodySOI, stateAtLegTime } from "../../../Shared/body-leg.js";
 import { allFigures, releaseState, GM_MARS, R_MARS, ENTRY_ALT } from "./facilities.js";
 import { evaluateArrival } from "./arrival.js";
+import { flyPass, passHeight, CORRIDOR_APO } from "./aerobrake.js";
 
 // The destination that is not a facility: the ground.
 export var SURFACE = "surface";
@@ -103,7 +109,9 @@ function summarize(leg, rel, jd) {
 
 // Compute a flight.
 //   input: { from, to, jd, params }
-//     from     facility id (core/facilities.js) the ship is released from
+//     from     facility id (core/facilities.js) the ship is released from, or
+//              OFFWORLD for an arrival from another world (params.offworld;
+//              jd is then the arrival's own date)
 //     to       SURFACE (the default), or the id of the skyhook it is bound for
 //     jd       release Julian date
 //     params   optional { <facility id>: its params; null for one not in the design }
@@ -116,6 +124,11 @@ function summarize(leg, rel, jd) {
 export function computeFlight(input) {
 	var figs = allFigures(input.params), fig = figs[input.from], to = input.to || SURFACE;
 	var toFig = to === SURFACE ? null : figs[to];
+	if (input.from === OFFWORLD) {
+		if (to !== SURFACE && !toFig) { return { ok: false, diagnostic: { code: "no-destination", message: "That destination is not in the design.", values: {} } }; }
+		if (toFig && !toFig.ok) { return toFig; }
+		return flyArrival(input, figs, to, toFig);
+	}
 	if (to !== SURFACE && (!toFig || to === input.from)) {
 		return { ok: false, diagnostic: { code: "no-destination", message: "That destination is not in the design.", values: {} } };
 	}
@@ -126,6 +139,134 @@ export function computeFlight(input) {
 	var leg = buildIntegratedLeg("Mars", rel.r, rel.v, input.jd, LEG_OPTS);
 	return { ok: true, from: input.from, to: to, jd: input.jd, fig: fig, release: rel, leg: leg,
 	         summary: summarize(leg, rel, input.jd), toFig: toFig, arrival: toFig ? evaluateArrival(leg, toFig) : null };
+}
+
+// ---- an arrival from another world -----------------------------------------------
+//
+// It starts at Mars's sphere of influence (core/offworld.js) with the TRIM, a
+// burn there of at most TRIM_MAX in all on the prograde / radial / normal axes
+// about Mars, and falls to its pass by Mars. Where the pass is in the air the
+// AEROBRAKE (core/aerobrake.js) flies it through, and the ship flies on from
+// where it leaves the air: out on a long loop, back to space too fast, or, if
+// it never comes out, down into the atmosphere. The loop is flown ARRIVAL_LOOPS
+// times its two-body period, long enough to see where the Sun's pull takes its
+// next periapsis.
+export var OFFWORLD = "offworld";
+export var TRIM_MAX = 50;
+export var ARRIVAL_LOOPS = 1.8;
+
+// The size of a burn { pro, rad, nrm }, m/s.
+export function burnSize(b) { return Math.hypot(b.pro || 0, b.rad || 0, b.nrm || 0); }
+// The trim as flown: each axis a number, the whole burn no bigger than TRIM_MAX.
+export function capTrim(trim) {
+	var b = { pro: +((trim || {}).pro) || 0, rad: +((trim || {}).rad) || 0, nrm: +((trim || {}).nrm) || 0 };
+	var size = burnSize(b);
+	if (size > TRIM_MAX) { var k = TRIM_MAX / size; b.pro *= k; b.rad *= k; b.nrm *= k; }
+	return b;
+}
+function trimmed(arr, trim) { var b = capTrim(trim); return O.applyBurn(arr.r, arr.v, b.pro, b.nrm, b.rad); }
+
+// The ship's pass by Mars, flown from its trimmed state at the SOI. `arr`:
+// { r, v } there at jd. Returns null if the ship is not coming in, else
+// { t (s since the arrival), jd, height (aerobrake.js's passHeight, m),
+//   inAir, entry: { r, v } where it meets the top of the air (inAir only),
+//   near: { r, v } on the incoming path by the pass (the entry, or the lowest
+//   point of a pass above the air), leg (the flight to there, or past the pass
+//   for one above the air) }.
+export function arrivalPass(arr, jd, trim) {
+	var v0 = trimmed(arr, trim);
+	if (O.vDot(arr.r, v0) >= 0) { return null; }
+	var leg = buildIntegratedLeg("Mars", arr.r, v0, jd, LEG_OPTS), s = leg.samples;
+	if (leg.branch === "entry") {
+		var e = s[s.length - 1];
+		return { t: e.t, jd: jd + e.t / DAY, height: passHeight(e.r, e.v), inAir: true, entry: { r: e.r, v: e.v },
+		         near: { r: e.r, v: e.v }, leg: leg };
+	}
+	var k = 0;
+	for (var i = 1; i < s.length; i++) { if (O.vMag(s[i].r) < O.vMag(s[k].r)) { k = i; } }
+	return { t: s[k].t, jd: jd + s[k].t / DAY, height: passHeight(s[k].r, s[k].v), inAir: false, entry: null,
+	         near: { r: s[k].r, v: s[k].v }, leg: leg };
+}
+
+// One leg from several flown in turn, on one clock from the arrival: each
+// part's samples run from its own t = 0 and are shifted to follow the last.
+function joinParts(parts, jd) {
+	var samples = [], offset = 0, rmin = Infinity, rmax = 0;
+	parts.forEach(function (p, n) {
+		p.samples.forEach(function (s, k) {
+			if (n > 0 && k === 0) { return; }
+			samples.push({ r: s.r, v: s.v, t: s.t + offset });
+			var d = O.vMag(s.r);
+			rmin = Math.min(rmin, d); rmax = Math.max(rmax, d);
+		});
+		offset = samples[samples.length - 1].t;
+	});
+	return { kind: "integrated", body: "Mars", primary: "Mars", samples: samples, jde0: jd,
+	         duration: samples[samples.length - 1].t, rmin: rmin, rmax: rmax };
+}
+
+// The loop after the aerobrake, as flown: its apoapsis, and the periapsis it
+// comes back to. Returns { apo, apoT, peri, periT (m from Mars's centre, s
+// since the arrival), backInAir }: peri null when the flight ends first;
+// backInAir when the loop comes back down into the air.
+function loopAfter(leg, t0, backInAir) {
+	var a = leg.samples, apo = null, peri = null;
+	for (var i = 0; i < a.length; i++) {
+		if (a[i].t <= t0) { continue; }
+		var r = O.vMag(a[i].r);
+		if (!peri && (!apo || r > apo.r)) { apo = { r: r, t: a[i].t }; continue; }
+		if (apo && r < apo.r && (!peri || r < peri.r)) { peri = { r: r, t: a[i].t }; }
+		else if (peri && r > peri.r * 1.05) { break; }
+	}
+	return { apo: apo ? apo.r : null, apoT: apo ? apo.t : null,
+	         peri: peri ? peri.r : null, periT: peri ? peri.t : null, backInAir: backInAir };
+}
+
+// The offworld arrival as a flight. params.offworld: { r, v, jd, trim, tankFill,
+// storm, ship }. Returns computeFlight's shape with, in place of a release,
+//   trim      { burn, size } as flown
+//   pass      arrivalPass's result, without its leg or entry
+//   aerobrake aerobrake.js's flyPass result, with { loop (loopAfter), inCorridor }
+//             (null when the pass is above the air)
+//   summary   { outcome: "entry" | "orbit" | "escape", duration, falls, backInAir,
+//               periAlt, apoAlt, tilt } — the orbit after the pass
+function flyArrival(input, figs, to, toFig) {
+	var a = input.params && input.params.offworld;
+	if (!a || !a.r) { return { ok: false, diagnostic: { code: "no-arrival", message: "No offworld arrival has been received. Send one from the arrival leg of a mission to Mars in the Mission Planner (Send to Mars System Traffic).", values: {} } }; }
+	var jd = a.jd, trim = capTrim(a.trim), pass = arrivalPass(a, jd, trim);
+	if (!pass) { return { ok: false, diagnostic: { code: "not-inbound", message: "With this trim the ship is not coming in towards Mars.", values: {} } }; }
+	var parts = [pass.leg], aero = null, last = pass.leg, tExit = null;
+	if (pass.inAir) {
+		aero = flyPass(pass.entry, pass.jd, { ship: a.ship, tankFill: a.tankFill, storm: a.storm });
+		if (!aero.ok) { return { ok: false, diagnostic: { code: "no-shield", message: aero.reason, values: {} } }; }
+		parts.push({ samples: aero.samples });
+		if (aero.outcome !== "falls") {
+			tExit = pass.t + aero.t;
+			last = buildIntegratedLeg("Mars", aero.r, aero.v, jd + tExit / DAY, Object.assign({}, LEG_OPTS, { orbits: ARRIVAL_LOOPS }));
+			parts.push(last);
+		}
+	}
+	var leg = joinParts(parts, jd);
+	var falls = !!aero && aero.outcome === "falls";
+	leg.branch = falls ? "entry" : last.branch;
+	var s = { outcome: falls || leg.branch === "entry" ? "entry" : (leg.branch === "sun" ? "escape" : "orbit"),
+	          duration: leg.duration, falls: falls, backInAir: !falls && leg.branch === "entry" && !!aero };
+	var after = aero && !falls ? { r: aero.r, v: aero.v } : { r: pass.leg.samples[0].r, v: trimmed(a, trim) };
+	s.tilt = tiltToEquator(after.r, after.v);
+	if (aero && !falls) {
+		aero.loop = loopAfter(leg, tExit, s.backInAir);
+		var lp = aero.loop;
+		aero.inCorridor = lp.apo !== null && (lp.peri !== null || lp.backInAir)
+			&& lp.apo >= CORRIDOR_APO[0] && lp.apo <= CORRIDOR_APO[1];
+		s.apoAlt = lp.apo !== null ? lp.apo - R_MARS : null;
+		s.periAlt = lp.peri !== null ? lp.peri - R_MARS : (lp.backInAir ? ENTRY_ALT : null);
+	}
+	if (s.outcome === "escape") { s.vInf = last.vinfBody; }
+	var arrival = toFig ? evaluateArrival(leg, toFig, tExit !== null ? tExit : 0) : null;
+	return { ok: true, from: OFFWORLD, to: to, jd: jd, fig: null, leg: leg, summary: s, toFig: toFig, arrival: arrival,
+	         trim: { burn: trim, size: burnSize(trim) },
+	         pass: { t: pass.t, jd: pass.jd, height: pass.height, inAir: pass.inAir, near: pass.near }, aerobrake: aero,
+	         release: { r: a.r, v: trimmed(a, trim) } };
 }
 
 // Mars-centred state { r, v, jde } of the ship t seconds after release,

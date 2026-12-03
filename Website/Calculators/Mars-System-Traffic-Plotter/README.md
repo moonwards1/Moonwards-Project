@@ -3,8 +3,8 @@
 A to-scale 3-D view of the Mars system on a clock, for plotting cargo flights
 between the system's transport facilities: the Phobos skyhook, a hanging
 skyhook, a space elevator anchored off the equator and a surface mass driver
-on the equator. Flights stay inside the system; it exchanges nothing with the Mission
-Planner.
+on the equator. It takes in ships arriving from other worlds, sent by the
+Mission Planner, and brings them into the system through an aerobrake pass.
 
 **Built so far:** the scene and its clock — Mars turning, Phobos and Deimos on
 their orbits, the Sun — the three views, the POV buttons and click-to-follow;
@@ -13,8 +13,10 @@ either tether flown to its end: down to the air, round an orbit, or out of
 Mars's sphere of influence; the space elevator, with the limit it puts on the
 Phobos skyhook's top and its dodges of Deimos marked on the date sliders; and
 the hanging skyhook's timing against the Phobos tether and the elevator's,
-with the sidesteps that keep them apart marked on the date sliders. Each of
-the three can be left out of the design. The mass driver is listed folded in
+with the sidesteps that keep them apart marked on the date sliders; and an
+arrival from another world, trimmed at the edge of Mars's sphere of influence
+and flown through an aerobrake pass. Each of the three facilities can be left
+out of the design. The mass driver is listed folded in
 the sidebar; flights to and from the elevator come next. The ground model for
 the mass driver (terrain and the track profile) is in the core, not yet on the
 page.
@@ -74,6 +76,14 @@ counterweight at 47,610.5 km altitude, of the mass that holds it up three times 
   release flown to its end, and what the page reads off it. Pure.
 - `core/arrival.js` — a flight's closest pass to the destination skyhook's
   tether, and whether the ship is caught there. Pure.
+- `core/offworld.js` — `readArrival`: takes in an arrival from another world
+  and decides whether this page can fly it. Pure.
+- `core/atmosphere.js` — Mars's air: its density by height, season and dust
+  storm. Pure.
+- `core/aerobrake.js` — `flyPass`: an arrival's pass through the air, and the
+  corridor of pass heights. Pure.
+- `core/entry-trim.js` — `solveTrim`: Aim, the trim that puts the aerobrake
+  loop where it should be. Pure.
 - `core/view-frames.js` — `viewBasis(kind, jd)` and `toView`: the axes the view
   is drawn in. Pure.
 - `core/terrain.js` — ground heights from the terrain files: loads the
@@ -535,7 +545,7 @@ at its **closest pass** to that tether (`core/arrival.js`):
 
     x     = r . u
     miss  = | r - r_point |
-    trim  = | v - v_point |
+    catch trim = | v - v_point |
 
 - `r`, `v` — the ship's position and velocity from Mars's centre
 - `u` — unit vector out along the destination's tether at that instant
@@ -544,7 +554,7 @@ at its **closest pass** to that tether (`core/arrival.js`):
 
 The closest pass is the least `miss` of the whole flight; where Mars lies
 between the ship and the tether at that moment, the page says so. The ship is
-caught if `miss` is within 1 km and `trim` is no more than 800 m/s, the most a
+caught if `miss` is within 1 km and the **catch trim** is no more than 800 m/s, the most a
 catcher moving along the tether absorbs. The pass is marked in green, and
 **Pin**, at the end of the Flight slider's line, keeps the ship
 there. Nothing yet searches for a release that ends in a catch.
@@ -566,6 +576,117 @@ linear in time on both axes, so a fast pass close to Mars gets no more of it
 than any other stretch of the same length in time. **Pin** keeps
 the ship at that pass instead, wherever it falls; moving the slider lets go.
 In a turning view the path is drawn as that view sees it.
+
+## Offworld arrivals
+
+The Mission Planner's **Send to Mars System Traffic**, on the arrival leg of a
+mission to Mars, hands over a `ship-state` packet, `frame: "body:Mars"`: the
+ship's position and velocity relative to Mars where it crosses into Mars's
+sphere of influence, and the date. It arrives in the browser's mailbox, or
+with the `#pkt=` link the Mission Planner offers. **Offworld arrival** is
+always on the Flight card's From list. The **Offworld arrival** card shows
+what was received, or why it was refused, and **Fly this arrival** (or
+choosing it as From) flies it. The arrival brings its own date, so the date bar shows
+it and stands still. A flight saved from an arrival keeps the packet with it.
+
+`core/offworld.js` refuses an arrival that is not relative to Mars, not coming
+in across the sphere of influence, or dated outside this page's clock (2080 to
+2085). It also refuses one whose pass, flown under Mars, its bulge and the Sun
+with no air, is not already aimed at the air:
+
+$$|h_p - 40\ \text{km}| \le 1{,}000\ \text{km}$$
+
+- $h_p$ — the pass height: the lowest the ship would come with no air, km
+  above Mars's mean radius
+
+The trim is the one burn the arrival makes, where it is handed over, on the
+prograde, radial and normal axes about Mars, up to 50 m/s in all
+(`TRIM_MAX`). It fine-tunes the pass; it is not there to turn a ship that was
+going somewhere else.
+
+### The pass
+
+The ship is flown from the top of the air (125 km) step by step (RK4, 0.5 s)
+until it climbs back out or comes down to the ground
+(`Shared/math-utils.js`'s `atmosphericPass`):
+
+$$\frac{d\mathbf v}{dt} = -\frac{GM\,\mathbf r}{|\mathbf r|^3} + \mathbf a_{J_2}(\mathbf r) - \frac{\rho\,|\mathbf u|\,\mathbf u}{2\beta}, \qquad \mathbf u = \mathbf v - \boldsymbol\omega \times \mathbf r$$
+
+- $\mathbf r, \mathbf v$ — the ship's position and velocity relative to Mars's centre
+- $GM$ — Mars's, $4.282837\times10^{13}\ \text{m}^3/\text{s}^2$
+- $\mathbf a_{J_2}$ — the extra pull of Mars's equatorial bulge
+- $\rho$ — the air's density at the ship, kg/m³ (below)
+- $\mathbf u$ — the ship's velocity through the air, which turns with Mars
+- $\boldsymbol\omega$ — Mars's spin, about its real pole on the date
+- $\beta = m / (C_D A)$ — the ship's ballistic coefficient, from the
+  workbench's standard freighter (`Shared/ships.js`) with its tanks as set on
+  the Offworld arrival card: 323 kg/m² for the starting freighter at 20% full
+
+Once out of the air the flight goes on under Mars, its bulge and the Sun, as
+any other flight here does, for 1.8 orbits of the loop it was left on. Bound
+for a skyhook, the catch is judged from when the ship leaves the air.
+
+### Mars's air
+
+$$\rho(h, L_s, \text{storm}) = \rho_\text{ref}(h)\; R(h)^{\,s(L_s)/2}\; (\text{storm} ? 1.9 : 1)$$
+
+- $\rho_\text{ref}(h)$ — the COSPAR Mars reference atmosphere (Pitts et al.
+  1990, tabulated in Justus & Braun 2007, Table 5.1.1), interpolated in
+  $\ln\rho$
+- $R(h)$ — the ratio of the year's densest to thinnest air at that height:
+  3, 5, 7, 13 and 20 at 70, 85, 100, 110 and 120 km (SPICAM on Mars Express,
+  Forget et al. 2009), easing down to 1.3 at the ground, the swing of Mars's
+  surface pressure through the year (Viking landers)
+- $s(L_s)$ — where the season stands between thinnest ($-1$, at
+  $L_s = 90°$) and densest ($+1$, at $L_s = 251°$, just after perihelion),
+  a half-cosine each way between them
+- $L_s$ — the Sun's longitude along Mars's year (`Shared/mars-ephemeris.js`)
+  on the date of the pass
+- storm — the **A global dust storm is under way** tick: a global storm
+  warms the lower air and lifts the whole column, making the air at a given
+  height about 1.9 times as dense (MAVEN IUVS at 110 km in the 2018 storm,
+  Chaufray et al. 2020). Global storms come in some years and not others, so
+  it is the user's call.
+
+### Heating and the shield
+
+$$\dot q = 7.207\times10^{4}\; \rho^{0.47}\; R_n^{-0.54}\; \left(\frac{V}{1\ \text{km/s}}\right)^{3.5}\ \ \text{W/m}^2$$
+
+- $\dot q$ — convective heat flux at the stagnation point
+- $R_n$ — the nose radius, taken as half the shield's diameter, m
+- $V$ — the speed through the air
+
+(West & Brandis 2020, Eq. 4, for CO₂ air.) The heat load $Q$ is $\dot q$
+summed over the pass. The radiative heating from the shock layer is not
+counted: the published correlations cover nose radii of 1 to 20 m and speeds
+up to 8 km/s, and the freighter's shield is 400 m across. The shield needed is
+the Earth–Moon Traffic Plotter's rule:
+
+$$m_\text{shield} = 2.5\, \frac{Q}{Q^*}\, \frac{\pi D^2}{4}$$
+
+- $Q^*$ — heat of ablation, 15 MJ/kg
+- $D$ — the shield's diameter, m
+
+A ship with no shield cannot make the pass.
+
+### The corridor and Aim
+
+A pass is in the **corridor** when it leaves the ship on a loop whose
+apoapsis, as flown with the Sun's pull, is 400,000 to 570,000 km from Mars's
+centre (`CORRIDOR_APO`), and the loop comes back to a periapsis. A shallower
+pass leaves Mars; a deeper one makes a shorter loop, or falls. For the
+starting freighter the corridor lies about 30 to 51 km up, depending on the
+arrival's speed, the season and dust, and is only tens of metres of pass
+height wide. The Aerobrake card gives its pass heights for the arrival as
+trimmed, on Mars's pull alone.
+
+**Aim at the corridor** (`core/entry-trim.js`) changes the trim as little as
+it can, along the direction that moves the pass height most per m/s, so the
+loop reaches out to 540,000 km (`AIM_APO`) as flown: first by the secant
+method on the two-body pass height, then by bracketing the flown apoapsis
+itself, since far out the Sun stretches or shortens the loop. The Sun can also
+lift the loop's next periapsis out of the air or bring it back into it, by
+thousands of km, depending on how the loop lies to the Sun.
 
 ## Pointing at the scene
 
@@ -606,12 +727,16 @@ flight also records its release as an instant and as where the departure
 skyhook stands (`alignment`): the east longitude its centre is over and, bound
 for the other skyhook, the angle round Mars's pole from one centre to the
 other, so a scenario can later fly the same route each time that comes round.
+A flight from an arrival from another world keeps the arrival's packet, its
+trim, its tanks and the dust-storm tick; opening it reads the packet again, as
+a fresh arrival is read.
 
 ## Dependencies
 
 `Shared/` (orbit, math-utils, mars-ephemeris, body-profiles, materials,
-body-leg, meridian-tether, radial-tether, the `sim/` scene kit, and `exchange` and
-`flight-save` for links and saved flights),
+body-leg, meridian-tether, radial-tether, ships, the `sim/` scene kit with its
+vector editor, and `exchange` and `flight-save` for arrivals, links and saved
+flights),
 `Calculators/Hanging-skyhooks/skyhookModel.js` (the hanging skyhook's masses),
 `Calculators/Mars-Elevator/marsElevatorModel.js` (the space elevator), `MissionPlanner/scene-frames.js` (the star field) and,
 through `Shared/workbench-link.js`, `Home/design-model.js` (the workbench's

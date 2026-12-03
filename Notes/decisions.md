@@ -282,6 +282,18 @@ Why: the exit leaves only just below escape, so the loop is extremely sensitive 
 
 An arrival is accepted, and Aim solves the entry trim, on the pass as flown (Earth + Moon + Sun), never the two-body conic: from the SOI edge the Sun and the Moon move the pass by hundreds to thousands of kilometres.
 
+### Mars System Traffic: an offworld arrival's aerobrake pass is integrated through the air
+
+`core/aerobrake.js`, `Shared/math-utils.js`'s `atmosphericPass`. The pass is flown step by step with drag ρ|u|u/(2β) through air turning with Mars, plus J2. It is not an instant shed. The density is `core/atmosphere.js`: COSPAR reference × the Forget et al. 2009 seasonal ratio R(h)^(s(Ls)/2) × 1.9 when the user ticks a global dust storm. The storm is the user's call, never guessed from the date. Heating is convective only (West & Brandis 2020); radiative heating isn't counted. The corridor is a flown loop apoapsis of 400,000–570,000 km that comes back to a periapsis, and Aim targets 540,000 km as flown.
+
+Why: Mars's density changes by up to ×20 with the season, and its scale height changes with height. A single-exponential instant shed anchored on one reference pass can't carry that.
+
+Shared with Earth–Moon Traffic, and to be kept the same in both:
+
+- The trim is at most 50 m/s.
+- An arrival is accepted when its flown pass lies within 1,000 km of the corridor's nominal height.
+- "Trim" is the approach burn; "catch trim" is the relative speed at a tether catch.
+
 ### Traffic plotters: a saved flight holds inputs, never results
 
 A saved flight (list, `#flight=` link or file; `Shared/flight-save.js`) holds what was set — full facility settings, not changes from defaults — and the page works the rest out again on load. Results computed under an older version would stand beside physics that has since changed; settings stored as changes from defaults would quietly become a different flight when a default moves. A Target solution is saved as the release it found and opens in Free, so it reproduces even if the solver changes. Anything a page works out only on request is stored as that request (the Mars hanging skyhook's sidesteps: worked out again on load). A local flight also records its release alignment (Earth–Moon: the departure tether's angle to its partner body; Mars: the ground longitude under the departure centre and the angle to the destination skyhook), the key a scenario will repeat the route on; an offworld arrival keeps its Mission Planner packet. Each plotter stamps its own format number, and a page refuses a newer one rather than guessing.

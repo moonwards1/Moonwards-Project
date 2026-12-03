@@ -337,3 +337,26 @@ select:disabled { color: #8b94a7; }
 	background: #131826; color: #cfd6e4; border: 1px solid #2a3142; border-radius: 5px;
 }
 .mst-dialog-btnrow .mst-btn.mst-big { background: #1a2740; border-color: #3a5a94; color: #e6ebf4; }
+
+/* The trim editor on the Arrival card (Shared/sim/vector-editor.js). */
+.mst-trim-burn { margin-top: 8px; position: relative; }
+.sst-vec-controls { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; }
+.sst-vec-zoomlabel { font-size: 11px; color: #8b94a7; margin-right: 2px; }
+.sst-vec-spacer { flex: 1; }
+.sst-vec-btn {
+	background: #1c2540; border: 1px solid #31406a; color: #aecdf3;
+	border-radius: 5px; width: 22px; height: 20px; padding: 0; line-height: 1;
+	font: inherit; font-size: 11px; cursor: pointer;
+}
+.sst-vec-btn:hover { background: #233054; }
+.sst-vec-pangroup { display: flex; border-radius: 5px; overflow: hidden; }
+.sst-vec-pangroup .sst-vec-btn { border-radius: 0; }
+.sst-vec-pangroup-v { position: absolute; top: 24px; right: 0; flex-direction: column; z-index: 2; }
+.sst-vec-pangroup-v .sst-vec-btn { height: 20px; }
+.sst-vec-pangroup-v .sst-vec-btn:first-child { border-bottom: none; }
+.sst-vec-pangroup-h .sst-vec-btn:first-child { border-right: none; }
+.sst-vecwidget { width: 100%; height: auto; display: block; margin: 2px 0; touch-action: none; cursor: crosshair; user-select: none; }
+.sst-vec-nums { display: flex; gap: 6px; margin-top: 2px; }
+.sst-vec-num { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; flex: 1; min-width: 0; font-size: 11px; font-weight: 600; }
+.sst-vec-num span { color: #cfd6e4; white-space: nowrap; }
+.sst-vec-num input { width: 100%; min-width: 0; font-weight: 400; color-scheme: dark; }

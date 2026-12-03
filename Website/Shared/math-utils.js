@@ -383,6 +383,88 @@ export const OrbitalMath = {
 			return 1.7415e-4 * Math.sqrt(rho / noseRadius) * v * v * v;
 		},
 
+		// Stagnation-point convective heat flux (W/m^2) in Mars's CO2 air, West &
+		// Brandis 2020 (J. Spacecraft & Rockets 57(2), Eq. 4), fitted to CFD over
+		// 2-8 km/s, rho 1e-5 to 1e-3 kg/m^3 and nose radii 1-20 m:
+		//     q [W/cm^2] = 7.207 rho^0.47 Rn^-0.54 V^3.5,  V in km/s
+		// Convective only: radiative heating is a separate term.
+		marsConvectiveHeatFlux: function (rho, v, noseRadius) {
+			if (!(rho > 0)) { return 0; }
+			return 7.207e4 * Math.pow(rho, 0.47) * Math.pow(noseRadius, -0.54) * Math.pow(v / 1e3, 3.5);
+		},
+
+		// A pass through an atmosphere, integrated step by step (RK4):
+		//
+		//     dv/dt = -GM r / |r|^3  +  a_extra(r, t)  -  rho(r, t) |u| u / (2 beta)
+		//     u     = v - v_air(r, t)          the ship's motion against the air
+		//
+		// from (r, v) at the top of the air until the ship climbs back out through
+		// `topRadius` ("exit") or comes down to `floorRadius`, or is still in the
+		// air after `maxTime` s ("falls"). Along the way it keeps the peak drag
+		// deceleration (m/s^2), the peak dynamic pressure rho u^2 / 2 (Pa), the
+		// peak stagnation heat flux heatFlux(rho, |u|, noseRadius) (W/m^2) and its
+		// integral, the heat load (J/m^2), the lowest radius, and samples every
+		// `sampleEvery` s.
+		//
+		// opts: { GM, r, v, beta (kg/m^2), density(r, t) -> kg/m^3,
+		//         airVelocity(r, t) -> m/s (optional: still air), extraAccel(r, t)
+		//         (optional), heatFlux(rho, u, Rn) (optional), noseRadius,
+		//         topRadius, floorRadius, dt (s, default 0.5), maxTime (s, default
+		//         4 h), sampleEvery (s, default 5) }
+		// Returns { outcome, r, v, t, samples: [{ r, v, t }], rMin, peakDecel,
+		//           peakQ, peakHeatFlux, heatLoad, dragDv (m/s, the integral of
+		//           the drag deceleration) }.
+		atmosphericPass: function (opts) {
+			var O = OrbitalMath, GM = opts.GM, beta = opts.beta;
+			var dt = opts.dt || 0.5, maxTime = opts.maxTime || 4 * 3600, every = opts.sampleEvery || 5;
+			var still = [0, 0, 0];
+			function air(r, t) { return opts.airVelocity ? opts.airVelocity(r, t) : still; }
+			function drag(r, v, t) {
+				var rho = opts.density(r, t);
+				if (!(rho > 0)) { return { a: [0, 0, 0], rho: 0, u: 0 }; }
+				var u = O.vSub(v, air(r, t)), um = O.vMag(u);
+				return { a: O.vScale(u, -rho * um / (2 * beta)), rho: rho, u: um };
+			}
+			function accel(r, v, t) {
+				var d = O.vMag(r), g = O.vScale(r, -GM / (d * d * d));
+				if (opts.extraAccel) { g = O.vAdd(g, opts.extraAccel(r, t)); }
+				return O.vAdd(g, drag(r, v, t).a);
+			}
+			var r = opts.r.slice(), v = opts.v.slice(), t = 0, next = every;
+			var samples = [{ r: r.slice(), v: v.slice(), t: 0 }];
+			var out = { rMin: O.vMag(r), peakDecel: 0, peakQ: 0, peakHeatFlux: 0, heatLoad: 0, dragDv: 0 };
+			function note(rr, vv, tt, w) {
+				var d = drag(rr, vv, tt), am = d.rho * d.u * d.u / (2 * beta);
+				var q = opts.heatFlux && d.rho > 0 ? opts.heatFlux(d.rho, d.u, opts.noseRadius) : 0;
+				out.peakDecel = Math.max(out.peakDecel, am);
+				out.peakQ = Math.max(out.peakQ, d.rho * d.u * d.u / 2);
+				out.peakHeatFlux = Math.max(out.peakHeatFlux, q);
+				out.heatLoad += w * q; out.dragDv += w * am;
+			}
+			note(r, v, t, dt / 2);
+			var outcome = "falls";
+			while (t < maxTime) {
+				var k1v = accel(r, v, t), k1r = v;
+				var r2 = O.vAdd(r, O.vScale(k1r, dt / 2)), v2 = O.vAdd(v, O.vScale(k1v, dt / 2));
+				var k2v = accel(r2, v2, t + dt / 2), k2r = v2;
+				var r3 = O.vAdd(r, O.vScale(k2r, dt / 2)), v3 = O.vAdd(v, O.vScale(k2v, dt / 2));
+				var k3v = accel(r3, v3, t + dt / 2), k3r = v3;
+				var r4 = O.vAdd(r, O.vScale(k3r, dt)), v4 = O.vAdd(v, O.vScale(k3v, dt));
+				var k4v = accel(r4, v4, t + dt), k4r = v4;
+				r = O.vAdd(r, O.vScale(O.vAdd(O.vAdd(k1r, O.vScale(k2r, 2)), O.vAdd(O.vScale(k3r, 2), k4r)), dt / 6));
+				v = O.vAdd(v, O.vScale(O.vAdd(O.vAdd(k1v, O.vScale(k2v, 2)), O.vAdd(O.vScale(k3v, 2), k4v)), dt / 6));
+				t += dt;
+				var d = O.vMag(r);
+				out.rMin = Math.min(out.rMin, d);
+				note(r, v, t, dt);
+				if (t >= next) { samples.push({ r: r.slice(), v: v.slice(), t: t }); next += every; }
+				if (d <= opts.floorRadius) { break; }
+				if (d >= opts.topRadius && O.vDot(r, v) > 0) { outcome = "exit"; break; }
+			}
+			if (samples[samples.length - 1].t !== t) { samples.push({ r: r.slice(), v: v.slice(), t: t }); }
+			return Object.assign(out, { outcome: outcome, r: r, v: v, t: t, samples: samples });
+		},
+
 		// ---- 3D vectors (plain [x,y,z] arrays) --------------------------------
 		vAdd:   function (a, b) { return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; },
 		vSub:   function (a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; },

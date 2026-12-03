@@ -796,3 +796,51 @@ test("nodeAtLocalTime: 12 h faces the Sun, 18 h a quarter turn on the way the bo
 	assert.ok(Math.abs(O.vDot(dusk, sEq)) < 1e-12, "square to the Sun");
 	assert.ok(O.vDot(O.vCross(sEq, dusk), pole) > 1 - 1e-12, "on the way the body spins");
 });
+
+// ---- atmosphericPass ------------------------------------------------------------
+// A ship on a hyperbola about a body of radius R, put at radius r0 on its way
+// in to a periapsis at rp: returns its { r, v }.
+function inbound(GM, rp, vInf, r0) {
+	var vp = Math.sqrt(vInf * vInf + 2 * GM / rp), h = rp * vp;
+	var e = rp * vp * vp / GM - 1, p = h * h / GM;
+	var nu = -Math.acos((p / r0 - 1) / e);
+	var vr = GM / h * e * Math.sin(nu), vt = h / r0;
+	return { r: [r0 * Math.cos(nu), r0 * Math.sin(nu), 0],
+	         v: [vr * Math.cos(nu) - vt * Math.sin(nu), vr * Math.sin(nu) + vt * Math.cos(nu), 0] };
+}
+
+test("atmosphericPass: with no air it is a coast, and comes out on the orbit it went in on", function () {
+	var GM = 3.986004418e14, R = 6371e3, top = R + 120e3;
+	var s = inbound(GM, R + 70e3, 3000, top);
+	var p = O.atmosphericPass({ GM: GM, r: s.r, v: s.v, beta: 300, density: function () { return 0; },
+		topRadius: top, floorRadius: R });
+	assert.equal(p.outcome, "exit");
+	var e0 = O.vMag(s.v) ** 2 / 2 - GM / O.vMag(s.r), e1 = O.vMag(p.v) ** 2 / 2 - GM / O.vMag(p.r);
+	assert.ok(Math.abs(e1 - e0) < 1e-3 * Math.abs(e0), "energy kept");
+	assert.ok(Math.abs(p.rMin - (R + 70e3)) < 50, "periapsis as the conic has it");
+	assert.equal(p.dragDv, 0);
+	assert.equal(p.heatLoad, 0);
+});
+
+test("atmosphericPass: a light grazing pass sheds what the grazing-aerobrake formula says", function () {
+	// The grazing formula (grazingPeriapsisDensity) holds where little speed is
+	// shed: Earth, v_inf 3 km/s, an exponential atmosphere.
+	var GM = 3.986004418e14, R = 6371e3, H = 7200, rho0 = 1.225, beta = 300, hp = 88e3;
+	var s = inbound(GM, R + hp, 3000, R + 150e3);
+	var p = O.atmosphericPass({ GM: GM, r: s.r, v: s.v, beta: beta,
+		density: function (r) { return rho0 * Math.exp(-(O.vMag(r) - R) / H); },
+		topRadius: R + 150e3, floorRadius: R });
+	assert.equal(p.outcome, "exit");
+	var vp = Math.sqrt(9e6 + 2 * GM / (R + hp)), rhoP = rho0 * Math.exp(-hp / H);
+	var I = O.grazingPathScale(GM, R + hp, vp, H), dv = 0;
+	for (var i = 0; i < 20; i++) { dv = rhoP * I * Math.sqrt(vp * (vp - dv)) / (2 * beta); }
+	assert.ok(p.dragDv > 50 && p.dragDv < 0.1 * vp, "a light pass: " + p.dragDv.toFixed(1) + " m/s");
+	assert.ok(Math.abs(p.dragDv - dv) / dv < 0.1, "integrated " + p.dragDv.toFixed(1) + " vs formula " + dv.toFixed(1));
+});
+
+test("marsConvectiveHeatFlux: West & Brandis 2020 Eq. 4, in W/m^2", function () {
+	// 7.207 * (1e-4)^0.47 * 1^-0.54 * 6^3.5 W/cm^2
+	var want = 7.207 * Math.pow(1e-4, 0.47) * Math.pow(6, 3.5) * 1e4;
+	assert.ok(Math.abs(O.marsConvectiveHeatFlux(1e-4, 6000, 1) - want) < 1e-9 * want);
+	assert.equal(O.marsConvectiveHeatFlux(0, 6000, 1), 0);
+});

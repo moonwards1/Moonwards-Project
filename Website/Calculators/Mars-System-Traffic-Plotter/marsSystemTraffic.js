@@ -13,7 +13,11 @@
  * Phobos tether, with the sidesteps that keep them apart marked on the date
  * sliders; and the space elevator, with the limit it puts on the Phobos
  * skyhook's top and its dodges of Deimos marked on the date sliders. The mass
- * driver is listed in the sidebar and comes next.
+ * driver is listed in the sidebar and comes next. A ship arriving from
+ * another world, sent by the Mission Planner, is flown in from Mars's sphere of
+ * influence: trimmed there, through the air on its aerobrake pass, and out on
+ * the loop that leaves it (core/offworld.js, core/aerobrake.js,
+ * core/entry-trim.js).
  *
  * SAVED FLIGHTS (Shared/sim/save-panel.js) are kept in a list in the
  * browser, put in a link or a file, and brought back from one. A saved flight
@@ -49,8 +53,15 @@ import { HANGING_DEFAULTS, RATIOS, DAY_RATIOS, resonantComAlt } from "./core/han
 import { DEFAULT_LIMIT, bestStartAngle, needsTiming, workOutSidesteps,
          timingGuidance, elevatorGuidance } from "./core/clearance.js";
 import { ELEVATOR_DEFAULTS, ELEVATOR_MATERIALS, KEEP_CLEAR, DODGE, TRAFFIC, elevatorAt } from "./core/elevator.js";
-import { computeFlight, flightStateAt, groundRelative, SURFACE } from "./core/flight.js";
+import { computeFlight, flightStateAt, groundRelative, SURFACE, OFFWORLD, TRIM_MAX } from "./core/flight.js";
 import { CATCH_SPEED_LIMIT } from "./core/arrival.js";
+import { readArrival, OFFWORLD_TARGET, ACCEPT_WITHIN, CORRIDOR_ALT } from "./core/offworld.js";
+import { solveTrim } from "./core/entry-trim.js";
+import { TANK_FILL, CORRIDOR_APO, AIM_APO, corridorHeights } from "./core/aerobrake.js";
+import { STORM_FACTOR } from "./core/atmosphere.js";
+import { Exchange } from "../../Shared/exchange.js";
+import { buildVectorEditor } from "../../Shared/sim/vector-editor.js";
+import { createFleet, entryMass } from "../../Shared/ships.js";
 import { buildMarsScene, R_STATIONARY, SOI_MARS, U } from "./scene.js";
 import { buildOverlay } from "./overlay.js";
 import { createSavePanel } from "../../Shared/sim/save-panel.js";
@@ -93,13 +104,20 @@ var state = {
 	follow: "Mars",                    // what the camera stays on: a body's name, "ship", "<facility>:<marker>", or null
 	pov: "system",
 	view: "sun",                       // core/view-frames.js: "sun" | "surface" | "phobos"
-	from: PHOBOS,                      // the skyhook the ship is let go from
+	from: PHOBOS,                      // the skyhook the ship is let go from, or OFFWORLD for an arrival from another world
 	to: SURFACE,                       // where it is bound: SURFACE, or the other skyhook's id
 	params: {},                        // facility id -> its params (m)
 	included: {},                      // facility id -> in the design?
 	limit: DEFAULT_LIMIT,              // the least clearance allowed between the hanging tether and another, m
-	open: {}                           // facility id -> card unfolded?
+	open: {},                          // facility id -> card unfolded?
+	arrivalIn: null,                   // the last arrival received: core/offworld.js's readArrival result
+	arrivalPacket: null                // the packet it came in, kept with a saved flight
 };
+// The arrival from another world: where and when it crosses into Mars's sphere
+// of influence (once one is received), its trim, its tanks and the air.
+state.params[OFFWORLD] = { trim: { pro: 0, rad: 0, nrm: 0 }, tankFill: TANK_FILL, storm: false };
+state.open[OFFWORLD] = true;
+state.open.aerobrake = true;
 state.params[PHOBOS] = Object.assign({}, FACILITIES[PHOBOS].defaults);
 state.params[HANGING] = Object.assign({}, HANGING_DEFAULTS);
 state.params[ELEVATOR] = Object.assign({}, ELEVATOR_DEFAULTS);
@@ -129,6 +147,7 @@ var showFac = $("mst-show-facilities"), showTraj = $("mst-show-traj");
 
 // ---- time -----------------------------------------------------------------------
 function releaseJd() {
+	if (state.from === OFFWORLD) { return haveArrival() ? state.params[OFFWORLD].jd : state.jd; }
 	var fig = figs[state.from];
 	return state.jd + (fig && fig.ok ? state.relFrac * fig.period / DAY : 0);
 }
@@ -138,8 +157,21 @@ function designParams() {
 	p[PHOBOS] = state.included[PHOBOS] ? state.params[PHOBOS] : null;
 	p[HANGING] = state.included[HANGING] ? state.params[HANGING] : null;
 	p[ELEVATOR] = state.included[ELEVATOR] ? state.params[ELEVATOR] : null;
+	var a = state.params[OFFWORLD];
+	p[OFFWORLD] = a.r ? Object.assign({}, a, { ship: savedFreighter().ship }) : null;
 	return p;
 }
+// The ship that makes an arrival's pass: the standard freighter of the design
+// saved on the home page's workbench, or the workbench's starting freighter.
+function savedFreighter() {
+	try {
+		var d = JSON.parse(localStorage.getItem("mw-design"));
+		if (d && d.ships) { return { ship: createFleet(d.ships).standard("freighter"), saved: true }; }
+	} catch (e) { /* no saved design, or storage blocked */ }
+	return { ship: createFleet().standard("freighter"), saved: false };
+}
+// Whether an arrival from another world has been received and can be flown.
+function haveArrival() { return !!(state.arrivalIn && state.arrivalIn.ok && state.params[OFFWORLD].r); }
 // Every facility's figures. A change to anything the hanging skyhook's timing
 // rests on starts that timing afresh: its place round its orbit at the start
 // of the clock is the one that keeps its first passes widest of the Phobos
@@ -471,7 +503,7 @@ function releaseSection(parent, id, prefix, r) {
 	r.arrPass = readout(arr, "The ship's closest pass");
 	r.arrMiss = readout(arr, "It passes the tether by");
 	r.arrPoint = readout(arr, "Nearest point of the tether");
-	r.arrTrim = readout(arr, "Its motion relative to that point");
+	r.arrTrim = readout(arr, "Catch trim: its motion relative to that point");
 	r.arrCatch = readout(arr, "Caught");
 }
 // Whether, and why not, a ship is caught at its closest pass (core/arrival.js).
@@ -495,7 +527,7 @@ function fillRelease(id, r, opts) {
 	r.arrPass.textContent = a ? "T+ " + span(a.t) + " · " + dateTime(a.jd) : "—";
 	r.arrMiss.textContent = a ? (a.met ? "meets it" : distText(a.miss)) : "—";
 	r.arrPoint.textContent = a ? km(a.altitude) + " up · " + speed(a.pointSpeed) : "—";
-	r.arrTrim.textContent = a ? speed(a.trim) : "—";
+	r.arrTrim.textContent = a ? speed(a.catchTrim) : "—";
 	r.arrCatch.textContent = a ? catchText(a) : "—";
 	if (!(dep && fig && fig.ok)) { return; }
 	var deg = releasePhase(fig, releaseJd()) * 180 / Math.PI;
@@ -818,6 +850,206 @@ function syncCards() {
 	hookCard.el.classList.toggle("mst-open", !!state.open[PHOBOS]);
 	hangCard.el.classList.toggle("mst-open", !!state.open[HANGING]);
 	elevCard.el.classList.toggle("mst-open", !!state.open[ELEVATOR]);
+	arrCard.el.classList.toggle("mst-open", !!state.open[OFFWORLD]);
+	abCard.el.classList.toggle("mst-open", !!state.open.aerobrake);
+}
+
+// ---- an arrival from another world ---------------------------------------------------------
+// The Offworld arrival card: what the Mission Planner sent, whether the plotter can take
+// it, and, while it is flown, the trim at the edge of Mars's sphere of
+// influence that sets its pass, the arrival's tanks and the air it meets.
+var arrCard = null;
+function buildArrivalCard() {
+	var c = cardShell("Offworld arrival", "None received"), r = {};
+	c.head.addEventListener("click", function () { state.open[OFFWORLD] = !state.open[OFFWORLD]; syncCards(); });
+	r.sub = c.head.querySelector(".mst-card-sub");
+	r.error = c.body.appendChild(el("div", "mst-error"));
+	var ro = c.body.appendChild(el("div", "mst-readouts"));
+	r.date = readout(ro, "Crosses into Mars's sphere of influence");
+	r.dist = readout(ro, "Distance from Mars");
+	r.speed = readout(ro, "Speed relative to Mars");
+	r.vInf = readout(ro, "v∞ arriving");
+	r.passSent = readout(ro, "Pass as sent, before any trim");
+	r.fly = c.body.appendChild(el("button", "mst-action", "Fly this arrival"));
+	r.fly.type = "button";
+	r.fly.addEventListener("click", function () { selectFrom(OFFWORLD); });
+
+	var t = r.trimBox = c.body.appendChild(el("div"));
+	t.appendChild(el("div", "mst-subhead", "Trim"));
+	r.trimHost = t.appendChild(el("div", "mst-trim-burn"));
+	var tro = t.appendChild(el("div", "mst-readouts"));
+	r.trimSize = readout(tro, "Trim, in all (up to " + TRIM_MAX + " m/s)");
+	r.passNow = readout(tro, "Pass as flown");
+	var pair = t.appendChild(el("div", "mst-fieldpair"));
+	r.tankFill = numberField(pair, "mst-tank-fill", "Freighter's tanks (% full)", function (v) {
+		if (isFinite(v)) { state.params[OFFWORLD].tankFill = Math.max(0, Math.min(100, v)) / 100; aimNote = ""; refresh(); }
+	});
+	var stormRow = t.appendChild(el("div", "mst-row"));
+	r.storm = checkBox(stormRow, "mst-dust-storm", "A global dust storm is under way", function (on) {
+		state.params[OFFWORLD].storm = on; aimNote = ""; refresh();
+	});
+	r.storm.closest("label").title = "A global dust storm warms the lower air and lifts the whole column: the air at a given height is "
+		+ STORM_FACTOR + " times as dense (MAVEN, 2018 storm). Global storms come in some years and not others.";
+	var act = t.appendChild(el("div", "mst-row"));
+	r.aim = act.appendChild(el("button", "mst-action", "Aim at the corridor"));
+	r.aim.type = "button";
+	r.aim.title = "Change the trim as little as it takes to bring the pass to the height that leaves the ship on a loop out to "
+		+ km(AIM_APO) + " from Mars's centre, as flown with the Sun's pull. Fine-tune the trim from there to choose the loop.";
+	r.aim.addEventListener("click", aimTrim);
+	r.aimNote = t.appendChild(el("div", "mst-guide"));
+	c.body.appendChild(el("div", "mst-muted", "Sent from the Mission Planner (Send to Mars System Traffic, on the arrival leg of a "
+		+ "mission to Mars). The ship is taken where it enters Mars's sphere of influence, on its own date, which has to fall "
+		+ "on this plotter's clock (2080 to 2085). Its pass has to be within " + km(ACCEPT_WITHIN) + " of the aerobrake "
+		+ "corridor (" + km(CORRIDOR_ALT) + " up) already: the trim fine-tunes it, up to " + TRIM_MAX + " m/s in all, on "
+		+ "the prograde, radial and normal axes about Mars."));
+	arrCard = { el: c.el, refs: r, badge: c.badge };
+}
+function fillArrivalCard() {
+	var r = arrCard.refs, a = state.arrivalIn, p = state.params[OFFWORLD], flying = state.from === OFFWORLD;
+	arrCard.badge.textContent = flying ? "start" : "";
+	arrCard.badge.className = "mst-badge" + (flying ? " mst-badge-departure" : "");
+	r.error.textContent = a && !a.ok ? a.reason : "";
+	r.fly.hidden = !haveArrival() || flying;
+	r.trimBox.style.display = flying && haveArrival() ? "" : "none";
+	var rows = ["date", "dist", "speed", "vInf", "passSent"];
+	if (!a || !a.ok) {
+		r.sub.textContent = a ? "Refused" : "None received";
+		rows.forEach(function (k) { r[k].textContent = "—"; });
+		if (a && a.pass && a.pass.periAlt != null) { r.passSent.textContent = passText(a.pass.periAlt); }
+		return;
+	}
+	r.sub.textContent = a.label;
+	r.date.textContent = dateTime(a.jd);
+	r.dist.textContent = km(a.distance);
+	r.speed.textContent = speed(a.speed);
+	r.vInf.textContent = a.vInf == null ? "bound to Mars" : speed(a.vInf);
+	r.passSent.textContent = passText(a.periAlt);
+	show(r.tankFill, +((p.tankFill == null ? TANK_FILL : p.tankFill) * 100).toFixed(1));
+	r.storm.checked = !!p.storm;
+	if (flying && flight && flight.ok && flight.trim) {
+		r.trimSize.textContent = num(flight.trim.size, 2) + " m/s";
+		r.passNow.textContent = passText(flight.pass.height) + (flight.pass.inAir ? "" : ", above the air");
+	} else {
+		r.trimSize.textContent = "—"; r.passNow.textContent = "—";
+	}
+	r.aimNote.textContent = aimNote;
+}
+function passText(h) { return h >= 0 ? km(h) + " up" : km(-h) + " below the surface"; }
+function precise(m) { return num(m / 1e3, 3) + " km"; }
+
+// The trim's editor writes into state.params[OFFWORLD].trim as it is dragged
+// or typed; it is rebuilt when a new arrival comes in, and when Aim sets it.
+function buildTrimEditor() {
+	var p = state.params[OFFWORLD];
+	if (!p.trim) { p.trim = { pro: 0, rad: 0, nrm: 0 }; }
+	arrCard.refs.trimHost.textContent = "";
+	buildVectorEditor(arrCard.refs.trimHost, p.trim, function () { aimNote = ""; refresh(); },
+		{ maxDeltaMps: TRIM_MAX, displayDiv: 1, decimals: 4, step: 0.0001, unitLabel: "m/s" });
+}
+var aimNote = "";                      // what the last Aim found, until the trim changes
+function aimTrim() {
+	if (!haveArrival()) { return; }
+	var res = solveTrim(designParams()[OFFWORLD]);
+	if (res.ok) {
+		var t = state.params[OFFWORLD].trim;
+		t.pro = res.trim.pro; t.rad = res.trim.rad; t.nrm = res.trim.nrm;
+		buildTrimEditor();
+		aimNote = "Aimed: the pass is " + precise(res.height) + " up, "
+			+ (res.apo !== null ? "and the loop reaches out to " + km(res.apo) + " from Mars's centre as flown."
+				: "the height that leaves on a loop out to " + km(AIM_APO) + " on Mars's pull alone; "
+				+ "no pass found one that comes back from that far as flown.")
+			+ " The corridor is only tens of metres of pass height wide: fine-tune the trim in tenths of a mm/s.";
+	} else {
+		aimNote = res.reason;
+	}
+	refresh();
+}
+
+// The Aerobrake card: what the pass asks of the ship, and what it does.
+var abCard = null;
+var corridorFor = { key: null, heights: null };    // the corridor's pass heights, for the arrival as trimmed
+function buildAerobrakeCard() {
+	var c = cardShell("Aerobrake", "The pass through Mars's air"), r = {};
+	c.head.addEventListener("click", function () { state.open.aerobrake = !state.open.aerobrake; syncCards(); });
+	r.sub = c.head.querySelector(".mst-card-sub");
+	r.ship = c.body.appendChild(el("div", "mst-muted"));
+	r.verdict = c.body.appendChild(el("div", "mst-error"));
+	var ro = c.body.appendChild(el("div", "mst-readouts"));
+	r.air = readout(ro, "The air");
+	r.beta = readout(ro, "Ballistic coefficient β");
+	r.corridor = readout(ro, "Corridor: pass heights for loops out to " + num(CORRIDOR_APO[0] / 1e6) + "–"
+		+ num(CORRIDOR_APO[1] / 1e6) + " thousand km, on Mars's pull alone");
+	r.hPass = readout(ro, "Pass as flown · lowest point in the air");
+	r.inAir = readout(ro, "Time in the air");
+	r.shed = readout(ro, "Speed at the top of the air · taken off");
+	r.apo = readout(ro, "Leaves for apoapsis (two-body)");
+	r.loop = readout(ro, "The loop as flown: apoapsis · back to periapsis");
+	r.g = readout(ro, "Peak deceleration");
+	r.q = readout(ro, "Peak dynamic pressure");
+	r.flux = readout(ro, "Peak heat flux (convective)");
+	r.load = readout(ro, "Heat load (convective)");
+	r.shield = readout(ro, "Heat shield needed · carried");
+	c.body.appendChild(el("div", "mst-muted",
+		"A readout: the trim on the Offworld arrival card sets the pass, and the pass sets the loop. The pass is flown step by step "
+		+ "through the air, which turns with Mars: its density is the COSPAR Mars Reference Atmosphere, swelling and "
+		+ "shrinking with the season as Mars Express measured (Forget et al. 2009), and " + STORM_FACTOR + " times as dense "
+		+ "in a global dust storm. The ship is capsule-shaped, its heat shield its whole face (the workbench's Freighter "
+		+ "card). The heat flux is convective only (West & Brandis 2020): Mars's CO₂ also heats a shield by radiation, "
+		+ "but no published correlation covers a shield this large, so that is not counted. A loop out near the edge of "
+		+ "Mars's sphere of influence is moved by the Sun's pull: its next periapsis can rise out of the air or sink back "
+		+ "into it, depending on how the loop lies to the Sun."));
+	abCard = { el: c.el, refs: r, badge: c.badge };
+}
+function fillAerobrakeCard(opts) {
+	var r = abCard.refs, flying = state.from === OFFWORLD && flight && flight.ok, p = state.params[OFFWORLD];
+	abCard.el.classList.toggle("mst-card-off", !flying);
+	abCard.badge.textContent = flying && flight.aerobrake ? "pass" : "";
+	abCard.badge.className = "mst-badge" + (flying && flight.aerobrake ? " mst-badge-arrival" : "");
+	var rows = ["air", "beta", "corridor", "hPass", "inAir", "shed", "apo", "loop", "g", "q", "flux", "load", "shield"];
+	function blank(sub, verdict) {
+		rows.forEach(function (k) { r[k].textContent = "—"; });
+		r.sub.textContent = sub; r.verdict.textContent = verdict || ""; r.ship.textContent = "";
+	}
+	if (!flying) { blank("Only on an offworld arrival"); return; }
+	var src = savedFreighter(), fill = p.tankFill == null ? TANK_FILL : p.tankFill;
+	r.ship.textContent = (src.saved ? "Ship: the standard freighter of the design saved on the workbench, "
+		: "Ship: the workbench's starting freighter (no design is saved), ")
+		+ num(entryMass(src.ship, fill) / 1e3, 1) + " kt loaded, with its shield and its tanks "
+		+ num(fill * 100) + "% full, the shield " + num(src.ship.shieldD) + " m across.";
+	var ab = flight.aerobrake;
+	if (!ab) {
+		blank("No pass through the air", "The pass is " + passText(flight.pass.height) + ", above the air: the ship flies past.");
+		return;
+	}
+	r.verdict.textContent = ab.outcome === "falls" ? "The ship does not come back out of the air: it falls into the atmosphere."
+		: ab.outcome === "escapes" ? "The ship leaves the air still too fast to be held by Mars."
+		: ab.inCorridor ? "" : "The loop as flown is outside the corridor.";
+	r.sub.textContent = ab.outcome === "captured" ? (ab.inCorridor ? "In the corridor" : "Off the corridor")
+		: (ab.outcome === "falls" ? "Falls into the air" : "Not held by Mars");
+	var season = ME.season(flight.pass.jd);
+	r.air.textContent = "Ls " + num(season.ls * DEG, 0) + "°" + (ab.storm ? ", global dust storm" : "");
+	r.beta.textContent = num(ab.beta) + " kg/m²";
+	if (!opts.sceneOnly) {
+		var key = [p.jd, p.trim.pro, p.trim.rad, p.trim.nrm, fill, !!p.storm, src.ship.shieldD, entryMass(src.ship, fill)].join("|");
+		if (key !== corridorFor.key) {
+			corridorFor.key = key;
+			corridorFor.heights = corridorHeights(flight.pass.near, flight.pass.jd, { ship: src.ship, tankFill: fill, storm: p.storm });
+		}
+	}
+	var ch = corridorFor.heights;
+	r.corridor.textContent = ch && ch[0] !== null && ch[1] !== null ? precise(ch[0]) + " – " + precise(ch[1]) : "—";
+	r.hPass.textContent = precise(ab.height) + " · " + km(ab.lowest);
+	r.inAir.textContent = span(ab.t);
+	r.shed.textContent = speed(ab.speedIn) + " · " + speed(ab.shed);
+	r.apo.textContent = ab.apo !== null ? km(ab.apo) : "—";
+	var lp = ab.loop;
+	r.loop.textContent = lp ? (lp.apo !== null ? km(lp.apo) : "—") + " · "
+		+ (lp.backInAir ? "back into the air" : (lp.peri !== null ? km(lp.peri - R_MARS) + " up" : "not reached")) : "—";
+	r.g.textContent = num(ab.peakG, 2) + " g";
+	r.q.textContent = num(ab.peakQ / 1e3, 1) + " kPa";
+	r.flux.textContent = num(ab.peakHeatFlux / 1e4, 1) + " W/cm²";
+	r.load.textContent = num(ab.heatLoad / 1e7, 2) + " kJ/cm²";
+	r.shield.textContent = num(ab.shieldNeeded) + " t · " + num(ab.shieldCarried) + " t";
 }
 
 // ---- the space elevator's card ------------------------------------------------------------
@@ -1112,13 +1344,28 @@ function fillKeys() {
 	var now = flightStateAt(flight, flightSeconds());
 	key("Ship altitude", km(O.vMag(now.r) - R_MARS));
 	key("Ship speed", speed(O.vMag(ground ? groundRelative(now.r, now.v, now.jde) : now.v)));
+	if (flight.from === OFFWORLD) {
+		var ab = flight.aerobrake;
+		key("Trim", num(flight.trim.size, 2) + " m/s");
+		key("Pass", passText(flight.pass.height) + (ab ? "" : ", above the air"));
+		if (ab) {
+			key("Aerobrake", ab.outcome === "captured" ? "takes off " + speed(ab.shed) + ", peak " + num(ab.peakG, 2) + " g"
+				: (ab.outcome === "falls" ? "falls into the air" : "leaves Mars too fast"));
+			if (ab.loop) {
+				key("Loop out to", ab.loop.apo !== null ? km(ab.loop.apo) + " from Mars's centre" : "—");
+				key("Next periapsis", ab.loop.backInAir ? "back into the air" : (ab.loop.peri !== null ? km(ab.loop.peri - R_MARS) : "not reached"));
+				key("Corridor", ab.inCorridor ? "in it" : "off it");
+			}
+		}
+		if (!flight.toFig) { return; }
+	}
 	// Bound for the other skyhook: how the ship's closest pass to that tether goes.
 	if (flight.toFig) {
 		var a = flight.arrival, name = FACILITIES[flight.to].label;
 		key("Closest pass to the " + name + " after", span(a.t));
 		key("Passes the tether by", a.met ? "meets it" : distText(a.miss));
 		key("At", km(a.altitude) + " up the tether");
-		key("Relative motion", speed(a.trim));
+		key("Catch trim", speed(a.catchTrim));
 		key("Caught", a.caught ? "yes" : "no");
 		return;
 	}
@@ -1171,10 +1418,13 @@ function refresh(opts) {
 	opts = opts || {};
 	if (!opts.sceneOnly) {
 		computeFigures();
-		if (!figs[state.from]) { state.from = SKYHOOKS.filter(function (id) { return !!figs[id]; })[0] || state.from; }
+		if (state.from !== OFFWORLD && !figs[state.from]) {
+			state.from = SKYHOOKS.filter(function (id) { return !!figs[id]; })[0] || state.from;
+			lockDate();
+		}
 		if (state.to !== SURFACE && (!figs[state.to] || state.to === state.from)) { state.to = SURFACE; }
 		syncFlightCard();
-		flight = figs[state.from] ? computeFlight({ from: state.from, to: state.to, jd: releaseJd(), params: designParams() })
+		flight = state.from === OFFWORLD || figs[state.from] ? computeFlight({ from: state.from, to: state.to, jd: releaseJd(), params: designParams() })
 			: { ok: false, diagnostic: { code: "no-skyhook", message: "No skyhook is in the design, so there is nothing to let a ship go from.", values: {} } };
 		updateShape();
 		overlay.drawFlight(flight, state.view, showTraj.checked);
@@ -1197,6 +1447,8 @@ function refresh(opts) {
 	fillSkyhookCard(opts);
 	fillHangingCard(opts);
 	fillElevatorCard();
+	fillArrivalCard();
+	fillAerobrakeCard(opts);
 	var half = parseFloat($("mst-date-fine").max);
 	drawMarks($("mst-marks-fine"), state.baseDays - half, state.baseDays + half);
 
@@ -1216,8 +1468,8 @@ function syncClockControls() {
 	pinBox.disabled = state.to === SURFACE;
 	pinBox.checked = state.clock.pin && state.to !== SURFACE;
 }
-// The Flight card's lists: From holds the skyhooks in the design, To the
-// surface and every skyhook that is not the departure.
+// The Flight card's lists: From holds the skyhooks in the design and the
+// offworld arrival; To the surface and every skyhook that is not the departure.
 var fromSelect = $("mst-from"), toSelect = $("mst-to");
 function fillList(select, items, value) {
 	var key = items.map(function (x) { return x[0]; }).join(",");
@@ -1230,7 +1482,9 @@ function fillList(select, items, value) {
 }
 function syncFlightCard() {
 	var have = SKYHOOKS.filter(function (id) { return !!figs[id]; });
-	fillList(fromSelect, have.map(function (id) { return [id, FACILITIES[id].label]; }), state.from);
+	var from = have.map(function (id) { return [id, FACILITIES[id].label]; });
+	from.push([OFFWORLD, "Offworld arrival"]);
+	fillList(fromSelect, from, state.from);
 	fillList(toSelect, [[SURFACE, "The surface"]].concat(have.filter(function (id) { return id !== state.from; })
 		.map(function (id) { return [id, FACILITIES[id].label]; })), state.to);
 }
@@ -1239,6 +1493,7 @@ function fillFlightNote() {
 	var note = $("mst-flight-note"), a = flight && flight.ok ? flight.arrival : null;
 	if (!flight || !flight.ok) { note.textContent = flight ? flight.diagnostic.message : ""; return; }
 	var s = flight.summary;
+	if (flight.from === OFFWORLD && (state.to === SURFACE || !a)) { note.textContent = arrivalNote(); return; }
 	if (state.to === SURFACE) {
 		note.textContent = s.outcome === "entry"
 			? "Reaches the air after " + span(s.duration) + ", at " + speed(s.entryAirSpeed) + " against the air and " + num(s.entryAirAngle * DEG, 1) + "° below level."
@@ -1247,9 +1502,22 @@ function fillFlightNote() {
 		return;
 	}
 	var name = FACILITIES[state.to].label;
-	note.textContent = a.caught ? "Caught by the " + name + " after " + span(a.t) + ", " + km(a.altitude) + " up its tether, at " + speed(a.trim) + " relative to it."
+	note.textContent = a.caught ? "Caught by the " + name + " after " + span(a.t) + ", " + km(a.altitude) + " up its tether, at a catch trim of " + speed(a.catchTrim) + "."
 		: "Closest pass to the " + name + " after " + span(a.t) + ": " + (a.met ? "it meets the tether " : distText(a.miss) + " from the tether, ")
-			+ km(a.altitude) + " up" + (a.blocked ? ", with Mars between them" : "") + ", at " + speed(a.trim) + " relative to it. Not caught. Move the release time, the release point or the date to bring them together.";
+			+ km(a.altitude) + " up" + (a.blocked ? ", with Mars between them" : "") + ", at a catch trim of " + speed(a.catchTrim) + ". Not caught. "
+			+ (flight.from === OFFWORLD ? "The trim sets where the loop goes, and so where it meets the tether."
+				: "Move the release time, the release point or the date to bring them together.");
+}
+// An arrival from another world in a sentence: its pass and the loop it leaves on.
+function arrivalNote() {
+	var ab = flight.aerobrake, s = flight.summary;
+	if (!ab) { return "The pass is " + passText(flight.pass.height) + ", above the air: the ship flies past Mars and leaves it. Trim it down into the corridor."; }
+	if (ab.outcome === "falls") { return "The pass, " + precise(ab.height) + " up, is too deep: the ship falls into the atmosphere. Trim it higher."; }
+	if (ab.outcome === "escapes") { return "The pass, " + precise(ab.height) + " up, takes off " + speed(ab.shed) + ", too little to hold the ship: it leaves Mars. Trim it lower."; }
+	return "The pass, " + precise(ab.height) + " up, takes off " + speed(ab.shed) + " and leaves the ship on a loop out to "
+		+ (ab.loop.apo !== null ? km(ab.loop.apo) : "—") + " from Mars's centre"
+		+ (s.backInAir ? ", whose next periapsis comes back into the air." : (ab.loop.peri !== null ? ", its next periapsis " + km(ab.loop.peri - R_MARS) + " up." : "."))
+		+ (ab.inCorridor ? "" : " That loop is outside the corridor.");
 }
 
 // ---- saved flights (Shared/sim/save-panel.js) -----------------------------------------
@@ -1285,12 +1553,17 @@ function flightSnapshot() {
 		included: Object.assign({}, state.included),
 		params: params, limit: state.limit,
 		timingWorkedOut: !!schedule,
+		arrival: state.from === OFFWORLD ? state.arrivalPacket : undefined,
 		clock: Object.assign({}, state.clock),
 		view: { frame: state.view, pov: state.pov, follow: state.follow }
 	};
 }
 // A name for a flight nobody has named: route and release date.
 function describeFlight(f) {
+	if (f.from === OFFWORLD) {
+		var lab = (f.arrival && f.arrival.source && f.arrival.source.label) || "Offworld arrival";
+		return lab + " → " + (f.to === SURFACE ? "the aerobrake" : FACILITIES[f.to].label) + ", " + shortDate(f.releaseJd);
+	}
 	return FACILITIES[f.from].label + " → " + (f.to === SURFACE ? "the surface" : FACILITIES[f.to].label) + ", " + shortDate(f.releaseJd);
 }
 // A saved flight -> the page. Everything is checked before anything is
@@ -1300,23 +1573,40 @@ DEFAULTS[PHOBOS] = FACILITIES[PHOBOS].defaults;
 DEFAULTS[HANGING] = HANGING_DEFAULTS;
 DEFAULTS[ELEVATOR] = ELEVATOR_DEFAULTS;
 function applyFlight(f) {
-	if (!f || SKYHOOKS.indexOf(f.from) < 0) { return { ok: false, reason: "it starts from a facility this page does not have." }; }
+	if (!f || (SKYHOOKS.indexOf(f.from) < 0 && f.from !== OFFWORLD)) { return { ok: false, reason: "it starts from a facility this page does not have." }; }
 	if (f.to !== SURFACE && (SKYHOOKS.indexOf(f.to) < 0 || f.to === f.from)) { return { ok: false, reason: "this page has no such destination." }; }
 	if (!(typeof f.dateJd === "number" && isFinite(f.dateJd))) { return { ok: false, reason: "it has no date." }; }
 	var inc = f.included || {};
 	if (inc[f.from] === false) { return { ok: false, reason: "its departure skyhook is left out of the design." }; }
+	var arrivalIn = null;
+	if (f.from === OFFWORLD) {
+		arrivalIn = readArrival(f.arrival, CLOCK_EPOCH, CLOCK_EPOCH + SPAN_DAYS);
+		if (!arrivalIn.ok) { return { ok: false, reason: arrivalIn.reason }; }
+	}
 
 	[PHOBOS, HANGING, ELEVATOR].forEach(function (id) {
 		var saved = f.params && f.params[id] ? JSON.parse(JSON.stringify(f.params[id])) : {};
 		state.params[id] = Object.assign({}, DEFAULTS[id], saved);
 		state.included[id] = inc[id] !== false;
 	});
+	if (arrivalIn) {
+		var so = (f.params && f.params[OFFWORLD]) || {}, st = so.trim || {};
+		state.arrivalIn = arrivalIn;
+		state.arrivalPacket = f.arrival;
+		state.params[OFFWORLD] = { r: arrivalIn.r, v: arrivalIn.v, jd: arrivalIn.jd,
+		                           trim: { pro: +st.pro || 0, rad: +st.rad || 0, nrm: +st.nrm || 0 },
+		                           tankFill: typeof so.tankFill === "number" ? so.tankFill : TANK_FILL, storm: !!so.storm };
+		state.open[OFFWORLD] = true;
+		buildTrimEditor();
+		aimNote = "";
+	}
 	state.params[HANGING].timing = null;            // computeFigures starts it afresh
 	timingKey = null; schedule = null;
 	if (typeof f.limit === "number" && f.limit > 0) { state.limit = f.limit; }
 	state.from = f.from;
 	state.to = f.to;
 	dateBar.setJd(f.dateJd);
+	lockDate();
 	state.relFrac = Math.max(0, Math.min(2, +f.relFrac || 0));
 	clockReset(state.clock);
 	var v = f.view || {};
@@ -1334,6 +1624,24 @@ function applyFlight(f) {
 	return { ok: true };
 }
 
+// An arrival from another world brings its own date: the date bar shows it
+// and stands still while the flight starts from it.
+function lockDate() {
+	var locked = state.from === OFFWORLD && haveArrival();
+	["mst-date-coarse", "mst-date-fine", "mst-date-field", "mst-date-cal"].forEach(function (i) { $(i).disabled = locked; });
+	if (locked) { dateBar.setJd(state.params[OFFWORLD].jd); }
+}
+// Start the flight from `id` (a skyhook or OFFWORLD).
+function selectFrom(id) {
+	var was = state.from;
+	state.from = id;
+	if (state.to === state.from) { state.to = id === OFFWORLD ? SURFACE : was; }
+	if (id === OFFWORLD) { state.open[OFFWORLD] = true; state.open.aerobrake = true; syncCards(); }
+	clockReset(state.clock);
+	lockDate();
+	refresh();
+}
+
 // ---- wiring ---------------------------------------------------------------------------
 var dateBar = createDateBar(state, {
 	coarseSlider: $("mst-date-coarse"), fineSlider: $("mst-date-fine"),
@@ -1347,6 +1655,9 @@ function init() {
 	buildSkyhookCard();
 	buildHangingCard();
 	buildElevatorCard();
+	buildArrivalCard();
+	buildAerobrakeCard();
+	buildTrimEditor();
 	// The Phobos skyhook starts with its top as high as the elevator allows, where that is under its own default.
 	var cap = allFigures(designParams())[ELEVATOR].phobosTopCap;
 	if (cap != null && cap < state.params[PHOBOS].topAlt) { state.params[PHOBOS].topAlt = Math.floor(cap / 100e3) * 100e3; }
@@ -1367,12 +1678,7 @@ function init() {
 
 	function flightMoved() { clockSetFrac(state.clock, shape, parseFloat(flightSlider.value)); refresh({ sceneOnly: true }); }
 	// Choosing the destination as the departure swaps the two.
-	fromSelect.addEventListener("change", function () {
-		var was = state.from;
-		state.from = fromSelect.value;
-		if (state.to === state.from) { state.to = was; }
-		refresh();
-	});
+	fromSelect.addEventListener("change", function () { selectFrom(fromSelect.value); });
 	toSelect.addEventListener("change", function () { state.to = toSelect.value; refresh(); });
 	$("mst-flight-axis").addEventListener("click", function (e) {
 		var btn = e.target.closest("button[data-axis]");
@@ -1412,6 +1718,31 @@ function init() {
 		app: "mars-system-traffic", version: FLIGHT_FORMAT, storageKey: "mw-mst-flights", filePrefix: "mars-system",
 		snapshot: flightSnapshot, apply: applyFlight, describe: describeFlight
 	}).restore();
+
+	// Arrivals from the Mission Planner: one waiting in the mailbox is shown on
+	// the Offworld arrival card; one that comes in while the page is open, or with the
+	// link the Mission Planner offers, is flown straight away.
+	var loading = true;
+	function takeArrival(packet) {
+		state.arrivalIn = readArrival(packet, CLOCK_EPOCH, CLOCK_EPOCH + SPAN_DAYS);
+		if (state.arrivalIn.ok) {
+			var a = state.arrivalIn, was = state.params[OFFWORLD];
+			state.arrivalPacket = packet;
+			state.params[OFFWORLD] = { r: a.r, v: a.v, jd: a.jd, trim: { pro: 0, rad: 0, nrm: 0 },
+			                           tankFill: was.tankFill == null ? TANK_FILL : was.tankFill, storm: !!was.storm };
+			buildTrimEditor();
+			aimNote = "";
+		}
+		state.open[OFFWORLD] = true;
+		syncCards();
+		if (!loading && state.arrivalIn.ok) { selectFrom(OFFWORLD); setPov("system"); return; }
+		if (state.from === OFFWORLD) { lockDate(); }
+		refresh();
+	}
+	Exchange.accept(["ship-state"], takeArrival, OFFWORLD_TARGET);
+	var linked = Exchange.fromLocationFragment();
+	loading = false;
+	if (linked) { takeArrival(linked); }
 }
 
 init();

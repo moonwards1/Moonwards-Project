@@ -9,7 +9,7 @@
  *     x     = r . u                             how far out along the tether's line the ship is
  *     point = the tether's point nearest x      held between the foot and the top
  *     miss  = | r - r_point |
- *     trim  = | v - v_point |
+ *     catch trim = | v - v_point |
  *
  *     r, v              the ship's position and velocity from Mars's centre
  *     u                 unit vector from Mars's centre out along the tether then
@@ -49,8 +49,9 @@ function probe(leg, fig, t) {
 	         clear: O.vMag(O.vAdd(st.r, O.vScale(gapV, k))) >= fig.R };
 }
 
-// Judge the leg's arrival at the skyhook `fig`. Returns
-//   { found: true, met, caught, reason, blocked, t, jd, r, pointR, altitude, gap, miss, trim, shipSpeed, pointSpeed }
+// Judge the leg's arrival at the skyhook `fig`, from tFrom seconds into the
+// leg (0 when not given) to its end. Returns
+//   { found: true, met, caught, reason, blocked, t, jd, r, pointR, altitude, gap, miss, catchTrim, shipSpeed, pointSpeed }
 //   blocked   Mars lies between the ship and the tether at the closest pass
 //   met       the ship comes within CATCH_REACH of the tether
 //   caught    met, with a relative motion of no more than CATCH_SPEED_LIMIT
@@ -63,12 +64,12 @@ function probe(leg, fig, t) {
 //   gap       how far past an end the ship is, along the tether: m above the
 //             top (+) or below the foot (-); 0 beside it
 //   miss      distance from the ship to that point, m
-//   trim      the ship's speed relative to that point, m/s
-export function evaluateArrival(leg, fig) {
+//   catchTrim the ship's speed relative to that point, m/s
+export function evaluateArrival(leg, fig, tFrom) {
 	function dist(t) { return probe(leg, fig, t).dist; }
 	// Walk the flight for the smallest distance, the step shrinking as the ship
 	// nears the tether, where the distance changes by kilometres a second.
-	var tEnd = leg.duration, t = 0, best = null, prevT = 0, lo = 0, hi = 0;
+	var t0 = tFrom || 0, tEnd = leg.duration, t = t0, best = null, prevT = t0, lo = t0, hi = t0;
 	while (t <= tEnd) {
 		var q = probe(leg, fig, t), step = Math.max(5, Math.min(240, q.dist / 4e4));
 		if (!best || q.dist < best.d) { best = { d: q.dist, t: t }; lo = prevT; hi = Math.min(tEnd, t + step); }
@@ -85,10 +86,10 @@ export function evaluateArrival(leg, fig) {
 	if (!(dist(tc) <= best.d)) { tc = best.t; }
 	var p = probe(leg, fig, tc), along = p.x - p.c;
 	var gap = along > fig.sTop ? along - fig.sTop : (along < fig.sFoot ? along - fig.sFoot : 0);
-	var trim = O.vMag(O.vSub(p.st.v, p.pt.v)), met = p.dist <= CATCH_REACH;
-	var reason = met ? (trim <= CATCH_SPEED_LIMIT ? null : "too-fast")
+	var catchTrim = O.vMag(O.vSub(p.st.v, p.pt.v)), met = p.dist <= CATCH_REACH;
+	var reason = met ? (catchTrim <= CATCH_SPEED_LIMIT ? null : "too-fast")
 		: (gap > 0 ? "above-top" : (gap < 0 ? "below-foot" : "off-arm"));
 	return { found: true, met: met, caught: reason === null, reason: reason, blocked: !p.clear, t: tc, jd: p.st.jde,
-	         r: p.st.r, pointR: p.pt.r, altitude: O.vMag(p.pt.r) - fig.R, gap: gap, miss: p.dist, trim: trim,
+	         r: p.st.r, pointR: p.pt.r, altitude: O.vMag(p.pt.r) - fig.R, gap: gap, miss: p.dist, catchTrim: catchTrim,
 	         shipSpeed: O.vMag(p.st.v), pointSpeed: O.vMag(p.pt.v) };
 }

@@ -47,7 +47,8 @@
  * HEADLESS (`plainCard`), like the departure legs: its card is the window
  * readout plus the waypoint cards, each with a straddling impulse/prograde/
  * plane-change readout box (Shared/sim/readout-panes.js), and for an arrival
- * at Earth the Send to Earth–Moon Traffic box (earth-handoff.js); its visible output
+ * at a body with a traffic plotter (Earth, Mars) the Send box that hands it
+ * over (earth-handoff.js); its visible output
  * is the polyline in the destination frame (hand-off/closest-approach/end
  * dots, waypoint gizmos + burn arrows). Emits the leg-end ship-state (lifted
  * to helio) so an arrival technology downstream (arrival-skyhook) keeps its
@@ -75,7 +76,7 @@ import { makeShipSprite } from "../../../Shared/sim/marker-card.js";
 import { makeDiagnostic } from "../../core/diagnostics.js";
 import { arrivalMark, equatorNormal } from "../arrival-approach.js";
 import { Exchange } from "../../../Shared/exchange.js";
-import { earthHandoff, handoffPacket, EARTH_MOON_TRAFFIC } from "./earth-handoff.js";
+import { soiHandoff, handoffPacket, TRAFFIC_PLOTTERS } from "./earth-handoff.js";
 import { computeArrivalSeam, SEAM_MIN_DAYS, ARRIVAL_TAIL_DAYS } from "../../core/arrival-seam.js";
 import { legFor as coastLegFor, stateAtElapsed as coastStateAtElapsed,
 	stateAtElapsedDrawn as coastStateAtElapsedDrawn, nearestApproach as coastNearestApproach, WAYPOINT_AXIS_CAP_MPS }
@@ -606,11 +607,10 @@ export default {
 		}
 		rebuildWaypointRows();
 
-		// An arrival at Earth can be handed to the Earth–Moon Traffic Plotter,
-		// which flies it on from Earth's SOI (earth-handoff.js).
+		// An arrival at a body with a traffic plotter (Earth, Mars) can be
+		// handed to it, to fly on from the body's SOI (earth-handoff.js).
 		var sendBox = document.createElement("div"); sendBox.className = "mp-card mp-card-inset";
 		var sendBtn = document.createElement("button"); sendBtn.className = "mp-btn"; sendBtn.type = "button";
-		sendBtn.textContent = "Send to Earth–Moon Traffic";
 		var sendNote = document.createElement("div"); sendNote.className = "mp-muted";
 		sendBox.appendChild(sendBtn); sendBox.appendChild(sendNote);
 		host.appendChild(sendBox);
@@ -620,23 +620,26 @@ export default {
 			for (var i = 0; i < stages.length; i++) {
 				if (stages[i].moduleId === "adopted-plan") { origin = stages[i].params && stages[i].params.origin; break; }
 			}
-			return (origin || "Mission") + " → Earth, arriving " + isoOf(handoff.jd);
+			return (origin || "Mission") + " → " + handoff.body + ", arriving " + isoOf(handoff.jd);
 		}
 		function refreshSend() {
-			sendBox.hidden = stageParams().body !== "Earth";
+			var body = stageParams().body, plotter = TRAFFIC_PLOTTERS[body];
+			sendBox.hidden = !plotter;
 			if (sendBox.hidden) { return; }
-			handoff = earthHandoff(legFor(ctx.world, ctx.stageId));
+			sendBtn.textContent = "Send to " + plotter.name;
+			handoff = soiHandoff(legFor(ctx.world, ctx.stageId));
 			sendBtn.disabled = !handoff.ok;
 			sendNote.textContent = handoff.ok
-				? "Hands the ship over where it enters Earth's sphere of influence, " + isoOf(handoff.jd) +
-				  ". The plotter takes it from there: aerobrake, then on to the Moon."
+				? "Hands the ship over where it enters " + body + "'s sphere of influence, " + isoOf(handoff.jd) +
+				  ". The plotter takes it from there: " + plotter.next + "."
 				: handoff.reason;
 		}
 		sendBtn.addEventListener("click", function () {
 			if (!handoff || !handoff.ok) { return; }
-			var packet = Exchange.send(handoffPacket(handoff, missionLabel()), { target: EARTH_MOON_TRAFFIC });
-			var url = Exchange.linkFor(packet, "../Calculators/Earth-Moon-Traffic-Plotter/earthMoonTraffic.html");
-			sendNote.textContent = "Sent. It is waiting in the Earth–Moon Traffic Plotter, or ";
+			var plotter = TRAFFIC_PLOTTERS[handoff.body];
+			var packet = Exchange.send(handoffPacket(handoff, missionLabel()), { target: plotter.target });
+			var url = Exchange.linkFor(packet, plotter.page);
+			sendNote.textContent = "Sent. It is waiting in the " + plotter.name + " Plotter, or ";
 			var a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener";
 			a.textContent = "open it in a new tab";
 			sendNote.appendChild(a);

@@ -1,16 +1,18 @@
 /* MissionPlanner/modules/arrival-leg/earth-handoff — the hand-off from a
- * mission arriving at Earth to the Earth–Moon Traffic Plotter.
+ * mission arriving at a body to that body's traffic plotter: the Earth–Moon
+ * Traffic Plotter for Earth, the Mars System Traffic Plotter for Mars
+ * (TRAFFIC_PLOTTERS).
  *
- * The plotter takes over at EARTH'S SPHERE OF INFLUENCE: from there on the
- * ship's flight is its business (the entry trim, the aerobrake, the burns that
- * take it to the Moon's infrastructure). What it is handed is the ship's
- * geocentric state where the flown arrival leg crosses into the SOI:
+ * The plotter takes over at the body's SPHERE OF INFLUENCE: from there on the
+ * ship's flight is its business (the trim, the aerobrake, the burns that take
+ * it to the body's infrastructure). What it is handed is the ship's
+ * body-centred state where the flown arrival leg crosses into the SOI:
  *
  *     |r(t_h)| = R_SOI          the first inward crossing
  *
- *     r, v    the ship's position and velocity relative to Earth (m, m/s),
+ *     r, v    the ship's position and velocity relative to the body (m, m/s),
  *             on the planner's ecliptic axes, arrival waypoints included
- *     R_SOI   Earth's sphere of influence against the Sun (body-leg.js)
+ *     R_SOI   the body's sphere of influence against the Sun (body-leg.js)
  *
  * An arrival leg that already starts inside the SOI hands over at its start.
  *
@@ -20,7 +22,7 @@
  * if any arrival waypoint fires after the crossing.
  *
  * Whether the pass is close enough to aerobrake is the plotter's to judge, on
- * its own Earth + Moon + Sun flight from this state.
+ * its own flight from this state.
  *
  * Pure (no DOM, no THREE): Node-tested in modules/tests/earth-handoff.test.js.
  */
@@ -33,16 +35,24 @@ import { stateAtElapsed } from "./arrival-leg.js";
 var O = OrbitalMath;
 var DAY = 86400;
 
-// The Exchange target the plotter listens on.
-export var EARTH_MOON_TRAFFIC = "earth-moon-traffic";
+// The bodies with a traffic plotter: the Exchange target it listens on, its
+// name, its page (from MissionPlanner/), and what it does with the ship.
+export var TRAFFIC_PLOTTERS = {
+	Earth: { target: "earth-moon-traffic", name: "Earth–Moon Traffic",
+	         page: "../Calculators/Earth-Moon-Traffic-Plotter/earthMoonTraffic.html",
+	         next: "aerobrake, then on to the Moon" },
+	Mars: { target: "mars-system-traffic", name: "Mars System Traffic",
+	        page: "../Calculators/Mars-System-Traffic-Plotter/marsSystemTraffic.html",
+	        next: "aerobrake, then on through the Mars system" }
+};
 
 // The hand-off for a computed arrival leg (arrival-leg's computeArrivalLeg).
-// Returns { ok: true, r, v, jd, t } — t seconds after the leg's own start —
-// or { ok: false, reason } with a sentence for the card.
-export function earthHandoff(leg) {
+// Returns { ok: true, body, r, v, jd, t } — t seconds after the leg's own
+// start — or { ok: false, reason } with a sentence for the card.
+export function soiHandoff(leg) {
 	if (!leg || !leg.ok) { return { ok: false, reason: "The arrival has not been computed." }; }
-	if (leg.body !== "Earth") { return { ok: false, reason: "Only an arrival at Earth can be sent." }; }
-	var soi = bodyConstants("Earth").SOI;
+	if (!TRAFFIC_PLOTTERS[leg.body]) { return { ok: false, reason: "No traffic plotter takes an arrival at " + leg.body + "." }; }
+	var body = leg.body, soi = bodyConstants(body).SOI;
 
 	var t = null;
 	if (O.vMag(stateAtElapsed(leg, 0).r) <= soi) {
@@ -62,27 +72,27 @@ export function earthHandoff(leg) {
 		}
 	}
 	if (t === null) {
-		return { ok: false, reason: "The arrival never comes inside Earth's sphere of influence (" +
+		return { ok: false, reason: "The arrival never comes inside " + body + "'s sphere of influence (" +
 			Math.round(soi / 1e3).toLocaleString("en-US") + " km)." };
 	}
 
 	var late = (leg.events || []).filter(function (e) { return e.kind === "waypoint" && e.t > t + 1; });
 	if (late.length) {
-		return { ok: false, reason: "Arrival waypoint " + (late[0].index + 1) + " fires inside Earth's " +
+		return { ok: false, reason: "Arrival waypoint " + (late[0].index + 1) + " fires inside " + body + "'s " +
 			"sphere of influence, " + ((late[0].t - t) / 3600).toFixed(1) + " h after the ship crosses into it. " +
-			"Burns from there on belong to the Earth–Moon Traffic Plotter: move it earlier, or remove it." };
+			"Burns from there on belong to the " + TRAFFIC_PLOTTERS[body].name + " Plotter: move it earlier, or remove it." };
 	}
 
 	var st = stateAtElapsed(leg, t);
-	return { ok: true, r: st.r, v: st.v, jd: leg.jd0 + t / DAY, t: t };
+	return { ok: true, body: body, r: st.r, v: st.v, jd: leg.jd0 + t / DAY, t: t };
 }
 
-// The packet the plotter receives: a ship-state relative to Earth. `label`
+// The packet the plotter receives: a ship-state relative to the body. `label`
 // names the mission it came from.
 export function handoffPacket(h, label) {
 	var d = O.dateFromJulian(h.jd);
 	return PacketTypes.make("ship-state",
-		{ r: h.r.slice(), v: h.v.slice(), jd: h.jd, frame: "body:Earth" },
+		{ r: h.r.slice(), v: h.v.slice(), jd: h.jd, frame: "body:" + h.body },
 		{ tool: "mission-planner/arrival-leg", label: label || "Mission Planner arrival",
 		  iso: d.Y + "-" + String(d.Mo).padStart(2, "0") + "-" + String(d.D).padStart(2, "0") });
 }
