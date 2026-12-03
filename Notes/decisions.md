@@ -420,6 +420,10 @@ links to its own file page for its licence.
 
 A calculator reports its problems with `shell.setAlerts([{ at, text }])`, `at` the field, card or element the problem is about, and each shows as a solid red-orange "i" beside it (flashing a few seconds when new) that opens its text in the info pop-up. A collapsed card carries its body's alerts on its title, and the workbench marks any other tab whose cards have one, so no alert is out of sight. There is no warnings block. Why: one block joined every message, from every tab, into a run of text that said what was wrong but not where.
 
+### Facility settings cross between the apps and the workbench; only design settings do
+
+The Mission Planner and both traffic apps import a facility's settings from the workbench and export them to it, one button pair on every facility card the workbench has a calculator for (`Shared/sim/workbench-buttons.js`, mapping in `Shared/workbench-link.js`). Import reads the design as last saved; export goes into the live workbench, unsaved until Save design, and asks before adding an installation the saved design lacks. Only settings a workbench card already holds cross: no new workbench fields are made to receive an app's settings. Release and catch (altitude, phase, time, which elevator point lets go) are operating settings and stay in the apps, since a release or catch needs no station. Why: the workbench is where a system's design lives, so the implications of a design are shown there and whole systems are kept and switched as design files; a saved design is never overwritten from an app.
+
 ### The workbench's Economy tab is one calculator for the whole design
 
 The Economy tab is not an installation's: `Home/economy.js` is mounted once for the design (rebuilt when its bodies change) and its settings are saved as `design.economy`. Installations' calculators and skeleton cards cover Architecture, Logistics and Engineering only. Why: the economy is all of the design's traffic, and the installations' requirements follow from it.

@@ -54,6 +54,7 @@ import { CATCH_SPEED_LIMIT } from "./core/arrival.js";
 import { buildMarsScene, R_STATIONARY, SOI_MARS, U } from "./scene.js";
 import { buildOverlay } from "./overlay.js";
 import { createSavePanel } from "../../Shared/sim/save-panel.js";
+import { addWorkbenchButtons } from "../../Shared/sim/workbench-buttons.js";
 import { initLore } from "../../Shared/lore.js";
 
 // The info tiers: marked words, tooltips and Lore dialogs (Shared/lore.js).
@@ -505,6 +506,24 @@ function fillRelease(id, r, opts) {
 // Set a field's text unless the user is typing in it.
 function show(input, value) { if (document.activeElement !== input) { input.value = value; } }
 
+// The workbench's import / export pair beside a card's "In the design" tick
+// (Shared/sim/workbench-buttons.js): the facility's design settings `uses`
+// (canonical names, the same as the params here) to and from the home page's
+// workbench. Release altitude and timing, ballast and the clearance worked
+// to stay here: they are operating settings, or have no workbench card.
+function workbenchPair(row, id, kind, uses) {
+	addWorkbenchButtons(row, {
+		prefix: "mst", kind: kind, uses: uses, from: "Mars System Traffic",
+		body: function () { return "Mars"; },
+		read: function () {
+			var p = state.params[id], out = {};
+			uses.forEach(function (n) { out[n] = p[n]; });
+			return out;
+		},
+		apply: function (v) { Object.assign(state.params[id], v); refresh(); }
+	});
+}
+
 // The Phobos skyhook's card.
 var hookCard = null;
 function buildSkyhookCard() {
@@ -517,6 +536,7 @@ function buildSkyhookCard() {
 	}
 	var inRow = c.body.appendChild(el("div", "mst-row"));
 	r.included = checkBox(inRow, "mst-hook-in", "In the design", function (on) { state.included[PHOBOS] = on; refresh(); });
+	workbenchPair(inRow, PHOBOS, "phobos-skyhook", ["footAlt", "topAlt"]);
 	// The Mission Planner's skyhook card (Shared/sim/tech-card-controls.js). Its
 	// BP is Phobos, so it is listed, not set; the foot and top keep their
 	// values, unseen here.
@@ -548,6 +568,7 @@ function buildHangingCard() {
 	}
 	var inRow = c.body.appendChild(el("div", "mst-row"));
 	r.included = checkBox(inRow, "mst-hang-in", "In the design", function (on) { state.included[HANGING] = on; refresh(); });
+	workbenchPair(inRow, HANGING, "hanging-skyhook", ["footAlt", "comAlt", "topAlt", "anchorMass", "sunSync", "tilt"]);
 
 	// The Mission Planner's skyhook card (Shared/sim/tech-card-controls.js): the
 	// BP altitude, then on the flight's origin the release altitude and time.
@@ -813,6 +834,7 @@ function buildElevatorCard() {
 	}
 	var inRow = c.body.appendChild(el("div", "mst-row"));
 	r.included = checkBox(inRow, "mst-elev-in", "In the design", function (on) { state.included[ELEVATOR] = on; refresh(); });
+	workbenchPair(inRow, ELEVATOR, "mars-elevator", ["lat", "material", "safety", "rCW", "cwMass", "cargoFlow"]);
 
 	var a1 = c.body.appendChild(el("div", "mst-fieldpair"));
 	r.lat = numberField(a1, "mst-elev-lat", "Anchor latitude (° N)", set("lat", 1));

@@ -341,8 +341,8 @@ export var EQUATORIAL_ELEVATOR = {
 
 	params: [
 		{ name: "rCW", label: "counterweight altitude", unit: "km", scale: 1e3, offset: radiusOf, step: 10 },
-		{ name: "relAlt", label: "release altitude", unit: "km", scale: 1e3, kind: "slider",
-		  min: relAltMin, max: relAltMax, step: 1, spinStep: 10, roles: ["release"] },
+		{ name: "relAlt", label: "release altitude", unit: "km", scale: 1e3, kind: "nudge",
+		  min: relAltMin, max: relAltMax, decimals: 3, step: 0.001, spinStep: 10, roles: ["release"] },
 		// The body's rotation angle at the release: 0° with the prime meridian on
 		// its IAU reference direction (header, "Aimed by the release phase").
 		{ name: "releaseDeg", label: "release phase", unit: "°", kind: "slider",

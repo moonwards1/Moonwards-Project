@@ -1030,7 +1030,7 @@ body {
 /* A technology card's import button (platform-roles.js addWorkbenchImport),
    at the right of its title row: green when the workbench's saved design has
    a facility to bring in, greyed when not. */
-.mp-import-wrap { position: relative; flex: none; margin-left: auto; }
+.mp-import-wrap { position: relative; flex: none; margin-left: auto; display: inline-flex; gap: 4px; }
 .mp-import {
 	background: transparent; border: 1px solid #2c5a44; color: var(--ok);
 	border-radius: 7px; padding: 1px 8px; font: inherit; font-size: 11px; font-weight: 400;

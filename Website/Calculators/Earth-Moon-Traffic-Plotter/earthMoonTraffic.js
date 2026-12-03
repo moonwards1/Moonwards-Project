@@ -114,6 +114,7 @@ import { releaseWindows } from "./core/windows.js";
 import { readArrival, OFFWORLD_TARGET, ACCEPT_WITHIN, CORRIDOR_ALT } from "./core/offworld.js";
 import { Exchange } from "../../Shared/exchange.js";
 import { createSavePanel } from "../../Shared/sim/save-panel.js";
+import { addWorkbenchButtons } from "../../Shared/sim/workbench-buttons.js";
 import { createFleet, entryMass } from "../../Shared/ships.js";
 import { TRIM_MAX, capTrim } from "./core/flight.js";
 import { solveEntryTrim } from "./core/entry-trim.js";
@@ -910,12 +911,16 @@ function buildElevatorCard(id) {
 	var body = card.appendChild(el("div", "emt-card-body"));
 	// The handlers look the params up as they run: loading a saved flight
 	// replaces the object, and one held from here would no longer be read.
-	var alts = body.appendChild(el("div", "emt-fieldpair"));
-	refs.cwAlt = numberField(alts, "emt-" + id + "-cwAlt", "Counterweight altitude (km)", function () {
+	function setCwAlt(alt) {
 		var p = state.params[id];
 		var atTop = p.highAlt >= p.cwAlt;          // an upper point at the counterweight stays there
-		p.cwAlt = parseFloat(refs.cwAlt.value) * 1e3;
+		p.cwAlt = alt;
 		if (isFinite(p.cwAlt) && (atTop || p.highAlt > p.cwAlt)) { p.highAlt = p.cwAlt; }
+	}
+	workbenchRow(body, id, "l1-elevator", ["cwAlt"], function (v) { setCwAlt(v.cwAlt); });
+	var alts = body.appendChild(el("div", "emt-fieldpair"));
+	refs.cwAlt = numberField(alts, "emt-" + id + "-cwAlt", "Counterweight altitude (km)", function () {
+		setCwAlt(parseFloat(refs.cwAlt.value) * 1e3);
 		refresh({ keepInputs: true });
 	});
 	refs.error = body.appendChild(el("div", "emt-error"));
@@ -1014,6 +1019,25 @@ function fillElevatorCard(id, opts) {
 	c.vMoon.textContent = num(O.vMag(s.relV)) + " m/s";
 }
 
+// The workbench's import / export pair at the top of a facility's card
+// (Shared/sim/workbench-buttons.js): its design settings `uses` (canonical
+// names, the same as the params here) to and from the home page's workbench.
+// Where ships are let go or caught stays here: those are operating settings.
+// `set` puts imported values on the facility's params.
+function workbenchRow(body, id, kind, uses, set) {
+	var row = body.appendChild(el("div", "emt-wb-row"));
+	addWorkbenchButtons(row, {
+		prefix: "emt", kind: kind, uses: uses, from: "Earth–Moon Traffic",
+		body: function () { return FACILITIES[id].body; },
+		read: function () {
+			var p = state.params[id], out = {};
+			uses.forEach(function (n) { out[n] = p[n]; });
+			return out;
+		},
+		apply: function (v) { set(v); refresh(); }
+	});
+}
+
 function buildCard(id) {
 	if (isElevator(id)) { buildElevatorCard(id); return; }
 	if (isOffworld(id)) { buildOffworldCard(id); return; }
@@ -1030,6 +1054,7 @@ function buildCard(id) {
 
 	var body = card.appendChild(el("div", "emt-card-body"));
 	refs.body = body;
+	workbenchRow(body, id, "hanging-skyhook", ["footAlt", "comAlt", "topAlt"], function (v) { Object.assign(state.params[id], v); });
 	// The Mission Planner's skyhook card (Shared/sim/tech-card-controls.js):
 	// the BP altitude, then on the flight's origin the release altitude and
 	// release phase. The foot and top keep their values, unseen here.

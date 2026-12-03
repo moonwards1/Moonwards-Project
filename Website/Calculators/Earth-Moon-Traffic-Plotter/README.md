@@ -310,6 +310,17 @@ puts the ship at that point. **Hold phase while the date changes**,
 under the release phase, keeps the departure tether's angle to the Earth direction fixed while the
 date changes. Shift (¼) and Ctrl (1/10) slow any slider and both drags.
 
+## The workbench
+
+Each facility card opens with an **import / export** pair
+(`Shared/sim/workbench-buttons.js`) linking its design settings with the
+home page's workbench: a skyhook's foot, BP and top, the elevator's
+counterweight. Import reads the design as last saved there; export sends the
+card's settings to the live workbench, where they wait unsaved until Save
+design, and asks first if the saved design has no such facility. Release and
+catch altitudes, release phase and which of the elevator's points lets go are
+this page's own operating settings and never cross.
+
 ## Saved flights
 
 The Saved flights card at the top of the sidebar (`Shared/sim/save-panel.js`,
@@ -353,5 +364,7 @@ may be set between 70,000 and 300,000 km.
 `Shared/` (orbit, math-utils, kinematic-chain, geo-leg, lunar-ephemeris — the
 Moon's position, and the way its body is turned — and the
 `sim/` scene kit, `exchange` and `flight-save` for links and saved flights), `MissionPlanner/scene-frames.js` (the geocentric Earth–Moon
-scene) and `MissionPlanner/modules/skyhook/skyhook.js` (the equatorial plane a
-skyhook orbits in). The folder breaks if moved without them.
+scene), `MissionPlanner/modules/skyhook/skyhook.js` (the equatorial plane a
+skyhook orbits in) and, through `Shared/workbench-link.js`,
+`Home/design-model.js` (the workbench's design format). The folder breaks if
+moved without them.

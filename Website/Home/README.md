@@ -142,11 +142,26 @@ is shown and kept hidden while the viewer looks elsewhere, so its settings
 survive moving around the design. Removing the installation removes it;
 importing a design replaces them all. Save and Export copy each calculator's
 `getState()` into its installation's `state`, which is handed back on the
-next mount. The Mission Planner reads the saved design too, to fill its
-skyhook and L1/L2 elevator cards (`MissionPlanner/core/workbench-import.js`):
-it reads the hanging skyhook's top, balance-point and release-deck fields and
-the Lagrange elevators' counterweight altitude by their saved keys, so keep
-those keys stable.
+next mount.
+
+## Settings to and from the apps
+
+The Mission Planner and both traffic apps carry an **import / export** pair on
+each facility card the workbench has a calculator for
+(`Shared/sim/workbench-buttons.js`, with `Shared/workbench-link.js` saying
+which settings cross and how). Import reads the design as last saved. Export
+leaves the settings in an inbox in browser storage (`mw-workbench-inbox`);
+this page takes it in at once when it is open, else when it next opens. They
+land on the live design, on the installation the app named (or the first of
+its kind at that body, or a new one, which the app has asked about first),
+and on its calculator if mounted, with a notice, unsaved until Save design.
+Only design settings cross, and only ones a workbench card already holds;
+the release, catch and anything an app has no workbench field for stay in
+the app. The link reads and writes the calculators' saved field keys (the
+skyhook's foot, balance point, top, anchor station, tilt and Sun-synchronous
+tick; the elevators' counterweight; the Mars elevator's latitude, cable,
+safety factor, counterweight mass and cargo flow), so keep those keys
+stable.
 
 ## Dependencies
 

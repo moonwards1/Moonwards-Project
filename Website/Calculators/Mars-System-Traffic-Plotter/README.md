@@ -573,6 +573,19 @@ right-drag pan lets go. The POV buttons set
 what is followed and how far back the camera sits. Shift (¼) and Ctrl (1/10)
 slow any slider.
 
+## The workbench
+
+Beside each facility card's "In the design" tick is an **import / export**
+pair (`Shared/sim/workbench-buttons.js`) linking its design settings with the
+home page's workbench: the Phobos skyhook's foot and top; the hanging
+skyhook's foot, BP, top, anchor station, tilt and Sun-synchronous tick; the
+space elevator's anchor latitude, cable, safety factor, counterweight, its
+mass and the cargo flow. Import reads the design as last saved there; export
+sends the card's settings to the live workbench, where they wait unsaved
+until Save design, and asks first if the saved design has no such facility.
+The release altitude and timing, the ballast, the least clearance and the
+elevator anchor's longitude have no workbench card and stay here.
+
 ## Saved flights
 
 The Saved flights card at the top of the sidebar (`Shared/sim/save-panel.js`,
@@ -598,5 +611,6 @@ other, so a scenario can later fly the same route each time that comes round.
 body-leg, meridian-tether, radial-tether, the `sim/` scene kit, and `exchange` and
 `flight-save` for links and saved flights),
 `Calculators/Hanging-skyhooks/skyhookModel.js` (the hanging skyhook's masses),
-`Calculators/Mars-Elevator/marsElevatorModel.js` (the space elevator) and `MissionPlanner/scene-frames.js` (the star field). The
-folder breaks if moved without them.
+`Calculators/Mars-Elevator/marsElevatorModel.js` (the space elevator), `MissionPlanner/scene-frames.js` (the star field) and,
+through `Shared/workbench-link.js`, `Home/design-model.js` (the workbench's
+design format). The folder breaks if moved without them.

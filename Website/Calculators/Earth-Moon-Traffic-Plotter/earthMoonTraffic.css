@@ -325,3 +325,40 @@ select:disabled { color: #8b94a7; }
 	#emt-view { flex: 0 0 auto; height: 62vh; }
 	#emt-panel { flex: 0 0 auto; max-width: none; width: 100%; height: auto; border-left: 0; border-top: 1px solid #1b2030; }
 }
+
+/* ---------- the workbench's import / export pair (Shared/sim/workbench-buttons.js) ---------- */
+.emt-wb-row { display: flex; justify-content: flex-end; margin: 2px 0 6px; }
+.emt-import-wrap { position: relative; flex: none; margin-left: auto; display: inline-flex; gap: 4px; }
+.emt-import {
+	background: transparent; border: 1px solid #2c5a44; color: #58c48a;
+	border-radius: 7px; padding: 1px 8px; font: inherit; font-size: 11px; cursor: pointer;
+}
+.emt-import:hover { background: #58c48a; color: #101613; }
+.emt-import.emt-off, .emt-import.emt-off:hover { background: transparent; border-color: #2a3142; color: #5d6578; cursor: default; }
+.emt-import-menu {
+	position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 230px;
+	display: flex; flex-direction: column; gap: 2px; padding: 4px;
+	background: #10141f; border: 1px solid #31406a; border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.emt-import-menu[hidden] { display: none; }
+.emt-import-item {
+	display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left;
+	background: transparent; border: 0; border-radius: 6px; padding: 5px 8px;
+	font: inherit; font-size: 12px; color: #e6ebf4; cursor: pointer;
+}
+.emt-import-item:hover { background: #1a2740; }
+.emt-import-item .emt-muted { font-size: 11px; }
+.emt-dialog-wrap {
+	position: fixed; inset: 0; background: rgba(5, 8, 14, 0.6);
+	display: none; align-items: center; justify-content: center; z-index: 50;
+}
+.emt-dialog-wrap.on { display: flex; }
+.emt-dialog { background: #10141f; border: 1px solid #31406a; border-radius: 12px; padding: 18px 20px; width: 340px; }
+.emt-dialog h3 { margin: 0 0 10px; font-size: 15px; color: #e6ebf4; }
+.emt-dialog-msg { margin: 0 0 14px; font-size: 12.5px; color: #cfd6e4; line-height: 1.45; }
+.emt-dialog-btnrow { display: flex; gap: 8px; justify-content: flex-end; }
+.emt-dialog-btnrow .emt-btn {
+	font: inherit; font-size: 12px; padding: 6px 11px; cursor: pointer;
+	background: #131826; color: #cfd6e4; border: 1px solid #2a3142; border-radius: 5px;
+}
+.emt-dialog-btnrow .emt-btn.emt-big { background: #1a2740; border-color: #3a5a94; color: #e6ebf4; }

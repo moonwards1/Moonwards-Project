@@ -25,6 +25,12 @@
 // (at first, yes); the choice is kept in this browser. The outline mounts,
 // hidden, any chosen calculator not yet shown.
 //
+// The apps (Mission Planner, the traffic plotters) import a facility's design
+// settings from the design as last saved, and export them here: each export
+// waits in the inbox (Shared/workbench-link.js) until this page takes it in,
+// at once when it is open, else when it next opens. It lands on the live
+// design, unsaved until Save design.
+//
 // Ships: the design's ship classes (Shared/ships.js) live in one fleet for
 // the whole page. Every render matches it to the installations
 // (shipRolesFor), every calculator gets the ship cards for its roles on its
@@ -46,6 +52,7 @@ import { designOutline } from "./design-outline.js";
 import { createFleet } from "../Shared/ships.js";
 import { addShipCards } from "../Shared/ship-card.js";
 import { mountApps } from "./apps.js";
+import { WORKBENCH_INBOX_KEY, readInbox, applyExport } from "../Shared/workbench-link.js";
 import { initLore, loreHTML, loreAlertSymbol } from "../Shared/lore.js";
 
 // The info tiers: marked words, tooltips and Lore dialogs (Shared/lore.js).
@@ -616,6 +623,36 @@ document.getElementById("btnImport").addEventListener("click", function () {
 	document.getElementById("imFile").focus();
 });
 
+// ---------- settings sent from the apps ----------
+// Take in every export waiting in the inbox: onto its installation (added
+// when the app asked to add it), and onto that installation's calculator
+// when one is mounted. setState runs twice so a field a tick enables (a tilt
+// once Sun-synchronous is unticked) takes its value too.
+function takeInbox() {
+	var list;
+	try {
+		list = readInbox(localStorage.getItem(WORKBENCH_INBOX_KEY));
+		if (!list.length) return;
+		localStorage.removeItem(WORKBENCH_INBOX_KEY);
+	} catch (err) { return; }
+	var notes = [];
+	list.forEach(function (entry) {
+		var r = applyExport(design, entry);
+		if (r.error) { notes.push(entry.body + ": " + r.error); return; }
+		design = r.design;
+		var m = mounted[r.inst.id];
+		if (m) m.ready.then(function (e) {
+			if (e.handle) { e.handle.shell.setState({ fields: entry.fields }); e.handle.shell.setState({ fields: entry.fields }); }
+		});
+		notes.push(entry.body + " · " + instLabel(r.inst) + (r.added ? " added" : "") + ": settings from " + (entry.from || "an app"));
+	});
+	render();
+	toast(notes.join("; ") + ". Not saved yet.");
+}
+window.addEventListener("storage", function (e) {
+	if (e.key === WORKBENCH_INBOX_KEY && e.newValue) takeInbox();
+});
+
 // ---------- start ----------
 try {
 	var saved = localStorage.getItem(STORE_KEY);
@@ -624,6 +661,7 @@ try {
 	// No usable saved design (or storage is blocked): open on the example.
 }
 render();
+takeInbox();
 mountApps({
 	tabs: document.getElementById("appTabs"),
 	work: document.getElementById("appWork"),

@@ -50,7 +50,7 @@ Pure ES modules, named exports, no DOM. One responsibility per file:
 | `delivered-flight.js`   | `deliveredFlight`, `signatureOf`, `waypointDv`                                                 | The flight the ship is ACTUALLY on: flown from what the departure technology delivers, through the waypoints as they stand. The drawn coast now flies from that same delivered hand-off, so the two agree; and both now fly the coast's own `legDays`, no arrival date being committed. It stays the one place a hypothetical hand-off can be flown, which is what `core/retarget.js` verifies its solves with. One call yields every figure the mission bar shows (v∞ out, coast Δv, closest approach, v∞ in). The answer never depends on the clock, so `signatureOf` gives the view a key to memoize on across scrubbing; one call costs about one leg integration. Pure.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `retarget.js`           | `solveDepartureTarget`                                                                         | Re-states the departure REQUIREMENT at the point a technology actually leaves from: keep the real exit point and epoch, re-solve the velocity that reaches the plan's destination from there. A damped Newton differential correction across the coast's waypoint burns, aiming for a PASS at `AIM_PASS_ALTITUDE` above the destination's surface, on the side the flight already goes by — not the arrival POINT the plan was authored with, since a plan's own flyby offset stops being a commitment worth preserving once a real departure is flying the mission. Each solve is verified by flying it through `delivered-flight.js`, and the aim iterates on the altitude error it measures. The ASK is bounded by `WAYPOINT_AXIS_CAP_MPS` — a re-target that would demand more than normal course-correction scale is a new mission for the Ephemeris tab, not a plan to re-point. Feeds the automatic Refine and the mission bar's Update. Pure.                                                                                                                                                                                                                              |
 | `ephemeris-pov-window.js`         | `originWindow`, `destinationWindow`, `soiEntryBefore`                                          | Which stretch of the flight an Ephemeris-tab POV shows, as times along the drawn leg (0 is the SOI exit): at the origin, from the release arc's start (before 0) to `POV_MIN_DAYS` (10 d) after the exit; at a destination, from SOI entry to `POV_AFTER_CA_DAYS` (1 d) past closest approach, never shorter than 10 d — so a giant planet's months-long approach is shown whole. Pure.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `workbench-import.js`   | `workbenchConfigs`, `readWorkbenchDesign`, `importsFromWorkbench`, `WORKBENCH_STORE_KEY` | What the design saved on the home page's workbench offers a technology card: per matching installation at the card's body, a label, a one-line description and the params to merge in. Reads the workbench calculators' saved field keys (`Home/design-model.js` format, `CalcShell.getState()` fields), so renaming one of those fields breaks the import here. Pure. |
+| `workbench-import.js`   | `workbenchLink` | A technology card's link to the home page's workbench: which workbench installation the platform is (`Shared/workbench-link.js`'s kinds), which of its params cross, and the conversion between its params and the shared settings both ways (the skyhook's orbit plane as the workbench's Sun-synchronous tick and tilt). Only design settings cross, never a release or catch. Pure. |
 | `revisions.js`          | `createHistory`, `recordUpdate`, `markFinished`, `packSets`, `planSummaryOf`, `changesBetween` | The mission's PLAN HISTORY: the plan as `adopt.js` first wrote it, plus a whole serialized World per commit (never a diff — a World already is the complete description of a mission). Locally the full run of commits is kept; a share LINK carries exactly two sets, the original and the latest, because intermediate commits are the author's working record and a link has to fit in a chat message. `markFinished` compacts to those same two — the control that calls it belongs to the unbuilt arrival phase. `planSummaryOf` reads a plan's STORED values off a serialized World with no physics involved (the adopted-plan commitment, the coast horizon, the release epoch, and every technology stage's own dials, keyed by module and occurrence rather than chain position); `changesBetween` merges two summaries by key, which is what the mission report's "as adopted / now" table draws. Pure.                                                                                                                                                                                                                                                                         |
 | `flight-shift.js`       | `shiftWorld`, `shiftHandoff`, `gapDays`, `gapText`, `catchTurnsText`, `shiftedTitle`           | "Duplicate shifted": a serialized World released N periods of its departure carrier later (an anchor's orbit, a ground-fixed elevator's sidereal rotation, or hours for the Lagrange elevators). Every absolute date moves by the gap — the clock, the release, a carrier's declared dated params, the plan's hand-off — and everything counted from a moving zero is kept. The hand-off keeps its Departure card, re-laid on the escape body's own prograde/normal/radial axes at the new date. Nothing is re-targeted. Pure. |
 | `flight-group.js`       | `letterAt`, `readGroup`, `membersOf`, `joinShifted`, `loneMembers`, `anchorOf`, `offsetFromAnchor`, `offsetLabel`, `gapLabel`, `seedTargets`, `matchAltitude` | Flight groups: missions that are the same flight released whole periods apart, compared side by side. Each member carries `{ id, letter, n, noun }` — its group, its creation order (never shown), its offset in carrier periods and that period's noun. A shifted duplicate joins its source's group (forming one, source as Flight A, if there is none); a group left with one member dissolves; the group shares its anchor's tab (the original, or the oldest flight left), every other member shown there as its bare offset from the anchor; seeding rebuilds every other member at its own offset from the source. `matchAltitude` is the speed-match height on a tether turning with its body, $r^* = r_c + \Delta v_\text{pro}/\omega$. Pure. |
@@ -435,8 +435,8 @@ never when it started.
   `phobos-skyhook` (`alone`); `phobos-skyhook-arrival.js` the terminal
   `arrival-phobos-skyhook`: a catch within 1 km anywhere from foot to top,
   following the arc against the tether as Phobos carries it round, at that
-  point's speed; a pass through Phobos itself is no catch. The workbench's
-  Phobos skyhook imports into it (foot, top, release deck or top).
+  point's speed; a pass through Phobos itself is no catch. Its foot and top
+  cross to and from the workbench's Phobos skyhook.
 - **`modules/space-elevator/`** — the Mars space elevator TECHNOLOGY
   PLATFORM, both roles, Mars only: the off-equator tether the Mars System
   Traffic Plotter draws (`Shared/mars-elevator.js`), with its design controls
@@ -564,18 +564,21 @@ never when it started.
   phase is pinned to. The two roles
   cannot be one descriptor — the registry validates `accepts`/`emits`
   statically and `mission-view.js` identifies tech stages by those types.
-- **The import button** at the top right of a skyhook, Phobos skyhook or L1/L2 elevator card
-  brings in that facility's settings from the design saved on the home page's
-  workbench (browser storage, `mw-design`). It is green when the saved design
-  has a matching installation, with its settings saved, at the card's body;
-  greyed otherwise, the reason in its tooltip. Several matches open a menu.
-  `core/workbench-import.js` says which workbench field fills which param:
-  a skyhook's balance point, and its release deck (when ticked) or top as the
-  release altitude, the top as a catch altitude; the Phobos skyhook's foot
-  and top, and its release deck or top; an elevator's counterweight,
-  released from there. The release or catch phase is never imported. The
-  button's state is read again when the saved design changes in another
-  window or frame, and when this window regains focus.
+- **The import / export pair** at the top right of a skyhook, Phobos skyhook,
+  L1/L2 elevator, Mars space elevator or standard space elevator card
+  (`Shared/sim/workbench-buttons.js`) links that facility's design settings
+  with the home page's workbench. **import** brings them in from the design
+  as last saved there: green when it has a matching installation, with its
+  settings saved, at the card's body; greyed otherwise, the reason in its
+  tooltip; several matches open a menu. **export** sends them to the live
+  workbench, unsaved there until Save design; with no matching installation
+  in the saved design it asks first whether to add one. What crosses
+  (`core/workbench-import.js`): a skyhook's balance point, and on a release
+  its orbit plane; the Phobos skyhook's foot and top; an L1/L2 elevator's
+  counterweight; the Mars elevator's anchor latitude, cable, safety factor,
+  counterweight, its mass and the cargo flow; a standard elevator's
+  counterweight. Release and catch altitudes, phases and times are the
+  mission's operating settings and never cross.
 
 ## ui/ — shell-local widgets
 

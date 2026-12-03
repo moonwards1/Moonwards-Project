@@ -208,8 +208,8 @@ function makeSpec(side) {
 
 		params: [
 			{ name: "cwAlt", label: "counterweight altitude", unit: "km", scale: 1e3, step: 1000, roles: ["release"] },
-			{ name: "relAlt", label: "release altitude", unit: "km", scale: 1e3, kind: "slider",
-			  min: S.relMinKm, max: ELEVATOR_LIMITS.cwMax / 1e3, step: 100, spinStep: 1000, roles: ["release"] }
+			{ name: "relAlt", label: "release altitude", unit: "km", scale: 1e3, kind: "nudge",
+			  min: S.relMinKm, max: ELEVATOR_LIMITS.cwMax / 1e3, decimals: 3, step: 0.001, spinStep: 1000, roles: ["release"] }
 		],
 
 		note: function () {

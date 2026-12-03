@@ -35,8 +35,9 @@ import { releaseEpochFor, releaseLegFor } from "../../core/release-epoch.js";
 import { approachAt, approachFromPass, interceptWarning } from "../arrival-approach.js";
 import { attachNudgeSlider, attachModifierStep } from "../../../Shared/sim/tech-card-controls.js";
 import { passFor as arrivalPassFor } from "../arrival-leg/arrival-leg.js";
-import { WORKBENCH_STORE_KEY, importsFromWorkbench, readWorkbenchDesign, workbenchConfigs }
-	from "../../core/workbench-import.js";
+import { workbenchLink } from "../../core/workbench-import.js";
+import { addWorkbenchButtons } from "../../../Shared/sim/workbench-buttons.js";
+import { confirmDialog } from "../../ui/confirm-dialog.js";
 import { RELEASE, CATCH, validatePlatformSpec, resolvePlatformParams,
          paramsForRole, paramToDisplay, paramFromDisplay,
          createStageCache } from "./platform-spec.js";
@@ -434,8 +435,8 @@ function attachFineDrag(slider) {
 
 // The declared-parameter card: the platform's note, one control per param that
 // applies to this role, its readouts, and — where the home page's workbench has
-// a calculator for the platform — the import button in the title row
-// (addWorkbenchImport). A platform adds a control by adding a line to its
+// a calculator for the platform — the import / export pair in the title row
+// (addWorkbenchLink). A platform adds a control by adding a line to its
 // `params` list. `hostCache` remembers the card's own content
 // host so drawPlatform can anchor the straddling readout box on it — every
 // platform's card gets the same anchor, no per-platform DOM needed.
@@ -625,8 +626,17 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 				current = paramFromDisplay(p, v, fullParams());
 				setParam(p.name, current);
 			});
+			// A nudge that declares min/max (display units, like a slider's)
+			// holds the value inside them.
+			function nudgeBound(b) {
+				var v = typeof b === "function" ? b(fullParams()) : b;
+				return typeof v === "number" && isFinite(v) ? paramFromDisplay(p, v, fullParams()) : null;
+			}
 			attachNudgeSlider(nudge, function (deltaSI) {
 				current += deltaSI;
+				var lo = nudgeBound(p.min), hi = nudgeBound(p.max);
+				if (lo !== null) { current = Math.max(lo, current); }
+				if (hi !== null) { current = Math.min(hi, current); }
 				nNum.value = paramToDisplay(p, current, fullParams());
 				setParam(p.name, current, { transient: true });
 			}, function () {
@@ -654,7 +664,7 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 		host.appendChild(el);
 	}
 
-	addWorkbenchImport(spec, ctx, role, fullParams, function () {
+	addWorkbenchLink(spec, ctx, role, fullParams, function () {
 		syncs.forEach(function (fn) { fn(); });
 		refreshVisibility();
 	});
@@ -675,75 +685,28 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 	}
 }
 
-// The import button at the right of the card's title row: brings in the
-// settings of the matching facility on the home page's workbench, read from
-// the design saved there (core/workbench-import.js says which installation
-// fills which param, and how). Green when the saved design has one to import,
-// greyed with the reason in its tooltip when not. Several candidates (two
-// hanging skyhooks at one body) open a small menu to choose from. What is
-// available is read again whenever the saved design changes in another
-// window or frame (the storage event) and when this window regains focus.
-// `onImported` brings the card's controls up to the new values.
-function addWorkbenchImport(spec, ctx, role, fullParams, onImported) {
-	if (!ctx.headerHost || !importsFromWorkbench(spec.id)) { return; }
-	var wrap = document.createElement("span"); wrap.className = "mp-import-wrap";
-	var btn = document.createElement("button"); btn.type = "button"; btn.className = "mp-import";
-	btn.textContent = "import";
-	var menu = document.createElement("div"); menu.className = "mp-import-menu"; menu.hidden = true;
-	wrap.appendChild(btn); wrap.appendChild(menu);
-	ctx.headerHost.appendChild(wrap);
-
-	var offer = { configs: [], why: null };
-	function closeMenu() {
-		menu.hidden = true;
-		document.removeEventListener("pointerdown", onOutside, true);
-	}
-	function onOutside(e) { if (!wrap.contains(e.target)) { closeMenu(); } }
-	function apply(cfg) {
-		closeMenu();
-		ctx.world.set({ stage: ctx.stageId, params: cfg.params });
-		onImported();
-	}
-	function refresh() {
-		if (!btn.isConnected) {   // the card was removed
-			window.removeEventListener("storage", onStorage);
-			window.removeEventListener("focus", refresh);
-			return;
-		}
-		var text = null;
-		try { text = localStorage.getItem(WORKBENCH_STORE_KEY); } catch (e) { /* storage blocked: nothing saved */ }
-		offer = workbenchConfigs(readWorkbenchDesign(text), spec.id, role, fullParams().body);
-		var n = offer.configs.length;
-		btn.classList.toggle("mp-off", n === 0);
-		btn.setAttribute("aria-disabled", n === 0 ? "true" : "false");
-		btn.title = n === 0 ? offer.why
-			: n === 1 ? "Bring in the " + offer.configs[0].label + " from the workbench: " + offer.configs[0].detail + "."
-			: "Choose which of the workbench's " + n + " facilities here to bring in.";
-		if (n === 0) { closeMenu(); }
-	}
-	function onStorage(e) { if (e.key === null || e.key === WORKBENCH_STORE_KEY) { refresh(); } }
-
-	btn.addEventListener("click", function () {
-		refresh();
-		var n = offer.configs.length;
-		if (n === 0) { return; }
-		if (n === 1) { apply(offer.configs[0]); return; }
-		if (!menu.hidden) { closeMenu(); return; }
-		menu.innerHTML = "";
-		offer.configs.forEach(function (cfg) {
-			var item = document.createElement("button"); item.type = "button"; item.className = "mp-import-item";
-			var name = document.createElement("span"); name.textContent = cfg.label;
-			var detail = document.createElement("span"); detail.className = "mp-muted"; detail.textContent = cfg.detail;
-			item.appendChild(name); item.appendChild(detail);
-			item.addEventListener("click", function () { apply(cfg); });
-			menu.appendChild(item);
-		});
-		menu.hidden = false;
-		document.addEventListener("pointerdown", onOutside, true);
+// The workbench's import / export pair at the right of the card's title row
+// (Shared/sim/workbench-buttons.js), for a platform the home page's workbench
+// has a calculator for. core/workbench-import.js says which params cross and
+// how; only design settings do, never the release or catch that aims the
+// mission. `onImported` brings the card's controls up to the new values.
+function addWorkbenchLink(spec, ctx, role, fullParams, onImported) {
+	var link = workbenchLink(spec.id, role);
+	if (!ctx.headerHost || !link) { return; }
+	addWorkbenchButtons(ctx.headerHost, {
+		prefix: "mp",
+		kind: link.kind,
+		body: function () { return fullParams().body; },
+		uses: link.uses,
+		accept: link.accept,
+		read: function () { return link.toValues(fullParams()); },
+		apply: function (values) {
+			ctx.world.set({ stage: ctx.stageId, params: link.toParams(values) });
+			onImported();
+		},
+		from: "Mission Planner",
+		confirm: confirmDialog
 	});
-	window.addEventListener("storage", onStorage);
-	window.addEventListener("focus", refresh);
-	refresh();
 }
 
 // The platform's own draw, given everything role-dependent already resolved:

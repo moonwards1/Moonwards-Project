@@ -30,13 +30,15 @@ their conventions. All are ES modules with **named exports**.
 | `frames.js` | `Frames` | converts ship-state VECTORS between frames (not to be confused with MissionPlanner's `scene-frames.js`, which builds renderable scenes) |
 | `exchange.js` / `exchange-types.js` | `Exchange` / `PacketTypes` | the calculator-to-calculator mailbox and its versioned payload registry |
 | `lore-markdown.js` / `lore.js` | `parseLore`, `renderMarkdown` / `initLore`, `loreMark`, `loreHTML`, … | the info tiers and Lore entries (`Website/Lore/entries.md`): parsing, rendering, tooltips, dialogs, nested expansion |
+| `workbench-link.js` | `importOffers`, `exportEntry`, `applyExport`, `KINDS`, … | the design settings that cross between an app's facility card and the home workbench, both ways (imports `Home/design-model.js`) |
 | `flight-save.js` | `packFlight`, `unpackFlights`, `fragmentFromText`, … | the traffic plotters' saved-flight envelope and list, and pasted-link cleanup |
 | `three.min.js` | global `THREE` | **the one classic-script exception** — vendored, loaded with a plain `<script src>` tag ahead of the page module |
 
 `Shared/sim/` holds the scene kit shared by the plotters: `camera-controller.js`,
 `date-bar.js`, `body-renderer.js`, `orbit-rings.js`, `approach-markers.js`,
 `burn-widget.js`, `readout-panes.js`, `marker-card.js`, `flight-clock.js`,
-`save-panel.js`, `screen-line.js`.
+`save-panel.js`, `screen-line.js`, `workbench-buttons.js` (the facility card's
+import / export pair).
 
 ## Rules
 

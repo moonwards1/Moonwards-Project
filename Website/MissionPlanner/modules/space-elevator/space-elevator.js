@@ -331,8 +331,8 @@ export var SPACE_ELEVATOR = {
 		  max: (CW_MAX - R_MARS) / 1e3 },
 		{ name: "cwMass", label: "counterweight mass", unit: "kt", scale: 1e6, step: 10, decimals: 0 },
 		{ name: "cargoFlow", label: "cargo flow up", unit: "kg/s", step: 1, decimals: 0 },
-		{ name: "relAlt", label: "release altitude", unit: "km", scale: 1e3, kind: "slider",
-		  min: 20000, max: CW_MAX / 1e3, step: 10, spinStep: 100, roles: ["release"] },
+		{ name: "relAlt", label: "release altitude", unit: "km", scale: 1e3, kind: "nudge",
+		  min: 20000, max: CW_MAX / 1e3, decimals: 3, step: 0.001, spinStep: 100, roles: ["release"] },
 		// Mars's rotation angle at the release: 0° with the prime meridian on its
 		// IAU reference direction (header, "Aimed by the release phase").
 		{ name: "releaseDeg", label: "release phase", unit: "°", kind: "slider",
