@@ -10,7 +10,10 @@
 //   opts.embedded  true: fill `root` rather than the window (CalcShell)
 //   opts.overline  the small line above the title
 //   opts.state     settings from an earlier getState(), restored on mount
-// The body is always the Moon. Returns { shell, getState() }.
+// The body is always the Moon. Returns { shell, getState(), tetherTop() }.
+// tetherTop() gives the counterweight's speed and the excess speed a release
+// there leaves with ({ speed, vInf, around }, m/s, reckoned from Earth, around "Earth";
+// vInf 0 when bound), null while the design doesn't stand.
 //
 // Every card is on the Architecture tab. The cable is sized for its structure
 // — the cable, its track and any stations, with no cargo aboard: cargo traffic
@@ -20,6 +23,7 @@
 // counterweight, with no burn.
 
 import { systems } from "../../Shared/orbit.js";
+import { OrbitalMath } from "../../Shared/math-utils.js";
 import { Const } from "../../Shared/constants.js";
 import { CalcShell, ShellColors as C } from "../../Shared/calc-shell.js";
 import { addMaterialCard } from "../../Shared/material-card.js";
@@ -111,9 +115,11 @@ export function mountMoonLagrangeElevator(root, opts) {
 	function setScaled(line, x, units, d) { var s = scaled(x, units, d); line.set(s[0], null, s[1]); return s; }
 	function blank(lines) { lines.forEach(function (l) { l.set("—"); }); }
 
+	var top = null;   // the counterweight's figures, for tetherTop()
 	function releaseCard(rCW) {
 		var ro = L1Elevator.releaseOrbit({ GMe: sys.GMe, D: D, rCW: rCW, rRel: near ? NaN : D + rCW, omega: omega,
 			Rearth: Rearth, ifaceAlt: ENTRY_INTERFACE });
+		top = { speed: ro.vRel, vInf: OrbitalMath.excessSpeed(sys.GMe, ro.rRel, ro.vRel), around: "Earth" };
 		lRrel.set(num(ro.rRel / 1e3, 0));
 		lVrel.set(num(ro.vRel, 1));
 		if (!near) {
@@ -153,6 +159,7 @@ export function mountMoonLagrangeElevator(root, opts) {
 		var cableLines = [lTaperS, lTaperC, lCable, lTotal, lTpk, lTsurf, lAnet];
 		var ok = rCW > field.rBalance && (!near || rCW < D - Rearth) && field.g(rCW) > 0;
 		if (!ok) {
+			top = null;
 			shell.setAlerts([{ at: cw.posIn, text: rCW > field.rBalance
 				? "The counterweight must sit between L1 and Earth, where the net force on it points toward Earth."
 				: "The counterweight must sit above " + side + ", " + num(hBkm, 0) + " km altitude, to pull the structure up." }]);
@@ -184,5 +191,5 @@ export function mountMoonLagrangeElevator(root, opts) {
 	if (o.state) shell.setState(o.state);   // runs calc() through onInput
 	else calc();
 
-	return { shell: shell, getState: function () { return shell.getState(); } };
+	return { shell: shell, getState: function () { return shell.getState(); }, tetherTop: function () { return top; } };
 }

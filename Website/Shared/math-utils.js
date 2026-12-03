@@ -23,6 +23,21 @@ export const OrbitalMath = {
 			return Math.sqrt(2 * GM / r);
 		},
 
+		// Hyperbolic excess speed left from speed v at radius r: sqrt(v² − 2GM/r),
+		// 0 when v is below escape speed there.
+		excessSpeed: function (GM, r, v) {
+			return Math.sqrt(Math.max(0, v * v - 2 * GM / r));
+		},
+
+		// A moon's release reckoned from its parent planet: excess speed vInf
+		// from the moon, aimed along the moon's motion, adds to the moon's
+		// circular speed at its distance a; the parent's gravity then takes its
+		// share, excessSpeed(GMparent, a, sqrt(GMparent/a) + vInf). Aimed any
+		// other way it leaves less. 0 when the parent holds it.
+		excessFromParent: function (GMparent, a, vInf) {
+			return OrbitalMath.excessSpeed(GMparent, a, Math.sqrt(GMparent / a) + vInf);
+		},
+
 		// Vis-viva: speed on an orbit of semi-major axis a when at radius r.
 		visVivaVelocity: function (GM, r, a) {
 			return Math.sqrt(GM * (2 / r - 1 / a));

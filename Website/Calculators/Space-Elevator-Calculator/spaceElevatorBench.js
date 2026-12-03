@@ -10,7 +10,10 @@
 //   opts.embedded  true: fill `root` rather than the window (CalcShell)
 //   opts.overline  the small line above the title
 //   opts.state     settings from an earlier getState(), restored on mount
-// Returns { shell, getState() }.
+// Returns { shell, getState(), tetherTop() }.
+// tetherTop() gives the counterweight's speed and the excess speed a release
+// there leaves with ({ speed, vInf, around }, m/s, reckoned from `around`;
+// vInf 0 when bound), null while the design doesn't stand.
 //
 // Every card is on the Architecture tab. The body's GM, equatorial radius,
 // rotation and distance from the Sun (its semi-major axis) come from
@@ -20,6 +23,7 @@
 // elevator's default gauges.
 
 import { systems } from "../../Shared/orbit.js";
+import { OrbitalMath } from "../../Shared/math-utils.js";
 import { Const } from "../../Shared/constants.js";
 import { CalcShell, ShellColors as C } from "../../Shared/calc-shell.js";
 import { addMaterialCard } from "../../Shared/material-card.js";
@@ -101,7 +105,9 @@ export function mountSpaceElevator(root, opts) {
 	function setScaled(line, x, units, d) { var s = scaled(x, units, d); line.set(s[0], null, s[1]); return s; }
 	function au(r) { return isFinite(r) ? [num(r / Const.AU, 4), "AU"] : ["escapes the Sun", ""]; }
 
+	var top = null;   // the counterweight's figures, for tetherTop()
 	function calc() {
+		top = null;
 		var m = mat.read(body.GM / (body.R * body.R));
 		var tipKm = field_(cw.posIn, 0);
 		var se = computeSpaceElevator({ GM: body.GM, R: body.R, omega: body.omega, aSun: body.aSun,
@@ -122,6 +128,7 @@ export function mountSpaceElevator(root, opts) {
 			return;
 		}
 		shell.setAlerts([]);
+		top = { speed: se.vTip, vInf: OrbitalMath.excessSpeed(body.GM, se.rTip, se.vTip), around: name };
 
 		var stations = cw.resolve({ field: field, rCW: se.rTip });
 		var ctx = tetherContext(field, { rCW: se.rTip, rho: m.density, sigEff: m.sigmaEff, lamMin: TRACK_MIN, lamGrav: TRACK_GRAV, stations: stations });
@@ -159,5 +166,5 @@ export function mountSpaceElevator(root, opts) {
 	if (o.state) shell.setState(o.state);   // runs calc() through onInput
 	else calc();
 
-	return { shell: shell, getState: function () { return shell.getState(); } };
+	return { shell: shell, getState: function () { return shell.getState(); }, tetherTop: function () { return top; } };
 }

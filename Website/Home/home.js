@@ -304,13 +304,33 @@ function renderBench() {
 // change of bodies rebuilds it, keeping its settings.
 function showEconomy() {
 	var names = design.bodies.map(function (b) { return b.body; });
-	if (economy && economy.handle.bodies.join("|") === names.join("|")) { economy.el.hidden = false; return; }
+	if (economy && economy.handle.bodies.join("|") === names.join("|")) { economy.el.hidden = false; economy.handle.refresh(); return; }
 	var state = economy ? economy.handle.getState() : design.economy;
 	dropEconomy();
 	var box = document.createElement("div");
 	box.className = "hm-calc";
 	el.work.appendChild(box);
-	economy = { el: box, handle: mountEconomy(box, { bodies: names, state: state }) };
+	economy = { el: box, handle: mountEconomy(box, { bodies: names, state: state, sources: tetherSources, tetherTop: tetherTop }) };
+}
+// The skyhooks and elevators at `bodies` whose calculator reports its top.
+function tetherSources(bodies) {
+	var out = [];
+	design.bodies.forEach(function (b) {
+		if (bodies.indexOf(b.body) < 0) return;
+		b.inst.forEach(function (i) {
+			if ((i.fam === "skyhook" || i.fam === "elevator") && calcFor(i)) out.push({ id: i.id, label: instLabel(i), body: b.body });
+		});
+	});
+	return out;
+}
+// An installation's top figures, from its calculator as it stands (mounted
+// out of sight if it hasn't been shown).
+function tetherTop(id) {
+	var at = null;
+	design.bodies.forEach(function (b) { b.inst.forEach(function (i) { if (i.id === id) at = { inst: i, body: b.body }; }); });
+	if (!at) return Promise.resolve(null);
+	if (!mounted[id]) mountCalculator(at.inst, at.body, true);
+	return mounted[id].ready.then(function (e) { return e.handle && e.handle.tetherTop ? e.handle.tetherTop() : null; });
 }
 function dropEconomy() {
 	if (!economy) return;

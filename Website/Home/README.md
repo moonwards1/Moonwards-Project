@@ -37,21 +37,33 @@ the **workbench**, and the **apps**.
   are saved with the design.
 - **Economy** — one calculator for the whole design (`economy.js`), since the
   economy is all of its traffic. Its inputs are a card per body with a Δv
-  budget: the most a flight between that body and Earth or Mars may take.
-  Earth and the Moon share one Earth–Moon card and column.
+  budget, the most a flight between that body and Earth or Mars may take,
+  and the limits its infrastructure sets: **release v∞**, the most v∞ a
+  flight leaving it may have, and **catch speed**, the most v∞ a flight
+  reaching it may have. A **Take from** button per skyhook or elevator there
+  (one with a calculator) fills both from that installation's top: the v∞ a
+  release from the top leaves with, and the top's speed, as the calculator
+  reports them (`tetherTop()`; it is mounted out of sight if not yet shown).
+  Earth and the Moon share one Earth–Moon card and column; it has a release
+  limit only, since arrivals there are the aerobrake, and a Moon
+  installation's release is reckoned from Earth, released along the Moon's
+  motion. Each lane is checked at both ends, the leaving body's release
+  limit and the arriving body's catch limit; an end without one is
+  unchecked and the card shows an alert saying so, and a lane with neither
+  keeps the Δv budget.
   Its drawing is a timetable of launch windows (`timetable-chart.js`): a
   column per body (unticking a body's card leaves its column out), a lane
   per route (to and from Earth, to and from Mars),
   dates running down over the ephemeris span, 2030–2130, opening on
   2080–2090. A date is shaded where the cheapest direct flight leaving then
-  fits the column's budget, strongest at each window's cheapest date. A
+  passes its lane's check, strongest at each window's best date. A
   flight's Δv is v∞,out + v∞,in, the excess speeds as it leaves and arrives,
   with arrival at a facility in the Earth–Moon system counted as a flat
   0.5 km/s for now. The wheel zooms and dragging pans, along the dates; the
   date line is dragged to any date in view, or jumps to a double-clicked date, and the results card gives every
-  lane's Δv on its date. The budgets, the date line and the view are saved
+  lane's Δv, v∞ out and v∞ in on its date. The budgets and limits, the date line and the view are saved
   with the design (`economy`). Costs are computed on the page a year at a
-  time, nearest the view first, and kept: changing a budget only re-shades.
+  time, nearest the view first, and kept: changing a budget or limit only re-shades.
   Bodies without a heliocentric orbit fitted (Callisto, Titan) show an empty
   column.
 - **Ships** — support ships are not a family of their own: each installation

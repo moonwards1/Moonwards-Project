@@ -3,9 +3,9 @@
 //   import { TimetableChart, LANE_COLORS } from "./timetable-chart.js";
 //
 // One column per body, one narrow lane per route (timetable-model.js
-// lanesFor), dates running down. A date within its body's Δv budget is
-// shaded in the lane's colour, strongest at the window's cheapest date
-// (shade). Samples not yet computed show as a faint hatch.
+// lanesFor), dates running down. A date whose flight meets its lane's check
+// (timetable-model.js laneCheck) is shaded in the lane's colour, strongest at
+// the window's best date (shade). Samples not yet computed show as a faint hatch.
 //
 // Viewing: the wheel zooms about the pointer, dragging pans, both along the
 // dates only and kept inside the ephemeris span. The date line, a thin
@@ -14,10 +14,10 @@
 // and can be dragged back in.
 //
 //   var chart = new TimetableChart(stage, { onLine: fn(jd), onView: fn(jd0, jd1) });
-//   chart.setColumns([{ body, color, budget, lanes: [{ lane, route }], note }]);
+//   chart.setColumns([{ body, color, lanes: [{ lane, route, check }], note }]);
 //   chart.setView(jd0, jd1); chart.setLine(jd); chart.draw();
 
-import { JD_START, JD_END, sampleAt, windowAt, shade, dateTicks } from "./timetable-model.js";
+import { JD_START, JD_END, sampleAt, margin, windowAt, shade, dateTicks } from "./timetable-model.js";
 import { dateYMD } from "../Shared/date-format.js";
 
 export const LANE_COLORS = { toEarth: "#6CC4F0", fromEarth: "#34CDBB", toMars: "#F5B83D", fromMars: "#FF6E40" };
@@ -152,7 +152,7 @@ export class TimetableChart {
 				g.fillText(ln.lane.short, lx + w / 2, 40, lw);
 				g.fillStyle = "rgba(234,223,207,.035)";
 				g.fillRect(lx, top, w, bot - top);
-				this._lane(g, ln.route, col.budget, LANE_COLORS[ln.lane.id], lx, w, top, bot);
+				this._lane(g, ln.route, ln.check, LANE_COLORS[ln.lane.id], lx, w, top, bot);
 			}, this);
 			if (ci) { g.strokeStyle = "rgba(234,223,207,.12)"; g.beginPath(); g.moveTo(Math.round(x0) + 0.5, 8); g.lineTo(Math.round(x0) + 0.5, bot); g.stroke(); }
 		}, this);
@@ -172,20 +172,21 @@ export class TimetableChart {
 		g.fillText(label, 8, ly + 0.5);
 	}
 
-	// One lane: per pixel row, the cheapest computed sample in that row; hatch
-	// where nothing is computed yet.
-	_lane(g, route, budget, color, x, w, top, bot) {
-		var cost = route.cost, lastBest = null;
+	// One lane: per pixel row, the computed sample meeting the check best;
+	// hatch where nothing is computed yet.
+	_lane(g, route, check, color, x, w, top, bot) {
+		var n = route.cost.length, win = null;
 		for (var y = top; y < bot; y++) {
-			var k0 = Math.max(0, Math.floor(sampleAt(this._jdAt(y)))), k1 = Math.min(cost.length - 1, Math.floor(sampleAt(this._jdAt(y + 1))));
-			var c = Infinity, kk = -1, pending = false;
+			var k0 = Math.max(0, Math.floor(sampleAt(this._jdAt(y)))), k1 = Math.min(n - 1, Math.floor(sampleAt(this._jdAt(y + 1))));
+			var m = -Infinity, kk = -1, pending = false;
 			for (var k = k0; k <= Math.max(k0, k1); k++) {
-				if (cost[k] !== cost[k]) { pending = true; continue; }
-				if (cost[k] < c) { c = cost[k]; kk = k; }
+				var mk = margin(route, check, k);
+				if (mk !== mk) { pending = true; continue; }
+				if (kk < 0 || mk > m) { m = mk; kk = k; }
 			}
-			if (kk >= 0 && c <= budget) {
-				if (!lastBest || kk < lastBest.a || kk > lastBest.b) lastBest = windowAt(cost, budget, kk);
-				g.fillStyle = rgba(color, shade(c, budget, lastBest.best) * 0.92);
+			if (kk >= 0 && m >= 0) {
+				if (!win || kk < win.a || kk > win.b) win = windowAt(route, check, kk);
+				g.fillStyle = rgba(color, shade(m, win.m) * 0.92);
 				g.fillRect(x, y, w, 1);
 			} else if (pending && kk < 0 && ((y + Math.floor(x)) % 6 === 0)) {
 				g.fillStyle = "rgba(234,223,207,.10)";

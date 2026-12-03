@@ -844,3 +844,17 @@ test("marsConvectiveHeatFlux: West & Brandis 2020 Eq. 4, in W/m^2", function () 
 	assert.ok(Math.abs(O.marsConvectiveHeatFlux(1e-4, 6000, 1) - want) < 1e-9 * want);
 	assert.equal(O.marsConvectiveHeatFlux(0, 6000, 1), 0);
 });
+
+test("excessSpeed and excessFromParent: what escape leaves, from the body and from a moon's parent", () => {
+	var GM = 3.986004418e14, r = 1e8;
+	// v = 7.29 km/s at 100,000 km from Earth: sqrt(7290² − 2GM/r)
+	assert.ok(Math.abs(O.excessSpeed(GM, r, 7290) - Math.sqrt(7290 * 7290 - 2 * GM / r)) < 1e-9);
+	assert.equal(O.excessSpeed(GM, r, 1000), 0);
+	// the Moon at 384,400 km: circular 1018 m/s, escape 1440 m/s there
+	var a = 3.844e8, vc = Math.sqrt(GM / a);
+	assert.equal(O.excessFromParent(GM, a, 0), 0);
+	assert.equal(O.excessFromParent(GM, a, (Math.SQRT2 - 1) * vc * 0.99), 0);
+	var v = O.excessFromParent(GM, a, 835);
+	assert.ok(Math.abs(v - Math.sqrt(Math.pow(vc + 835, 2) - 2 * GM / a)) < 1e-9);
+	assert.ok(v > 1100 && v < 1200);
+});

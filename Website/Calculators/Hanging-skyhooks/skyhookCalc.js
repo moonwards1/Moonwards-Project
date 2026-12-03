@@ -29,7 +29,10 @@
 // (shell.setConditions), the foot may not go below the body's foot floor, and an
 // anchored tether's top may not reach the next moon out.
 //
-// Returns { shell, getState() }. The stylesheets it needs are linked into the
+// Returns { shell, getState(), tetherTop() }; tetherTop() gives the top's speed
+// and the excess speed a release there leaves with, both reckoned from the body
+// the tether hangs over ({ speed, vInf, around }, m/s; vInf 0 when bound). The
+// stylesheets it needs are linked into the
 // document if the page hasn't already.
 
 import { systems } from "../../Shared/orbit.js";
@@ -1130,6 +1133,11 @@ export function mountHangingSkyhook(root, opts) {
 
 	return {
 		shell: shell,
-		getState: function () { return shell.getState(); }
+		getState: function () { return shell.getState(); },
+		tetherTop: function () {
+			if (!S) return null;
+			var r = S.R * 1e3 + S.t.top;
+			return { speed: S.t.topVel, vInf: OrbitalMath.excessSpeed(S.GM, r, S.t.topVel), around: bodyIn.value };
+		}
 	};
 }

@@ -12,7 +12,10 @@
 //   opts.embedded  true: fill `root` rather than the window (CalcShell)
 //   opts.overline  the small line above the title
 //   opts.state     settings from an earlier getState(), restored on mount
-// The body is always Mars. Returns { shell, getState() }.
+// The body is always Mars. Returns { shell, getState(), tetherTop() }.
+// tetherTop() gives the counterweight's speed and the excess speed a release
+// there leaves with ({ speed, vInf, around }, m/s, reckoned from Mars, around "Mars";
+// vInf 0 when bound), null while the design doesn't stand.
 //
 // Every card is on the Architecture tab. The cable is sized for its structure
 // — the cable, its track and any stations, with no cargo aboard, like the
@@ -22,6 +25,7 @@
 
 import { Const } from "../../Shared/constants.js";
 import { systems } from "../../Shared/orbit.js";
+import { OrbitalMath } from "../../Shared/math-utils.js";
 import { CalcShell, ShellColors as C } from "../../Shared/calc-shell.js";
 import { addMaterialCard } from "../../Shared/material-card.js";
 import { addCounterweightCard } from "../../Shared/counterweight-card.js";
@@ -208,6 +212,7 @@ export function mountMarsElevator(root, opts) {
 	var dodgeLines = [lZ, lPasses, lP, lDodges, lCluster, lClusters];
 	var pumpLines = [lStretch, lFn, lEta, lWork, lDmS, lDmO, lFlowF, lFlowS, lBackup];
 
+	var top = null;   // the counterweight's figures, for tetherTop()
 	function calc() {
 		var a = ME.anchor(sys, field_(latIn, DEFAULT.lat), field_(hIn, DEFAULT.height) * 1e3);
 		lAncR.set(num(a.r / 1e3, 1));
@@ -221,6 +226,7 @@ export function mountMarsElevator(root, opts) {
 
 		// Orbit after release depends on the position alone.
 		var ro = ME.releaseOrbit(sys, rCW);
+		top = { speed: ro.v, vInf: OrbitalMath.excessSpeed(sys.GM, rCW, ro.v), around: "Mars" };
 		lVrel.set(num(ro.v, 0)); lVesc.set(num(ro.vEsc, 0));
 		if (ro.bound) { lOut.set(num(ro.rApo / 1e3, 0), "from Mars's centre; period " + num(ro.period / 3600, 1) + " h", "km"); orbCard.setSummary("apoapsis " + num(ro.rApo / 1e3, 0) + " km"); }
 		else { lOut.set(num(ro.vInf, 0), "Escapes Mars: hyperbolic excess speed.", "m/s"); orbCard.setSummary("escapes · " + num(ro.vInf / 1e3, 2) + " km/s"); }
@@ -230,7 +236,7 @@ export function mountMarsElevator(root, opts) {
 			shell.setAlerts([{ at: at || cw.posIn, text: text }]); cw.blank(); blank(tetherLines.concat(dodgeLines, pumpLines, lModes, [lLean]));
 			[propCard, frcCard, geoCard, hazCard, swgCard, pmpCard, leanCard].forEach(function (c) { c.setSummary("—"); });
 		}
-		if (!(rCW > sys.rStat)) { fail("The counterweight must sit above areostationary orbit, " + num((sys.rStat - R_MARS) / 1e3, 0) + " km altitude, to pull the structure up."); return; }
+		if (!(rCW > sys.rStat)) { top = null; fail("The counterweight must sit above areostationary orbit, " + num((sys.rStat - R_MARS) / 1e3, 0) + " km altitude, to pull the structure up."); return; }
 
 		// The bare cable's shape doesn't depend on the counterweight: solve it,
 		// estimate the counterweight from the track's pull along it, then
@@ -373,5 +379,5 @@ export function mountMarsElevator(root, opts) {
 	if (o.state) shell.setState(o.state);   // runs calc() through onInput
 	else calc();
 
-	return { shell: shell, getState: function () { return shell.getState(); } };
+	return { shell: shell, getState: function () { return shell.getState(); }, tetherTop: function () { return top; } };
 }

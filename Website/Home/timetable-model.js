@@ -1,7 +1,9 @@
 // The Economy tab's timetable, pure (no DOM): which routes each body's column
 // shows, the grid of departure dates, how a route's cost is computed along
-// it, and how that cost turns into launch windows under a Δv budget. ES module:
-//   import { lanesFor, newRoute, computeChunk, windowAt, shade, dateTicks } from "./timetable-model.js";
+// it, and how that cost turns into launch windows under a lane's check (a Δv
+// budget, or the release and catch limits of the infrastructure at its ends).
+// ES module:
+//   import { lanesFor, newRoute, computeChunk, laneCheck, margin, windowAt, shade, dateTicks } from "./timetable-model.js";
 //
 // A column shows up to four lanes: flights from its body to Earth, from Earth
 // to it, to Mars and from Mars. Earth and the Moon are one column, Earth–Moon,
@@ -19,8 +21,10 @@
 //             for an arrival in the Earth–Moon system
 //
 // Any plane change the arc makes is inside that one figure.
-// A route's cost does not depend on any budget, so it is computed once per
-// page and a budget only decides which dates are open.
+// A route's cost does not depend on any check, so it is computed once per
+// page and a check only decides which dates are open. A check judges the
+// cheapest flight of the day; a costlier flight that day meeting it is not
+// looked for.
 
 import { systems } from "../Shared/orbit.js";
 import { OrbitalMath as O } from "../Shared/math-utils.js";
@@ -111,23 +115,57 @@ export function computeChunk(route, c) {
 	route.done[c] = 1;
 }
 
-// The launch window holding sample k under `budget` (m/s): { a, b, best }, the
-// first and last samples within budget and the lowest cost between them; null
-// when k is not open. A window's edges stop at samples not yet computed.
-export function windowAt(cost, budget, k) {
-	if (!(cost[k] <= budget)) return null;
-	var a = k, b = k, best = cost[k];
-	while (a > 0 && cost[a - 1] <= budget) { a--; if (cost[a] < best) best = cost[a]; }
-	while (b < cost.length - 1 && cost[b + 1] <= budget) { b++; if (cost[b] < best) best = cost[b]; }
-	return { a: a, b: b, best: best };
+// The excess speed on arrival of sample k's flight, m/s: the fixed figure for
+// an arrival in the Earth–Moon system.
+export function arrivalAt(route, k) {
+	return route.arrive != null ? route.arrive : route.cost[k] - route.dep[k];
 }
 
-// How strongly an open date is shaded, 0–1: full at its window's cheapest
-// date, fading toward 0.3 where the cost reaches the budget; 0 when closed.
-export function shade(cost, budget, best) {
-	if (!(cost <= budget)) return 0;
-	if (!(best < budget)) return 1;
-	return 0.3 + 0.7 * Math.min(1, Math.max(0, (budget - cost) / (budget - best)));
+// A lane's check, m/s: what the flight leaving on a date must meet to open it.
+//   { release, catch }  set from the infrastructure at either end: v∞,out at
+//                       most the release limit of the body it leaves, v∞,in
+//                       at most the catch limit of the body it reaches. An
+//                       end left null is not checked.
+//   { budget }          when neither end has a limit: v∞,out + v∞,in at most
+//                       the column's Δv budget.
+export function laneCheck(budget, release, catchLimit) {
+	return release == null && catchLimit == null ? { budget: budget, release: null, catch: null }
+		: { budget: null, release: release, catch: catchLimit };
+}
+
+// How well sample k's flight meets `check`: the least slack, limit − speed,
+// as a fraction of its limit. ≥ 0 open, < 0 closed, NaN not yet computed.
+export function margin(route, check, k) {
+	var c = route.cost[k];
+	if (c !== c) return NaN;
+	if (!isFinite(c)) return -Infinity;
+	function slack(limit, v) { return limit > 0 ? (limit - v) / limit : -Infinity; }
+	if (check.budget != null) return slack(check.budget, c);
+	var m = Infinity;
+	if (check.release != null) m = Math.min(m, slack(check.release, route.dep[k]));
+	if (check.catch != null) m = Math.min(m, slack(check.catch, arrivalAt(route, k)));
+	return m;
+}
+
+// The launch window holding sample k under `check`: { a, b, k, m }, the first
+// and last open samples and the one meeting the check best, with its margin;
+// null when k is not open. A window's edges stop at samples not yet computed.
+export function windowAt(route, check, k) {
+	var m = margin(route, check, k);
+	if (!(m >= 0)) return null;
+	var a = k, b = k, best = k, mb = m, n = route.cost.length;
+	while (a > 0 && (m = margin(route, check, a - 1)) >= 0) { a--; if (m > mb) { mb = m; best = a; } }
+	while (b < n - 1 && (m = margin(route, check, b + 1)) >= 0) { b++; if (m > mb) { mb = m; best = b; } }
+	return { a: a, b: b, k: best, m: mb };
+}
+
+// How strongly an open date is shaded, 0–1, from its margin `m` and its
+// window's best `mBest`: full at the best date, fading toward 0.3 where the
+// margin reaches 0; 0 when closed.
+export function shade(m, mBest) {
+	if (!(m >= 0)) return 0;
+	if (!(mBest > 0)) return 1;
+	return 0.3 + 0.7 * Math.min(1, m / mBest);
 }
 
 // Date ticks for a visible span: [{ jd, label, major }], spaced so a span of
