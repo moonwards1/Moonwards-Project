@@ -21,8 +21,11 @@
  *     m, r     every piece of the skyhook (OrbitalMath.j2NodeCoefficient)
  *
  * SUN-SYNCHRONOUS is the tilt at which the plane turns once a Mars year, the
- * way the Sun goes round: cos(i) = -n_Sun / k. The plane starts the clock
- * face-on to the Sun, the orbit running over the line between day and night.
+ * way the Sun goes round: cos(i) = -n_Sun / k. At the clock's start the
+ * plane's rising node is at 18 h local solar time
+ * (OrbitalMath.SKYHOOK_NODE_HOURS, the rule the Mission Planner's skyhook
+ * follows too): square to the Sun, so a Sun-synchronous orbit runs over the
+ * line between day and night.
  * The bulge's small effect on the rate round the orbit is left out.
  *
  * The direction of the tether at an instant:
@@ -316,9 +319,11 @@ export function hangingFigures(params, phobos, elevator) {
 		return Object.assign({ comAlt: resonantRadius(x.ratio, nodeRateAt, N_MARS) - R }, x);
 	}).filter(function (x) { return x.comAlt > p.footAlt + 1e3 && x.comAlt < p.topAlt - 1e3; });
 
-	// Where the plane starts: face-on to the Sun at CLOCK_EPOCH.
-	var e1 = ME.equinox, e2 = O.vCross(ME.pole, e1), sun = ME.sunVector(CLOCK_EPOCH);
-	var node0 = Math.atan2(O.vDot(sun, e1), -O.vDot(sun, e2));
+	// Where the plane starts: its rising node at SKYHOOK_NODE_HOURS local
+	// solar time at CLOCK_EPOCH.
+	var e1 = ME.equinox, e2 = O.vCross(ME.pole, e1);
+	var N0 = O.nodeAtLocalTime(ME.pole, ME.sunVector(CLOCK_EPOCH), O.SKYHOOK_NODE_HOURS);
+	var node0 = Math.atan2(O.vDot(N0, e2), O.vDot(N0, e1));
 
 	return {
 		ok: true, id: "hangingSkyhook", kind: "hangingSkyhook", GM: GM, R: R,

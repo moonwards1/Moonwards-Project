@@ -503,6 +503,23 @@ export const OrbitalMath = {
 			return Math.pow(1.5 * Math.sqrt(GM) * J2 * Re * Re / Math.abs(nodeRate), 2 / 7);
 		},
 
+		// A hanging skyhook's ascending node, in local solar time, on the date
+		// its plane is set: 18 h puts the node line square to the Sun, so a
+		// near-polar plane (a Sun-synchronous one) runs over the line between
+		// day and night. Every app that sets a hanging skyhook's plane uses it.
+		SKYHOOK_NODE_HOURS: 18,
+
+		// The unit vector in a body's equator at local solar time `hours`:
+		// 12 h points at the Sun's direction projected into the equator, and
+		// the hour angle grows the way the body spins, a quarter turn per 6 h.
+		// `pole` the body's spin pole (unit), `toSun` the Sun's direction.
+		nodeAtLocalTime: function (pole, toSun, hours) {
+			var flat = OrbitalMath.vSub(toSun, OrbitalMath.vScale(pole, OrbitalMath.vDot(pole, toSun)));
+			var sEq = OrbitalMath.vUnit(flat);
+			var H = (hours - 12) * Math.PI / 12;
+			return OrbitalMath.vAdd(OrbitalMath.vScale(sEq, Math.cos(H)), OrbitalMath.vScale(OrbitalMath.vCross(pole, sEq), Math.sin(H)));
+		},
+
 		// ---- Lagrange points ---------------------------------------------------
 
 		// Where L1 lies between two bodies in orbit about each other, as a

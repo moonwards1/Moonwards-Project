@@ -187,8 +187,10 @@ orbit's plane about Mars's spin axis:
 - `m`, `r` — every piece of the skyhook: stations, ballast, slices of tether
 
 **Sun-synchronous** is the tilt at which the plane turns once a Mars year
-(`cos(i) = -n_Sun / k`, about 93° for the default). The plane starts the clock
-face-on to the Sun. The bulge's small effect on the rate round the orbit is
+(`cos(i) = -n_Sun / k`, about 93° for the default). At the clock's start the
+plane's rising node is at 18 h local solar time (`OrbitalMath.SKYHOOK_NODE_HOURS`,
+the rule the Mission Planner's skyhook follows too): square to the Sun, so a
+Sun-synchronous plane runs over the line between day and night. The bulge's small effect on the rate round the orbit is
 left out. The masses are the Hanging-skyhooks calculator's model
 (`computeSkyhook`): a tether of constant stress in best lunar silica at a
 safety factor of 2.5, a station at each end, an anchor station placed where it

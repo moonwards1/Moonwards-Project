@@ -782,3 +782,17 @@ test("corotatingEscapeRadius: where a point turning with the body reaches escape
 	assert.ok(Math.abs(w * r - O.escapeVelocity(GM, r)) < 1e-9 * w * r);
 	assert.ok(Math.abs(r / O.synchronousRadius(GM, w) - Math.cbrt(2)) < 1e-12);
 });
+
+test("nodeAtLocalTime: 12 h faces the Sun, 18 h a quarter turn on the way the body spins", function () {
+	var pole = O.vUnit([0.1, -0.2, 1]);
+	var toSun = [3, 4, 0.5];
+	var flat = O.vSub(toSun, O.vScale(pole, O.vDot(pole, toSun)));
+	var sEq = O.vUnit(flat);
+	var noon = O.nodeAtLocalTime(pole, toSun, 12);
+	assert.ok(O.vDot(noon, sEq) > 1 - 1e-12);
+	var dusk = O.nodeAtLocalTime(pole, toSun, O.SKYHOOK_NODE_HOURS);
+	assert.equal(O.SKYHOOK_NODE_HOURS, 18);
+	assert.ok(Math.abs(O.vDot(dusk, pole)) < 1e-12, "in the equator");
+	assert.ok(Math.abs(O.vDot(dusk, sEq)) < 1e-12, "square to the Sun");
+	assert.ok(O.vDot(O.vCross(sEq, dusk), pole) > 1 - 1e-12, "on the way the body spins");
+});

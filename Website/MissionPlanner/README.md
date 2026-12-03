@@ -394,9 +394,10 @@ never when it started.
   (radial) tether whose balance point rides a circular orbit in its `body`'s
   equatorial plane, turning the way the body spins, its parameters, its release gate and rotor element, its catch figures,
   and its drawing. A release or a catch may instead orbit tilted (the card's
-  "orbit plane" choice: a tilt to the equator, 0–180°, with the ascending
-  node's local solar time, on the release date or at the catch's closest
-  approach) or sun-synchronously (the same node control), the latter offered
+  "orbit plane" choice: a tilt to the equator, 0–180°) or
+  sun-synchronously, its ascending node at 18 h local solar time on the
+  release date or at the catch's closest approach (the one rule every app's
+  hanging skyhook follows, `Notes/decisions.md`), the latter offered
   only at bodies where such an orbit exists — Earth, Mars, Ceres, Vesta, the
   giant planets; never a moon — and gated on the BP lying below the highest
   sun-synchronous altitude, which the card shows with the inclination. `skyhook-departure.js` registers it as the carrier module

@@ -48,20 +48,20 @@
  *
  * Either role may instead orbit TILTED (`orbitPlane: "tilted"`): its plane at
  * `tiltDeg` to the equator (0° equatorial, 90° polar, past 90° retrograde),
- * the ascending node at the chosen local solar time on the pin date
- * (`ltanHours`, below). The bulge turns a tilted plane about the spin pole;
- * which way it faces on a given date is a free choice of when to release or
- * catch, so the node is the card's to set. A release's plane is taken on its
- * pin date; a catch's on the approach's closest approach (the catch phase's
- * pin, the arrival mark, is found from the plane, so cannot date it). Phase
- * 0 is the retrograde direction, projected into the plane.
+ * its ascending node at 18 h local solar time on the date the plane is taken
+ * (OrbitalMath.SKYHOOK_NODE_HOURS, the rule every app's hanging skyhook
+ * follows). The bulge turns a tilted plane about the spin pole, so where the
+ * node lies on a given date depends on when the plane was set; the one rule
+ * stands in for that choice. A release's plane is taken on its pin date; a
+ * catch's on the approach's closest approach (the catch phase's pin, the
+ * arrival mark, is found from the plane, so cannot date it). Phase 0 is the
+ * retrograde direction, projected into the plane.
  *
  * Or it may orbit SUN-SYNCHRONOUSLY (`orbitPlane: "sun-sync"`):
  * inclined so the body's equatorial bulge (J2) turns the orbit's plane about
  * the spin pole once per year, keeping it fixed against the Sun. Its node sits
- * at the chosen local solar time (`ltanHours`, the local time of the
- * ascending node: 12 h faces the Sun, 6 h and 18 h are the dawn–dusk plane).
- * The inclination follows from the BP radius (sunSyncPlane); the plane is
+ * at the same 18 h, which for a near-polar plane is the dawn–dusk plane. The
+ * inclination follows from the BP radius (sunSyncFigures); the plane is
  * taken on the pin date, and phase 0 is the same retrograde direction,
  * projected into it. Offered only where it is a workable design
  * (sunSyncSupport): a body with a published J2 and pole, a heliocentric
@@ -137,9 +137,8 @@ export var defaultParams = {
 	comAlt: 2000e3,
 	relAlt: 5000e3,
 	releasePhaseDeg: 0,
-	orbitPlane: "equatorial",   // or "tilted" / "sun-sync" (release only; see THE PLANE above)
-	tiltDeg: 0,                 // a tilted orbit's tilt to the equator
-	ltanHours: 18               // a tilted or sun-synchronous orbit's ascending node, local solar time
+	orbitPlane: "equatorial",   // or "tilted" / "sun-sync" (see THE PLANE above)
+	tiltDeg: 0                  // a tilted orbit's tilt to the equator
 };
 
 // The body's own physical numbers (GM, radius) — coercing radius the way
@@ -193,7 +192,6 @@ export function tetherGeometry(params) {
 		releasePhaseDeg: phaseDeg,
 		orbitPlane: p.orbitPlane === "sun-sync" || p.orbitPlane === "tilted" ? p.orbitPlane : "equatorial",
 		tiltDeg: isFinite(p.tiltDeg) ? p.tiltDeg : defaultParams.tiltDeg,
-		ltanHours: isFinite(p.ltanHours) ? p.ltanHours : defaultParams.ltanHours,
 		sunSync: p.orbitPlane === "sun-sync" ? sunSyncFigures(p.body, rCom) : null
 	};
 }
@@ -331,22 +329,19 @@ export function sunSyncFigures(body, rCom) {
 }
 
 // A tilted orbit's plane at `jd`, as a rotor's { normal, ref, node }: the
-// ascending node lies `ltanHours` of local solar time round the equator from
-// the Sun's direction (12 h points at it; the hour angle grows the way the
-// body spins), and the orbit's normal is the spin pole tilted by
-// `inclinationDeg` about that node. The Sun's direction is the body's own,
+// ascending node lies at OrbitalMath.SKYHOOK_NODE_HOURS of local solar time
+// (OrbitalMath.nodeAtLocalTime), and the orbit's normal is the spin pole
+// tilted by `inclinationDeg` about that node. The Sun's direction is the body's own,
 // the Moon's Earth's; with no orbit, the equinox direction stands in for it.
 // No published pole: the ecliptic's. Phase 0 is the retrograde direction
 // projected into the plane, as for the equator. Pure.
-export function tiltedPlane(body, inclinationDeg, ltanHours, jd) {
+export function tiltedPlane(body, inclinationDeg, jd) {
 	var sys = systems.get(body);
 	var when = (jd === null || jd === undefined) ? J2000 : jd;
 	var pole = sys && sys.pole ? O.poleVectorEcliptic(sys.pole.ra, sys.pole.dec) : [0, 0, 1];
 	var helio = systems.get(body === "Moon" ? "Earth" : body);
 	var toSun = helio && helio.orbit ? O.vScale(O.bodyStateAtJD(GM_SUN, helio.orbit, when).r, -1) : EQUINOX;
-	var sEq = O.vUnit(O.vSub(toSun, O.vScale(pole, O.vDot(pole, toSun))));
-	var H = (ltanHours - 12) * Math.PI / 12;
-	var node = O.vAdd(O.vScale(sEq, Math.cos(H)), O.vScale(O.vCross(pole, sEq), Math.sin(H)));
+	var node = O.nodeAtLocalTime(pole, toSun, O.SKYHOOK_NODE_HOURS);
 	var inc = inclinationDeg * Math.PI / 180;
 	var normal = O.vSub(O.vScale(pole, Math.cos(inc)), O.vScale(O.vCross(pole, node), Math.sin(inc)));
 	var ref = retrogradeDirection(body, when);
@@ -354,23 +349,17 @@ export function tiltedPlane(body, inclinationDeg, ltanHours, jd) {
 	return { normal: normal, ref: projectable ? ref : node, node: node };
 }
 
-// The sun-synchronous orbit's plane at `jd`: the tilted plane at the
-// sun-synchronous inclination. Pure.
-export function sunSyncPlane(body, inclinationDeg, ltanHours, jd) {
-	return tiltedPlane(body, inclinationDeg, ltanHours, jd);
-}
-
 // The plane the skyhook turns in, for its geometry or kinematics `kin` (body,
-// orbitPlane, tiltDeg, ltanHours, sunSync): tilted, or sun-synchronous when
+// orbitPlane, tiltDeg, sunSync): tilted, or sun-synchronous when
 // chosen and it exists, otherwise the equator. `jd` is the date the plane is
 // taken on. `aim`, when given, replaces phase 0's direction (a catch's arrival
 // mark), unless it lies too near the plane's normal to project.
 export function skyhookPlane(kin, jd, aim) {
 	var pl;
 	if (kin.orbitPlane === "sun-sync" && kin.sunSync && kin.sunSync.ok) {
-		pl = sunSyncPlane(kin.body, kin.sunSync.inclinationDeg, kin.ltanHours, jd);
+		pl = tiltedPlane(kin.body, kin.sunSync.inclinationDeg, jd);
 	} else if (kin.orbitPlane === "tilted") {
-		pl = tiltedPlane(kin.body, kin.tiltDeg, kin.ltanHours, jd);
+		pl = tiltedPlane(kin.body, kin.tiltDeg, jd);
 	} else {
 		return equatorPlane(kin.body, jd, aim);
 	}
@@ -549,10 +538,7 @@ export var SKYHOOK = {
 		  } },
 		{ name: "tiltDeg", label: "tilt to the equator", unit: "°", kind: "slider",
 		  min: 0, max: 180, step: 0.1, spinStep: 1, decimals: 2,
-		  showWhen: function (p) { return p.orbitPlane === "tilted"; } },
-		{ name: "ltanHours", label: "ascending node at", unit: "h local time", kind: "slider",
-		  min: 0, max: 24, step: 0.1, spinStep: 1, decimals: 1,
-		  showWhen: function (p) { return p.orbitPlane === "sun-sync" || p.orbitPlane === "tilted"; } }
+		  showWhen: function (p) { return p.orbitPlane === "tilted"; } }
 	],
 
 	// The sun-synchronous orbit's own figures, under the controls. A catch's

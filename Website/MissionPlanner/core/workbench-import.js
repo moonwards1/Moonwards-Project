@@ -8,9 +8,7 @@
  *   skyhook             the body's hanging skyhooks. The BP altitude and the
  *                       orbit plane, on a release or a catch: Sun-synchronous is the
  *                       workbench's Sun-synchronous tick, equatorial its 0°
- *                       tilt, and any other tilt a tilted plane at that tilt
- *                       (its ascending node stays the card's own, since the
- *                       workbench has none).
+ *                       tilt, and any other tilt a tilted plane at that tilt.
  *   phobos-skyhook      the Phobos skyhook's foot and top.
  *   l1-elevator,        the Moon's elevator through that point: the
  *   l2-elevator         counterweight altitude.
