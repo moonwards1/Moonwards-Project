@@ -31,14 +31,16 @@ export function equatorNormal(body) {
 // the catching skyhook's 0° aims at, and where Δθ is taken. It is the FIRST
 // crossing of the destination's equatorial plane along the flown arc that
 // lies within MAX_PASS_ALTITUDE of the surface — where an equatorial tether
-// can meet the ship — and closest approach when no crossing does.
+// can meet the ship — and closest approach when no crossing does. A catching
+// technology that turns in another plane (a tilted skyhook) passes that
+// plane's `normal`, and the mark is the crossing of that plane instead.
 //
 // `path` is the flown arc ({ jd0, jd1, stateAt(jd) → { r, v } }, body-centric)
 // and `caJd` its closest-approach epoch. Returns { kind: "crossing" |
 // "closest-approach", jd, r, v } or null with no path. Pure.
-export function arrivalMark(body, path, caJd) {
+export function arrivalMark(body, path, caJd, normal) {
 	if (!path || !(path.jd1 > path.jd0)) { return null; }
-	var n = equatorNormal(body);
+	var n = normal || equatorNormal(body);
 	var R = +systems.get(body).radius;
 	var from = path.jd0;
 	while (from < path.jd1) {

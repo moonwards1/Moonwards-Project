@@ -142,6 +142,14 @@
  *                          way the release side does (see readouts, below); a
  *                          "pass-through" platform has no discrete burn to
  *                          report and simply gets no box.
+ *     gate(geo)            optional: a diagnostic when this geometry cannot
+ *                          catch at all, or null. The failed capture still
+ *                          carries `geo`, for the card's readouts.
+ *     markPlane(geo, approach)  optional: the normal of the plane the
+ *                          hardware turns in, when it is not the body's
+ *                          equator. The approach's arrival mark is then that
+ *                          plane's crossing (arrival-approach.js's
+ *                          arrivalMark), before figures() sees it.
  *     readout(cap)         optional: the platform's own straddling box, in
  *                          place of the default trim box — { title, rows:
  *                          [{ label, value, tone: "dv" | "spd" }] }.
@@ -171,7 +179,8 @@
  *     labelFor, options, showWhen }
  *
  *   kind      "number" (a numeric field); "choice" (a dropdown of `options`,
- *             [{ value, label }], storing the value as given); "slider" (a range control whose
+ *             [{ value, label }], or fn(params) -> that list, re-asked after every
+ *             change to the stage; storing the value as given); "slider" (a range control whose
  *             position IS the value, issuing transient sets while dragging
  *             and committing on release); or "nudge" (a centred range whose
  *             position is a signed, log-scaled RATE — the handle springs

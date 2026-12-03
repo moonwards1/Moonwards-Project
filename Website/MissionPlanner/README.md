@@ -283,8 +283,9 @@ a time; a mission tab has no raw Ephemeris date bar:
   (`core/arrival-seam.js`'s window), reading `transfer-leg`'s own events.
 - **Arrival** — the window around closest approach, sliding bodily as the
   coast is tuned; the playhead reads signed time relative to the arrival mark
-  (`modules/arrival-approach.js`'s `arrivalMark`: the arc's first equatorial
-  crossing within 100,000 km of the surface, else closest approach).
+  (`modules/arrival-approach.js`'s `arrivalMark`: the arc's first crossing
+  of the catching skyhook's plane — the equator unless the catch is tilted —
+  within 100,000 km of the surface, else closest approach).
 
 The Departure→Coast seam is a **compliance boundary**, reached via the
 registry so the shell stays dynamically loaded rather than statically
@@ -392,8 +393,10 @@ never when it started.
   from one folder. `skyhook.js` holds the substance: a gravity-gradient
   (radial) tether whose balance point rides a circular orbit in its `body`'s
   equatorial plane, turning the way the body spins, its parameters, its release gate and rotor element, its catch figures,
-  and its drawing. A release may instead orbit sun-synchronously (the card's
-  "orbit plane" choice, with the ascending node's local solar time), offered
+  and its drawing. A release or a catch may instead orbit tilted (the card's
+  "orbit plane" choice: a tilt to the equator, 0–180°, with the ascending
+  node's local solar time, on the release date or at the catch's closest
+  approach) or sun-synchronously (the same node control), the latter offered
   only at bodies where such an orbit exists — Earth, Mars, Ceres, Vesta, the
   giant planets; never a moon — and gated on the BP lying below the highest
   sun-synchronous altitude, which the card shows with the inclination. `skyhook-departure.js` registers it as the carrier module
@@ -530,11 +533,11 @@ never when it started.
   fires inside the SOI blocks the send: burns from there on are the plotter's.
 - **`modules/skyhook/skyhook-arrival.js`** — the same skyhook platform in its
   terminal role: a CATCH at the destination, the very same tether geometry run
-  in reverse, with the same card: BP altitude, catch altitude and catch
-  phase, the phase pinned at the approach's arrival mark with 0° pointing at
+  in reverse, with the same card: BP altitude, catch altitude, catch
+  phase and orbit plane, the phase pinned at the approach's arrival mark with 0° pointing at
   the ship's position there, turning at ω from it. Its readout box
   gives the tip's speed and Δθ, the angle the ship's drawn arc meets the
-  tether's plane (the body's equator) at — the arc's direction where it
+  tether's plane (the body's equator, or the tilted plane) at — the arc's direction where it
   crosses, against that plane; taken at the arrival mark, and "—" when the
   mark is closest approach (no crossing within 100,000 km). Δθ describes the approach alone: the tether's phase and altitude do
   not move it. Consumes the coast's delivered ship-state and emits nothing.
@@ -573,8 +576,8 @@ never when it started.
   tooltip; several matches open a menu. **export** sends them to the live
   workbench, unsaved there until Save design; with no matching installation
   in the saved design it asks first whether to add one. What crosses
-  (`core/workbench-import.js`): a skyhook's balance point, and on a release
-  its orbit plane; the Phobos skyhook's foot and top; an L1/L2 elevator's
+  (`core/workbench-import.js`): a skyhook's balance point and its orbit plane, on a release or a catch (the workbench's Sun-synchronous tick, or its tilt to the
+  equator: 0° is equatorial, any other a tilted plane); the Phobos skyhook's foot and top; an L1/L2 elevator's
   counterweight; the Mars elevator's anchor latitude, cable, safety factor,
   counterweight, its mass and the cargo flow; a standard elevator's
   counterweight. Release and catch altitudes, phases and times are the

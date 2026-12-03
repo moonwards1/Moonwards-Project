@@ -5,11 +5,12 @@
  * Only design settings cross (Shared/workbench-link.js): never a release or
  * catch altitude, phase or time, which aim the mission.
  *
- *   skyhook             the body's hanging skyhooks. The BP altitude; on a
- *                       release, the orbit plane too: Sun-synchronous is the
+ *   skyhook             the body's hanging skyhooks. The BP altitude and the
+ *                       orbit plane, on a release or a catch: Sun-synchronous is the
  *                       workbench's Sun-synchronous tick, equatorial its 0°
- *                       tilt. Any other tilt the card can't show, so the
- *                       plane is left as it is.
+ *                       tilt, and any other tilt a tilted plane at that tilt
+ *                       (its ascending node stays the card's own, since the
+ *                       workbench has none).
  *   phobos-skyhook      the Phobos skyhook's foot and top.
  *   l1-elevator,        the Moon's elevator through that point: the
  *   l2-elevator         counterweight altitude.
@@ -37,28 +38,26 @@ var PLAIN = {
 };
 
 // The skyhook's orbit plane as the workbench's tick and tilt, and back.
-function skyhookLink(role) {
-	var release = role !== "catch";
+function skyhookLink() {
 	return {
 		kind: "hanging-skyhook",
-		uses: release ? ["comAlt", "sunSync", "tilt"] : ["comAlt"],
+		uses: ["comAlt", "sunSync", "tilt"],
 		accept: function (v) {
 			var out = pick(v, ["comAlt"]);
-			if (!release) { return out; }
 			if (v.sunSync === true) { out.sunSync = true; }
-			else if (v.tilt === 0) { out.sunSync = false; out.tilt = 0; }
+			else if (v.tilt !== undefined) { out.sunSync = false; out.tilt = v.tilt; }
 			return out;
 		},
 		toParams: function (v) {
 			var out = pick(v, ["comAlt"]);
 			if (v.sunSync === true) { out.orbitPlane = "sun-sync"; }
 			else if (v.sunSync === false && v.tilt === 0) { out.orbitPlane = "equatorial"; }
+			else if (v.sunSync === false && v.tilt !== undefined) { out.orbitPlane = "tilted"; out.tiltDeg = v.tilt; }
 			return out;
 		},
 		toValues: function (p) {
-			var out = { comAlt: p.comAlt };
-			if (release) { Object.assign(out, p.orbitPlane === "sun-sync" ? { sunSync: true } : { sunSync: false, tilt: 0 }); }
-			return out;
+			return Object.assign({ comAlt: p.comAlt }, p.orbitPlane === "sun-sync" ? { sunSync: true }
+				: { sunSync: false, tilt: p.orbitPlane === "tilted" ? p.tiltDeg : 0 });
 		}
 	};
 }
@@ -67,7 +66,7 @@ function skyhookLink(role) {
 // { kind, uses, accept?, toParams(values), toValues(params) }, or null when
 // the workbench has nothing like it.
 export function workbenchLink(platformId, role) {
-	if (platformId === "skyhook") { return skyhookLink(role); }
+	if (platformId === "skyhook") { return skyhookLink(); }
 	var plain = PLAIN[platformId];
 	if (!plain) { return null; }
 	return {

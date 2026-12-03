@@ -32,7 +32,7 @@ import { emptyChain, appendElement, applyElement, evaluateChain, elementCount } 
 import { stateDeltaEffect } from "../../../Shared/geo-leg.js";
 import { makeDiagnostic } from "../../core/diagnostics.js";
 import { releaseEpochFor, releaseLegFor } from "../../core/release-epoch.js";
-import { approachAt, approachFromPass, interceptWarning } from "../arrival-approach.js";
+import { approachAt, approachFromPass, interceptWarning, arrivalMark } from "../arrival-approach.js";
 import { attachNudgeSlider, attachModifierStep } from "../../../Shared/sim/tech-card-controls.js";
 import { passFor as arrivalPassFor } from "../arrival-leg/arrival-leg.js";
 import { workbenchLink } from "../../core/workbench-import.js";
@@ -294,6 +294,14 @@ export function computeCapture(spec, params, data, pass) {
 	}
 	var geo = spec.geometry(p);
 	if (!geo.ok) { return geo; }
+	var gated = spec.capture.gate ? spec.capture.gate(geo) : null;
+	if (gated) { return { ok: false, diagnostic: gated, geo: geo }; }
+	// Hardware turning in a plane of its own is met where the arc crosses
+	// that plane, not the equator: the mark moves to it.
+	var markNormal = spec.capture.markPlane ? spec.capture.markPlane(geo, approach) : null;
+	if (markNormal && approach.path) {
+		approach = Object.assign({}, approach, { mark: arrivalMark(p.body, approach.path, approach.jd, markNormal) });
+	}
 
 	var figures = spec.capture.figures(geo, approach, data) || {};
 	var warnings = [];
@@ -481,7 +489,8 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 	// The DOM rows each control occupies, so a param's `showWhen` can hide
 	// them all (a "slider" or "nudge" takes two).
 	var controlRows = [];
-	// Sliders whose range depends on the stage's params, re-ranged with them.
+	// Sliders whose range, and choices whose options, depend on the stage's
+	// params, refreshed with them.
 	var rangeSyncs = [];
 	function refreshVisibility() {
 		var full = fullParams();
@@ -528,15 +537,23 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 		var wrap = document.createElement("span");
 
 		if (p.kind === "choice") {
-			// A dropdown of fixed values, stored as given (no scale).
+			// A dropdown of values stored as given (no scale). Options that
+			// depend on the stage's params are listed afresh with them.
 			var sel = document.createElement("select");
-			p.options.forEach(function (o) {
-				var opt = document.createElement("option");
-				opt.value = o.value; opt.textContent = o.label;
-				sel.appendChild(opt);
-			});
-			sel.value = fullParams()[p.name];
-			syncs.push(function () { sel.value = fullParams()[p.name]; });
+			var fillChoice = function () {
+				var full = fullParams();
+				var opts = typeof p.options === "function" ? p.options(full) : p.options;
+				sel.textContent = "";
+				opts.forEach(function (o) {
+					var opt = document.createElement("option");
+					opt.value = o.value; opt.textContent = o.label;
+					sel.appendChild(opt);
+				});
+				sel.value = full[p.name];
+			};
+			fillChoice();
+			syncs.push(fillChoice);
+			if (typeof p.options === "function") { rangeSyncs.push(fillChoice); }
 			sel.addEventListener("change", function () { setParam(p.name, sel.value); });
 			wrap.appendChild(sel);
 		} else if (p.kind === "slider") {

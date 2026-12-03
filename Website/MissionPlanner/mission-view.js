@@ -720,8 +720,8 @@ export function createMissionView(opts) {
 			: (frameId ? frameJd(frameId) : world.jd);
 		var entrySpan = phaseSpans[phase];
 		var clockOutside = !!entrySpan && (world.jd < entrySpan.start || world.jd > entrySpan.end);
-		// With no held moment, Arrival opens on the arrival mark (the
-		// equatorial crossing, or closest approach with none in reach), not on
+		// With no held moment, Arrival opens on the arrival mark (the crossing
+		// of the catch's plane, or closest approach with none in reach), not on
 		// wherever the clock already was — per Notes/decisions.md's
 		// Coast->Arrival seam entry.
 		var forceEntry = held !== null || phase === "arrival";
@@ -2930,12 +2930,15 @@ export function createMissionView(opts) {
 		         marks: arrivalEvents(results) };
 	}
 
-	// The Arrival timeline's zero: the arrival leg's arrival mark
-	// (arrival-approach.js's arrivalMark — its first equatorial crossing
-	// within reach of a tether, else closest approach), the same epoch the
-	// catching skyhook is aimed at. The seam's own closest approach until the
-	// leg has resolved.
+	// The Arrival timeline's zero: the arrival mark (arrival-approach.js's
+	// arrivalMark — the first crossing of the catching hardware's plane within
+	// reach of a tether, else closest approach), the same epoch the catching
+	// skyhook is aimed at. The catch's own mark when it has one (its plane
+	// may be tilted), else the arrival leg's, on the equator. The seam's own
+	// closest approach until the leg has resolved.
 	function arrivalZeroJd(seam) {
+		var cap = catchNow().cap;
+		if (cap && cap.ok && cap.approach && cap.approach.mark) { return cap.approach.mark.jd; }
 		var now = arrivalLegNow();
 		var mark = (now && now.desc.markFor) ? now.desc.markFor(now.leg) : null;
 		return mark ? mark.jd : seam.jd;
@@ -3109,14 +3112,16 @@ export function createMissionView(opts) {
 	// Why the catching technology has no contact yet, in a line — the reasons
 	// tetherContact (modules/skyhook/skyhook.js) returns. A technology whose
 	// contact carries its own `note` says it in its own words.
-	function noContactNote(contact, body) {
+	// `onEquator` false: the tether turns in a tilted plane, not the equator.
+	function noContactNote(contact, body, onEquator) {
 		if (contact.note) { return contact.note; }
 		var km = function (m) { return Math.round(m / 1000).toLocaleString("en-US") + " km"; };
+		var plane = onEquator ? body + "'s equator" : "the tether's orbit plane";
 		switch (contact.reason) {
 		case "no-crossing":
-			return "No contact: the ship doesn't cross " + body + "'s equator within reach of a tether.";
+			return "No contact: the ship doesn't cross " + plane + " within reach of a tether.";
 		case "off-arm":
-			return "No contact: the ship crosses the equator " + Math.abs(contact.aheadDeg).toFixed(1) +
+			return "No contact: the ship crosses " + (onEquator ? "the equator " : "the tether's plane ") + Math.abs(contact.aheadDeg).toFixed(1) +
 				"° " + (contact.aheadDeg > 0 ? "ahead of" : "behind") + " the tether (" +
 				km(contact.sideways) + " to the side).";
 		case "above-tip":
@@ -3179,7 +3184,7 @@ export function createMissionView(opts) {
 			// Meeting the arm below its tip is still contact, and says so, to
 			// the kilometre: the point it meets moves slower than the tip does.
 			var belowKm = contact.ok && isFinite(contact.belowTip) ? Math.round(contact.belowTip / 1000) : 0;
-			var note = !contact.ok ? noContactNote(contact, cap.body)
+			var note = !contact.ok ? noContactNote(contact, cap.body, !cap.geo || !cap.geo.orbitPlane || cap.geo.orbitPlane === "equatorial")
 				: contact.note ? contact.note
 				: (belowKm >= 1
 					? "Meets the tether " + belowKm.toLocaleString("en-US") + " km below the tip."

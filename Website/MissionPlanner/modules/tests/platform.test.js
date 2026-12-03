@@ -14,10 +14,11 @@ import { makeCarrier, makeTerminal, computeCapture,
          carrierReadout, captureReadout } from "../platform/platform-roles.js";
 import { fmtPrograde } from "../../../Shared/sim/readout-panes.js";
 import { SKYHOOK, tetherGeometry, catchFigures, equatorPlane, retrogradeDirection,
-         tetherContact, TETHER_BASE_ALT, sunSyncSupport, sunSyncFigures, sunSyncPlane,
+         tetherContact, TETHER_BASE_ALT, sunSyncSupport, sunSyncFigures, sunSyncPlane, tiltedPlane, skyhookPlane, catchMarkPlane,
          releasePlane, tetherKinematics, rotorFor } from "../skyhook/skyhook.js";
 import { arrivalMark } from "../arrival-approach.js";
 import { systems } from "../../../Shared/orbit.js";
+import { Frames } from "../../../Shared/frames.js";
 import skyhookDeparture from "../skyhook/skyhook-departure.js";
 import skyhookArrival from "../skyhook/skyhook-arrival.js";
 import { validateDescriptor } from "../../core/registry.js";
@@ -111,9 +112,9 @@ test("canRideOn: the add-on rule set — base-only, free, and must-ride platform
 test("paramsForRole: role filtering and per-role labels", function () {
 	var release = paramsForRole(SKYHOOK, RELEASE).map(function (p) { return p.name; });
 	var catchRole = paramsForRole(SKYHOOK, CATCH).map(function (p) { return p.name; });
-	assert.deepEqual(release, ["comAlt", "relAlt", "releasePhaseDeg", "orbitPlane", "ltanHours"]);
-	assert.deepEqual(catchRole, ["comAlt", "relAlt", "releasePhaseDeg"],
-		"a catch has the three tether controls, and stays equatorial");
+	assert.deepEqual(release, ["comAlt", "relAlt", "releasePhaseDeg", "orbitPlane", "tiltDeg", "ltanHours"]);
+	assert.deepEqual(catchRole, ["comAlt", "relAlt", "releasePhaseDeg", "orbitPlane", "tiltDeg", "ltanHours"],
+		"a catch has the three tether controls, and the same choice of plane");
 
 	function labelOf(role, name) {
 		return paramsForRole(SKYHOOK, role).filter(function (p) { return p.name === name; })[0];
@@ -503,6 +504,64 @@ function catchGeo(relAltM, phaseDeg) {
 }
 var MARS_R = +systems.get("Mars").radius;
 
+// An arc through a tilted catch's plane, 2e7 m out along its phase 0 for
+// `aim`, crossing it at `crossDeg` — and the approach a catch is handed for
+// it, its mark on that plane.
+function tiltedCatch(crossDeg) {
+	var geo = tetherGeometry({ body: "Mars", comAlt: 9000e3, relAlt: 2.2e7 - MARS_R, releasePhaseDeg: 0,
+	                           orbitPlane: "tilted", tiltDeg: 40, ltanHours: 9 });
+	var pl = skyhookPlane(geo, JD_ANCHOR);
+	var n = O.vUnit(pl.normal);
+	var e1 = O.vUnit(O.vSub(pl.ref, O.vScale(n, O.vDot(n, pl.ref))));
+	var t = crossDeg * Math.PI / 180;
+	var v = O.vAdd(O.vScale(O.vCross(n, e1), 5000 * Math.cos(t)), O.vScale(n, 5000 * Math.sin(t)));
+	var cross = O.vScale(e1, 2e7);
+	var path = { jd0: JD_ANCHOR - 1 / 24, jd1: JD_ANCHOR + 1 / 24,
+		stateAt: function (jd) { return { r: O.vAdd(cross, O.vScale(v, (jd - JD_ANCHOR) * 86400)), v: v }; } };
+	var approach = { vInf: 3000, jd: JD_ANCHOR, path: path };
+	approach.mark = arrivalMark("Mars", path, JD_ANCHOR, catchMarkPlane(geo, approach));
+	return { geo: geo, path: path, approach: approach, cross: cross, normal: n };
+}
+
+test("a tilted catch: its mark is the crossing of its own plane, and the ship meets the arm there", function () {
+	var tc = tiltedCatch(25);
+	assert.equal(tc.approach.mark.kind, "crossing");
+	assert.ok(O.vMag(O.vSub(tc.approach.mark.r, tc.cross)) < 1, "the mark sits where the arc crosses the tilted plane");
+	var f = catchFigures(tc.geo, tc.approach);
+	assert.ok(Math.abs(f.dThetaDeg - 25) < 1e-6, "Δθ is taken against the tether's plane, not the equator");
+	assert.equal(f.contact.ok, true);
+	assert.ok(Math.abs(f.contact.belowTip - 2e6) < 1);
+	assert.ok(O.vDot(O.vUnit(f.contact.axes.nrm), tc.normal) > 1 - 1e-12, "the contact frame's normal is the plane's");
+	// The same arc against the equator: no crossing of it within the window.
+	assert.notEqual(arrivalMark("Mars", tc.path, JD_ANCHOR).kind, "crossing");
+	// And the tether's plane at 40° to the equator.
+	var tilt = Math.acos(O.vDot(tc.normal, equatorPlane("Mars").normal)) * 180 / Math.PI;
+	assert.ok(Math.abs(tilt - 40) < 1e-6);
+});
+
+test("computeCapture: a tilted catch's capture carries the mark on its own plane", function () {
+	var tc = tiltedCatch(25);
+	var params = { body: "Mars", comAlt: 9000e3, relAlt: 2.2e7 - MARS_R, releasePhaseDeg: 0,
+	               orbitPlane: "tilted", tiltDeg: 40, ltanHours: 9 };
+	var pass = { rmin: 2e7, vInf: 3000, jd: JD_ANCHOR, path: tc.path };
+	var bs = Frames.bodyHelioState("Mars", JD_ANCHOR);
+	var cap = computeCapture(SKYHOOK, params, { r: bs.r, v: bs.v, jd: JD_ANCHOR, frame: "helio" }, pass);
+	assert.equal(cap.ok, true);
+	assert.equal(cap.approach.mark.kind, "crossing");
+	assert.ok(O.vMag(O.vSub(cap.approach.mark.r, tc.cross)) < 1);
+	assert.equal(cap.contact.ok, true);
+	var eq = computeCapture(SKYHOOK, Object.assign({}, params, { orbitPlane: "equatorial" }),
+		{ r: bs.r, v: bs.v, jd: JD_ANCHOR, frame: "helio" }, pass);
+	assert.notEqual(eq.approach.mark.kind, "crossing", "an equatorial catch looks for the equator instead");
+});
+
+test("a catch: a sun-synchronous plane that cannot exist is a diagnostic", function () {
+	var geo = tetherGeometry({ body: "Mars", comAlt: 8000e3, relAlt: 20000e3, orbitPlane: "sun-sync" });
+	assert.equal(geo.ok, true);
+	assert.equal(SKYHOOK.capture.gate(geo).code, "sun-sync-too-high");
+	assert.equal(SKYHOOK.capture.gate(tetherGeometry({ body: "Mars", comAlt: 2000e3, relAlt: 5000e3, orbitPlane: "sun-sync" })), null);
+});
+
 test("contact: at 0° the ship meets the arm, and anywhere along it counts, not only the tip", function () {
 	var geo = catchGeo(2.2e7 - MARS_R);          // tip 2,000 km above the crossing
 	var c = tetherContact(geo, crossingMark(25));
@@ -654,6 +713,32 @@ test("release: a sun-synchronous skyhook rotates in its own plane; equatorial by
 	assert.equal(ss.vRel, eq.vRel);
 });
 
+test("release: a tilted skyhook turns at its tilt to the equator, the node at the local time", function () {
+	var base = { body: "Mars", comAlt: 2000e3, relAlt: 5000e3, releasePhaseDeg: 0, orbitPlane: "tilted", ltanHours: 18 };
+	var pole = equatorPlane("Mars").normal;
+	[0, 25.19, 90, 150].forEach(function (t) {
+		var kin = tetherKinematics(Object.assign({}, base, { tiltDeg: t }));
+		assert.ok(kin.ok);
+		var n = rotorFor(kin, JD_ANCHOR).normal;
+		var angle = Math.acos(Math.max(-1, Math.min(1, O.vDot(O.vUnit(n), pole)))) * 180 / Math.PI;
+		assert.ok(Math.abs(angle - t) < 1e-5, t + "°: got " + angle);
+	});
+	var kin = tetherKinematics(Object.assign({}, base, { tiltDeg: 40 }));
+	assert.deepEqual(releasePlane(kin, JD_ANCHOR), tiltedPlane("Mars", 40, 18, JD_ANCHOR));
+	// At 0° the plane is the equator's.
+	var flat = tetherKinematics(Object.assign({}, base, { tiltDeg: 0 }));
+	assert.ok(O.vDot(O.vUnit(rotorFor(flat, JD_ANCHOR).normal), pole) > 1 - 1e-12);
+});
+
+test("tiltedPlane: the Moon takes the Sun's direction from Earth's orbit", function () {
+	var pl = tiltedPlane("Moon", 30, 12, JD_ANCHOR);
+	var pole = equatorPlane("Moon").normal;
+	assert.ok(Math.abs(O.vDot(pl.node, pole)) < 1e-12, "the node lies in the equator");
+	var toSun = O.vScale(O.bodyStateAtJD(systems.get("Sun").GM, systems.get("Earth").orbit, JD_ANCHOR).r, -1);
+	var sEq = O.vUnit(O.vSub(toSun, O.vScale(pole, O.vDot(pole, toSun))));
+	assert.ok(O.vDot(pl.node, sEq) > 0.999999, "12 h: the node faces the Sun");
+});
+
 test("release gate: sun-synchronous where none exists is a diagnostic", function () {
 	var moon = tetherKinematics({ body: "Moon", comAlt: 100e3, relAlt: 5000e3, orbitPlane: "sun-sync" });
 	assert.equal(moon.ok, false);
@@ -663,13 +748,18 @@ test("release gate: sun-synchronous where none exists is a diagnostic", function
 	assert.equal(high.diagnostic.code, "sun-sync-too-high");
 });
 
-test("orbit-plane control: offered only where sun-synchronous is workable", function () {
+test("orbit-plane control: sun-synchronous offered only where it is workable", function () {
 	var ctl = SKYHOOK.params.filter(function (p) { return p.name === "orbitPlane"; })[0];
 	var ltan = SKYHOOK.params.filter(function (p) { return p.name === "ltanHours"; })[0];
-	assert.equal(ctl.showWhen({ body: "Mars", orbitPlane: "equatorial" }), true);
-	assert.equal(ctl.showWhen({ body: "Moon", orbitPlane: "equatorial" }), false);
-	assert.equal(ctl.showWhen({ body: "Moon", orbitPlane: "sun-sync" }), true, "shown so it can be switched back");
+	var tilt = SKYHOOK.params.filter(function (p) { return p.name === "tiltDeg"; })[0];
+	function values(p) { return ctl.options(p).map(function (o) { return o.value; }); }
+	assert.deepEqual(values({ body: "Mars", orbitPlane: "equatorial" }), ["equatorial", "tilted", "sun-sync"]);
+	assert.deepEqual(values({ body: "Moon", orbitPlane: "equatorial" }), ["equatorial", "tilted"]);
+	assert.deepEqual(values({ body: "Moon", orbitPlane: "sun-sync" }), ["equatorial", "tilted", "sun-sync"], "kept so it can be switched back");
 	assert.equal(ltan.showWhen({ orbitPlane: "equatorial" }), false);
 	assert.equal(ltan.showWhen({ orbitPlane: "sun-sync" }), true);
+	assert.equal(ltan.showWhen({ orbitPlane: "tilted" }), true);
+	assert.equal(tilt.showWhen({ orbitPlane: "tilted" }), true);
+	assert.equal(tilt.showWhen({ orbitPlane: "sun-sync" }), false);
 	assert.equal(validatePlatformSpec(SKYHOOK).ok, true);
 });

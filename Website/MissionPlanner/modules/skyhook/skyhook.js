@@ -46,7 +46,17 @@
  * published pole falls back to the ecliptic plane; with no orbit or no date,
  * phase 0 falls back to the ecliptic +X (equinox) direction.
  *
- * A RELEASE may instead orbit SUN-SYNCHRONOUSLY (`orbitPlane: "sun-sync"`):
+ * Either role may instead orbit TILTED (`orbitPlane: "tilted"`): its plane at
+ * `tiltDeg` to the equator (0° equatorial, 90° polar, past 90° retrograde),
+ * the ascending node at the chosen local solar time on the pin date
+ * (`ltanHours`, below). The bulge turns a tilted plane about the spin pole;
+ * which way it faces on a given date is a free choice of when to release or
+ * catch, so the node is the card's to set. A release's plane is taken on its
+ * pin date; a catch's on the approach's closest approach (the catch phase's
+ * pin, the arrival mark, is found from the plane, so cannot date it). Phase
+ * 0 is the retrograde direction, projected into the plane.
+ *
+ * Or it may orbit SUN-SYNCHRONOUSLY (`orbitPlane: "sun-sync"`):
  * inclined so the body's equatorial bulge (J2) turns the orbit's plane about
  * the spin pole once per year, keeping it fixed against the Sun. Its node sits
  * at the chosen local solar time (`ltanHours`, the local time of the
@@ -60,14 +70,14 @@
  * altitude (the release gate). A moon is never offered it: its planet's tide,
  * not its own bulge, governs how a low orbit's plane turns. The bulge acts on
  * the BP's orbit: the tether's spread along its length is not modelled. A
- * CATCH stays equatorial.
+ * catch may be sun-synchronous too, on the same terms.
  *
- * THE CATCH is the same tether run in reverse, with the same three controls:
- * BP altitude, catch altitude (the release altitude's role) and catch phase
- * (the release phase's). The phase is pinned at the approach's ARRIVAL MARK
- * (arrival-approach.js's arrivalMark — the arc's first equatorial crossing
- * within reach, else closest approach) and 0° points AT the mark, projected
- * into the equator: at 0° the arm lies along the ship's position at that
+ * THE CATCH is the same tether run in reverse, with the same controls: BP
+ * altitude, catch altitude (the release altitude's role), catch phase (the
+ * release phase's) and the orbit plane. The phase is pinned at the approach's ARRIVAL MARK
+ * (arrival-approach.js's arrivalMark — the arc's first crossing of the
+ * tether's plane within reach, else closest approach) and 0° points AT the
+ * mark, projected into that plane: at 0° the arm lies along the ship's position at that
  * epoch, and it turns at ω away from it. Both slide as the trajectory is
  * tuned, so 0° stays aimed and the catch phase reads as an offset from that
  * aim. With no arc to take a mark from, the catch falls back to the
@@ -76,8 +86,7 @@
  *
  *   catch speed   v_tip = ω_CoM · r_catch — the tip's inertial speed
  *   Δθ            the angle the ship's drawn arc meets the tether's plane at:
- *                 the plane (the body's equator, extended past the tether)
- *                 is crossed by the arc, and Δθ is the angle between the
+ *                 the plane (extended past the tether) is crossed by the arc, and Δθ is the angle between the
  *                 arc's direction there — the ship's velocity relative to the
  *                 body — and the plane. 0 skimming along it, 90 piercing it
  *                 square. It is taken at the arrival mark, and is null
@@ -128,8 +137,9 @@ export var defaultParams = {
 	comAlt: 2000e3,
 	relAlt: 5000e3,
 	releasePhaseDeg: 0,
-	orbitPlane: "equatorial",   // or "sun-sync" (release only; see THE PLANE above)
-	ltanHours: 18               // a sun-synchronous orbit's ascending node, local solar time
+	orbitPlane: "equatorial",   // or "tilted" / "sun-sync" (release only; see THE PLANE above)
+	tiltDeg: 0,                 // a tilted orbit's tilt to the equator
+	ltanHours: 18               // a tilted or sun-synchronous orbit's ascending node, local solar time
 };
 
 // The body's own physical numbers (GM, radius) — coercing radius the way
@@ -181,7 +191,8 @@ export function tetherGeometry(params) {
 		rCom: rCom, rRel: rRel,
 		vRel: vRel, vEscBody: vEscBody, vInfBody: vInfBody,
 		releasePhaseDeg: phaseDeg,
-		orbitPlane: p.orbitPlane === "sun-sync" ? "sun-sync" : "equatorial",
+		orbitPlane: p.orbitPlane === "sun-sync" || p.orbitPlane === "tilted" ? p.orbitPlane : "equatorial",
+		tiltDeg: isFinite(p.tiltDeg) ? p.tiltDeg : defaultParams.tiltDeg,
 		ltanHours: isFinite(p.ltanHours) ? p.ltanHours : defaultParams.ltanHours,
 		sunSync: p.orbitPlane === "sun-sync" ? sunSyncFigures(p.body, rCom) : null
 	};
@@ -319,17 +330,20 @@ export function sunSyncFigures(body, rCom) {
 	return { ok: true, inclinationDeg: Math.acos(c) * 180 / Math.PI, maxComAlt: sup.maxComAlt };
 }
 
-// The sun-synchronous orbit's plane at `jd`, as a rotor's { normal, ref }:
-// the ascending node lies `ltanHours` of local solar time round the equator
-// from the Sun's direction (12 h points at it; the hour angle grows the way
-// the body spins), and the orbit's normal is the spin pole tilted by
-// `inclinationDeg` about that node. Phase 0 is the retrograde direction
+// A tilted orbit's plane at `jd`, as a rotor's { normal, ref, node }: the
+// ascending node lies `ltanHours` of local solar time round the equator from
+// the Sun's direction (12 h points at it; the hour angle grows the way the
+// body spins), and the orbit's normal is the spin pole tilted by
+// `inclinationDeg` about that node. The Sun's direction is the body's own,
+// the Moon's Earth's; with no orbit, the equinox direction stands in for it.
+// No published pole: the ecliptic's. Phase 0 is the retrograde direction
 // projected into the plane, as for the equator. Pure.
-export function sunSyncPlane(body, inclinationDeg, ltanHours, jd) {
+export function tiltedPlane(body, inclinationDeg, ltanHours, jd) {
 	var sys = systems.get(body);
 	var when = (jd === null || jd === undefined) ? J2000 : jd;
-	var pole = O.poleVectorEcliptic(sys.pole.ra, sys.pole.dec);
-	var toSun = O.vScale(O.bodyStateAtJD(GM_SUN, sys.orbit, when).r, -1);
+	var pole = sys && sys.pole ? O.poleVectorEcliptic(sys.pole.ra, sys.pole.dec) : [0, 0, 1];
+	var helio = systems.get(body === "Moon" ? "Earth" : body);
+	var toSun = helio && helio.orbit ? O.vScale(O.bodyStateAtJD(GM_SUN, helio.orbit, when).r, -1) : EQUINOX;
 	var sEq = O.vUnit(O.vSub(toSun, O.vScale(pole, O.vDot(pole, toSun))));
 	var H = (ltanHours - 12) * Math.PI / 12;
 	var node = O.vAdd(O.vScale(sEq, Math.cos(H)), O.vScale(O.vCross(pole, sEq), Math.sin(H)));
@@ -340,15 +354,34 @@ export function sunSyncPlane(body, inclinationDeg, ltanHours, jd) {
 	return { normal: normal, ref: projectable ? ref : node, node: node };
 }
 
-// The plane a RELEASE turns in, for its geometry or kinematics `kin` (body,
-// orbitPlane, ltanHours, sunSync): sun-synchronous when chosen and it exists,
-// otherwise the equator. `jd` is the pin date.
-export function releasePlane(kin, jd) {
-	if (kin.orbitPlane === "sun-sync" && kin.sunSync && kin.sunSync.ok) {
-		return sunSyncPlane(kin.body, kin.sunSync.inclinationDeg, kin.ltanHours, jd);
-	}
-	return equatorPlane(kin.body, jd);
+// The sun-synchronous orbit's plane at `jd`: the tilted plane at the
+// sun-synchronous inclination. Pure.
+export function sunSyncPlane(body, inclinationDeg, ltanHours, jd) {
+	return tiltedPlane(body, inclinationDeg, ltanHours, jd);
 }
+
+// The plane the skyhook turns in, for its geometry or kinematics `kin` (body,
+// orbitPlane, tiltDeg, ltanHours, sunSync): tilted, or sun-synchronous when
+// chosen and it exists, otherwise the equator. `jd` is the date the plane is
+// taken on. `aim`, when given, replaces phase 0's direction (a catch's arrival
+// mark), unless it lies too near the plane's normal to project.
+export function skyhookPlane(kin, jd, aim) {
+	var pl;
+	if (kin.orbitPlane === "sun-sync" && kin.sunSync && kin.sunSync.ok) {
+		pl = sunSyncPlane(kin.body, kin.sunSync.inclinationDeg, kin.ltanHours, jd);
+	} else if (kin.orbitPlane === "tilted") {
+		pl = tiltedPlane(kin.body, kin.tiltDeg, kin.ltanHours, jd);
+	} else {
+		return equatorPlane(kin.body, jd, aim);
+	}
+	if (aim && O.vMag(aim) > 0 && Math.abs(O.vDot(O.vUnit(pl.normal), O.vUnit(aim))) <= 0.999) {
+		pl = Object.assign({}, pl, { ref: aim });
+	}
+	return pl;
+}
+
+// The plane a RELEASE turns in, on its pin date `jd`.
+export function releasePlane(kin, jd) { return skyhookPlane(kin, jd); }
 
 // The skyhook's rotor element for the given kinematics, pinned at `pinJd`
 // (the release anchor, or for a catch the mission's start) so evaluating it
@@ -369,12 +402,12 @@ export var CATCH_REACH = 1e3;
 
 // Where the ship meets the tether, pure. Contact is at the arrival mark
 // (`mark`, arrival-approach.js), the one place the arc is in the tether's
-// plane: the ship touches the arm if its crossing lies on it — within
+// plane (skyhookPlane, taken on `planeJd`): the ship touches the arm if its crossing lies on it — within
 // CATCH_REACH to one side, and between the arm's base (TETHER_BASE_ALT) and
 // the catch point. Anywhere along it counts, not only the tip.
 //
 // The frame is the tether's own at the contact point, on the app's burn-frame
-// convention: prograde along the point's motion, normal along the spin pole
+// convention: prograde along the point's motion, normal along the axis
 // the tether turns about, radial = normal × prograde, straight down the arm.
 // The tether turns rigidly at its BP's orbital rate, so the point under the
 // ship moves at ω·r there, slower than the tip when the ship meets it lower.
@@ -388,10 +421,11 @@ export var CATCH_REACH = 1e3;
 // "above-tip" / "below-base" (on the arm's line but past an end, by `gap`).
 // Every failure past "no-mark" also carries the tip's own `axes` and
 // `pointSpeed`, so the tether can still be shown.
-export function tetherContact(geo, mark) {
+export function tetherContact(geo, mark, planeJd) {
 	if (!mark) { return { ok: false, reason: "no-mark" }; }
-	var n = equatorPlane(geo.body).normal;
-	var basis = planeBasis(n, equatorPlane(geo.body, mark.jd, mark.r).ref);
+	var plane = skyhookPlane(geo, planeJd, mark.r);
+	var n = O.vUnit(plane.normal);
+	var basis = planeBasis(n, plane.ref);
 	var phi = geo.releasePhaseDeg * Math.PI / 180;
 	var arm = O.vAdd(O.vScale(basis.e1, Math.cos(phi)), O.vScale(basis.e2, Math.sin(phi)));
 	var pro = O.vCross(n, arm);
@@ -420,18 +454,29 @@ export function tetherContact(geo, mark) {
 	};
 }
 
+// The plane date of a catch: the approach's closest approach.
+function catchPlaneJd(approach) { return approach.jd; }
+
+// The normal of the plane a catch turns in (capture.markPlane): the arrival
+// mark is that plane's crossing.
+export function catchMarkPlane(geo, approach) {
+	return skyhookPlane(geo, catchPlaneJd(approach)).normal;
+}
+
 // The catch's rendezvous figures, pure: the tip's speed, the angle the ship's
 // arc meets the tether's plane at, the trim, and the contact (tetherContact).
 // Δθ is taken at the approach's arrival mark (`mark`, arrival-approach.js); it
 // is null with no mark, or when the mark is closest approach rather than a
-// crossing.
+// crossing. `planeJd` is the date the tether's plane is taken on, for the
+// drawing.
 export function catchFigures(geo, approach) {
 	var vShip = Math.sqrt(approach.vInf * approach.vInf + 2 * geo.GM / geo.rRel);
 	var mark = approach.mark;
+	var planeJd = catchPlaneJd(approach);
 	var dTheta = mark && mark.kind === "crossing"
-		? O.lineToPlaneDeg(mark.v, equatorPlane(geo.body).normal) : null;
+		? O.lineToPlaneDeg(mark.v, skyhookPlane(geo, planeJd).normal) : null;
 	return { catchSpeed: geo.vRel, dThetaDeg: dTheta, vShip: vShip, trimDv: vShip - geo.vRel,
-	         contact: tetherContact(geo, mark) };
+	         contact: tetherContact(geo, mark, planeJd), planeJd: planeJd };
 }
 
 // ---- view helpers (browser only — THREE via the global) -------------------
@@ -494,20 +539,27 @@ export var SKYHOOK = {
 		// mission's start for a catch.
 		{ name: "releasePhaseDeg", label: "release phase", labelFor: { catch: "catch phase" },
 		  unit: "°", kind: "slider", min: 0, max: 360, step: 0.1, spinStep: 1, decimals: 1 },
-		// The orbit's plane, offered only where a sun-synchronous orbit is a
-		// workable design (sunSyncSupport).
-		{ name: "orbitPlane", label: "orbit plane", kind: "choice", roles: ["release"],
-		  options: [{ value: "equatorial", label: "Equatorial" },
-		            { value: "sun-sync", label: "Sun-synchronous" }],
-		  showWhen: function (p) { return p.orbitPlane === "sun-sync" || sunSyncSupport(p.body).ok; } },
+		// The orbit's plane. Sun-synchronous is offered only where it is a
+		// workable design (sunSyncSupport), or while it is the one chosen.
+		{ name: "orbitPlane", label: "orbit plane", kind: "choice",
+		  options: function (p) {
+			var out = [{ value: "equatorial", label: "Equatorial" }, { value: "tilted", label: "Tilted" }];
+			if (p.orbitPlane === "sun-sync" || sunSyncSupport(p.body).ok) { out.push({ value: "sun-sync", label: "Sun-synchronous" }); }
+			return out;
+		  } },
+		{ name: "tiltDeg", label: "tilt to the equator", unit: "°", kind: "slider",
+		  min: 0, max: 180, step: 0.1, spinStep: 1, decimals: 2,
+		  showWhen: function (p) { return p.orbitPlane === "tilted"; } },
 		{ name: "ltanHours", label: "ascending node at", unit: "h local time", kind: "slider",
-		  roles: ["release"], min: 0, max: 24, step: 0.1, spinStep: 1, decimals: 1,
-		  showWhen: function (p) { return p.orbitPlane === "sun-sync"; } }
+		  min: 0, max: 24, step: 0.1, spinStep: 1, decimals: 1,
+		  showWhen: function (p) { return p.orbitPlane === "sun-sync" || p.orbitPlane === "tilted"; } }
 	],
 
-	// The sun-synchronous orbit's own figures, under the controls.
-	readouts: function (geo, role) {
-		if (role !== "release" || !geo || !geo.ok || geo.orbitPlane !== "sun-sync" || !geo.sunSync) { return []; }
+	// The sun-synchronous orbit's own figures, under the controls. A catch's
+	// card holds its capture, which carries the geometry.
+	readouts: function (computed) {
+		var geo = computed && computed.geo ? computed.geo : computed;
+		if (!geo || !geo.ok || geo.orbitPlane !== "sun-sync" || !geo.sunSync) { return []; }
 		var ss = geo.sunSync;
 		if (!ss.ok) { return ss.maxComAlt > 0 ? [["sun-synchronous up to", "BP " + kmText(ss.maxComAlt)]] : []; }
 		return [["inclination", ss.inclinationDeg.toFixed(2) + "° from the spin pole"],
@@ -530,6 +582,9 @@ export var SKYHOOK = {
 
 	capture: {
 		kind: "rendezvous",
+		// A catch needs no escape, only a plane that exists.
+		gate: sunSyncGate,
+		markPlane: catchMarkPlane,
 		figures: catchFigures,
 		// The straddling box: the tip's speed, and the angle the ship's arc
 		// meets the tether's plane at.
@@ -548,8 +603,8 @@ export var SKYHOOK = {
 		}
 	},
 
-	// Tether hardware in the role's own body-centric frame, in the body's
-	// equatorial plane: the BP and release circles, the arm at its phase, and
+	// Tether hardware in the role's own body-centric frame, in its own plane
+	// (skyhookPlane; a catch's taken on the date its figures used): the BP and release circles, the arm at its phase, and
 	// a constant-pixel dot at the release or catch point. The arm sits at the
 	// platform's chosen phase on `pinJd` (the release anchor, or for a catch its
 	// arrival mark) and turns at ω away from it, so scrubbing the clock winds
@@ -568,9 +623,11 @@ export var SKYHOOK = {
 		var rBase = (R + TETHER_BASE_ALT) / U;
 
 		var pinOrNow = ctx.pinJd !== null ? ctx.pinJd : snap.jd;
-		var geoNow = ctx.role === "release" ? tetherGeometry(params) : null;
-		var plane = geoNow && geoNow.ok
-			? releasePlane(geoNow, pinOrNow)
+		var planeJd = ctx.role === "catch" && ctx.computed && ctx.computed.ok && ctx.computed.planeJd != null
+			? ctx.computed.planeJd : pinOrNow;
+		var geoNow = tetherGeometry(params);
+		var plane = geoNow.ok
+			? skyhookPlane(geoNow, planeJd, ctx.aim)
 			: equatorPlane(params.body, pinOrNow, ctx.aim);
 		var basis = planeBasis(plane.normal, plane.ref);
 		view.group.add(circleLine(rPoint, basis, 0x9fb6ff, 0.8));

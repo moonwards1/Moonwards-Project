@@ -519,7 +519,8 @@ export function createDepartureSlider(container, opts) {
 //   - The playhead readout is signed time relative to the timeline's zero
 //     (approachStamp) rather than "T+" since the phase started. The zero is
 //     the arrival mark (modules/arrival-approach.js's arrivalMark): the
-//     arc's first equatorial crossing within reach of a tether, else closest
+//     arc's first crossing of the catching tether's plane (the equator,
+//     unless the catch is tilted) within reach of a tether, else closest
 //     approach. Closest approach itself is NOT drawn as a track mark: the
 //     equatorial-plane crossing mission-view.js adds (arrivalEvents) sits
 //     within minutes of it on any real pass, so a second tick a hair away
