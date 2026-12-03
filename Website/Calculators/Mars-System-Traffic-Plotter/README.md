@@ -619,7 +619,7 @@ $$\frac{d\mathbf v}{dt} = -\frac{GM\,\mathbf r}{|\mathbf r|^3} + \mathbf a_{J_2}
 - $\mathbf u$ — the ship's velocity through the air, which turns with Mars
 - $\boldsymbol\omega$ — Mars's spin, about its real pole on the date
 - $\beta = m / (C_D A)$ — the ship's ballistic coefficient, from the
-  workbench's standard freighter (`Shared/ships.js`) with its tanks as set on
+  flight's ship (below, The workbench; `Shared/ships.js`) with its tanks as set on
   the Offworld arrival card: 323 kg/m² for the starting freighter at 20% full
 
 Once out of the air the flight goes on under Mars, its bulge and the Sun, as
@@ -709,6 +709,15 @@ until Save design, and asks first if the saved design has no such facility.
 The release altitude and timing, the ballast, the least clearance and the
 elevator anchor's longitude have no workbench card and stay here.
 
+Under the Flight card's From and To menus, **shuttle**, **capsule** and
+**freighter** buttons bring in one of the saved design's ship classes as the
+ship the flight flies, as in the Earth–Moon Traffic Plotter: a menu where the
+role has several classes, greyed with the reason where the design has none. The
+ship is a copy, saved with the flight; until one is brought in it is the saved
+design's standard freighter, or the workbench's starting freighter. Only an
+offworld arrival's aerobrake pass depends on it today, and a ship with no heat
+shield cannot make that pass.
+
 ## Saved flights
 
 The Saved flights card at the top of the sidebar (`Shared/sim/save-panel.js`,
@@ -719,8 +728,8 @@ Traffic Plotter: a named list kept in the browser, **Copy link** (a compressed
 
 A saved flight holds what was set, never what was worked out: the route, the
 date and release time, which facilities are in the design and all their
-settings, the least clearance, the Flight timeline, the view and the point of
-view. The hanging skyhook's sidesteps are not stored: a flight saved after
+settings, the least clearance, the ship, the Flight timeline, the view and
+the point of view (a flight saved without a ship flies the default one). The hanging skyhook's sidesteps are not stored: a flight saved after
 **Work out the sidesteps** works them out again when it is opened, and its
 starting place round its orbit follows from the design as it always does. Each
 flight also records its release as an instant and as where the departure

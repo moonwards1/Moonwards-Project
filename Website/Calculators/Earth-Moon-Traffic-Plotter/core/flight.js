@@ -57,6 +57,7 @@ function judge(leg, toFig) {
 }
 import { cleanWaypoints, applyWaypointBurn, burnSize } from "./waypoints.js";
 import { brakingNeeds, passAt, defaultFreighter, ABOVE_AIR, CORRIDOR_APO } from "./aerobrake.js";
+import { ballisticCoefficient } from "../../../Shared/ships.js";
 
 var O = OrbitalMath;
 var DAY = 86400;
@@ -392,6 +393,9 @@ function flyArrival(input, fig, rel, wps, toFig) {
 	var all = wps.slice();
 	if (pass && !pass.impact && pass.alt > 0 && pass.alt < ABOVE_AIR) {
 		var ship = fig.ship || defaultFreighter();
+		if (!ballisticCoefficient(ship)) {
+			return { ok: false, diagnostic: { code: "no-shield", message: "The ship has no heat shield, so it cannot pass through the air.", values: {} } };
+		}
 		var needs = brakingNeeds(ship, pass.speed, pass.alt, null, fig.tankFill);
 		var at = passAt(needs, pass.alt, pass.speed);
 		aero = { t: pass.t, jd: pass.jd, r: pass.r, alt: pass.alt, speed: pass.speed, needs: needs, pass: at };

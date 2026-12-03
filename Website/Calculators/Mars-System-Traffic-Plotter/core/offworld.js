@@ -2,7 +2,7 @@
  * from another world.
  *
  * The Mission Planner sends an arrival at Mars (its Send to Mars System
- * Traffic, MissionPlanner/modules/arrival-leg/earth-handoff.js) as a
+ * Traffic, MissionPlanner/modules/arrival-leg/traffic-handoff.js) as a
  * ship-state packet relative to Mars: the ship's position and velocity where
  * it enters Mars's sphere of influence, and the date. This file reads it and
  * decides whether the plotter can take it.

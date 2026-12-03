@@ -328,6 +328,9 @@ select:disabled { color: #8b94a7; }
 
 /* ---------- the workbench's import / export pair (Shared/sim/workbench-buttons.js) ---------- */
 .emt-wb-row { display: flex; justify-content: flex-end; margin: 2px 0 6px; }
+.emt-ship-row { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
+#emt-ship-buttons { margin-left: auto; }
+.emt-ship { margin-bottom: 8px; }
 .emt-import-wrap { position: relative; flex: none; margin-left: auto; display: inline-flex; gap: 4px; }
 .emt-import {
 	background: transparent; border: 1px solid #2c5a44; color: #58c48a;

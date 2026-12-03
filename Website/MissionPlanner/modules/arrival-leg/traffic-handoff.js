@@ -1,4 +1,4 @@
-/* MissionPlanner/modules/arrival-leg/earth-handoff — the hand-off from a
+/* MissionPlanner/modules/arrival-leg/traffic-handoff — the hand-off from a
  * mission arriving at a body to that body's traffic plotter: the Earth–Moon
  * Traffic Plotter for Earth, the Mars System Traffic Plotter for Mars
  * (TRAFFIC_PLOTTERS).
@@ -24,7 +24,7 @@
  * Whether the pass is close enough to aerobrake is the plotter's to judge, on
  * its own flight from this state.
  *
- * Pure (no DOM, no THREE): Node-tested in modules/tests/earth-handoff.test.js.
+ * Pure (no DOM, no THREE): Node-tested in modules/tests/traffic-handoff.test.js.
  */
 
 import { PacketTypes } from "../../../Shared/exchange-types.js";

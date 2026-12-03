@@ -1,5 +1,6 @@
 /* Shared/workbench-link — an app's facility settings to and from the design
- * on the home page's workbench.
+ * on the home page's workbench, and the design's ship classes for an app's
+ * flight to fly (SHIPS, at the end).
  *
  * The workbench keeps its design in the browser under WORKBENCH_STORE_KEY
  * (Home/home.js's Save design), in the format Home/design-model.js reads and
@@ -32,6 +33,7 @@
 
 import { parseDesign, instLabel, findBody, addBody, addInstallation } from "../Home/design-model.js";
 import { ELEVATOR_MATERIALS } from "./mars-elevator.js";
+import { SHIP_ROLES, createFleet, shipTitle, propellant, shield, shieldKey } from "./ships.js";
 import { systems } from "./orbit.js";
 
 export var WORKBENCH_STORE_KEY = "mw-design";
@@ -292,4 +294,87 @@ export function applyExport(design, entry) {
 		}) };
 	}) });
 	return { design: d, inst: out, added: added, error: null };
+}
+
+// ---- ships -----------------------------------------------------------------------------
+//
+// A flight in an app flies one ship: a copy of one of the design's ship
+// classes (Shared/ships.js), taken in by hand, like a facility's settings.
+// The copy is the flight's own from then on: saved with it, and changed only
+// by bringing in a class again. A page with nothing brought in flies the
+// saved design's standard freighter, or the workbench's starting freighter
+// when no design is saved (defaultShip).
+//
+// A flight's ship is the class's fields (cleaned as ships.js cleans a saved
+// class) and `label`, the words naming where it came from.
+
+function cleanShip(c) {
+	if (!c || !SHIP_ROLES[c.role]) { return null; }
+	var copy = createFleet({ classes: [Object.assign({}, c, { id: typeof c.id === "string" ? c.id : "ship" })] }).list(c.role)[0];
+	return copy || null;
+}
+
+// Where in the design a class is used: "Hanging skyhook at the Moon", joined.
+function usedWhere(design, fleet, c) {
+	return fleet.usedBy(c.id).map(function (id) {
+		for (var i = 0; i < design.bodies.length; i++) {
+			var b = design.bodies[i], inst = b.inst.find(function (x) { return x.id === id; });
+			if (inst) { return instLabel(inst) + " " + at(b.body); }
+		}
+		return null;
+	}).filter(Boolean).join(", ");
+}
+
+function tonnes(x) { return fmt(x, x < 10 ? 1 : 0) + " t"; }
+
+// A class's hardware in words: "payload 30 t · dry 20 t · tanks 40 t of
+// Magnesium / LOX (Isp 260 s) · no heat shield".
+export function describeShip(c) {
+	var p = propellant(c.propellant), hs = shieldKey(c.shield);
+	return "payload " + tonnes(c.payload) + " · dry " + tonnes(c.dry) + " · tanks " + tonnes(c.tank)
+		+ (p ? " of " + p.label + " (Isp " + p.isp + " s)" : "")
+		+ " · " + (hs === "none" ? "no heat shield"
+			: shield(hs).label.split(" - ")[0].toLowerCase() + " heat shield " + fmt(c.shieldD, 1) + " m across");
+}
+
+// What the saved workbench offers a flight for a ship of `role` ("shuttle",
+// "capsule" or "freighter"): { configs, why }, as importOffers gives them.
+//   configs  [{ label, detail, ship }] — one per class of the role, the
+//            standard first. `ship` is the flight's ship, ready to fly.
+//   why      when configs is empty, the reason in words.
+export function shipOffers(design, role) {
+	var name = SHIP_ROLES[role].label.toLowerCase();
+	if (!design) { return { configs: [], why: "No design is saved on the home page's workbench." }; }
+	var fleet = design.ships ? createFleet(design.ships) : null;
+	var list = fleet ? fleet.list(role) : [];
+	if (!list.length) { return { configs: [], why: "The design saved on the workbench has no " + name + "." }; }
+	var configs = list.map(function (c) {
+		var std = fleet.isStandard(c), where = std ? "" : usedWhere(design, fleet, c);
+		var label = std ? shipTitle(c, true) + (list.length > 1 ? " (the standard " + name + ")" : "")
+			: (role === "freighter" ? shipTitle(c, false) : c.name) + (where ? ", for the " + where : "");
+		var ship = cleanShip(c);
+		ship.label = "the workbench's " + label;
+		return { label: label, detail: describeShip(c), ship: ship };
+	});
+	return { configs: configs, why: null };
+}
+
+// The ship a flight flies before one is brought in: the saved design's
+// standard freighter, or the workbench's starting freighter.
+export function defaultShip(design) {
+	var offer = shipOffers(design, "freighter").configs[0];
+	if (offer) { return offer.ship; }
+	var ship = cleanShip(createFleet().standard("freighter"));
+	ship.label = design ? "the workbench's starting freighter (the saved design has none)"
+		: "the workbench's starting freighter (no design is saved)";
+	return ship;
+}
+
+// A flight's ship as a saved flight holds it, read back: the ship, or null
+// when it is missing or not a ship.
+export function readShip(saved) {
+	var ship = saved && typeof saved === "object" ? cleanShip(saved) : null;
+	if (!ship) { return null; }
+	ship.label = typeof saved.label === "string" && saved.label ? saved.label : SHIP_ROLES[ship.role].label;
+	return ship;
 }

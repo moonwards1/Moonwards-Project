@@ -109,3 +109,56 @@ test("the inbox reads as a list, ignoring junk", function () {
 	assert.deepEqual(readInbox("{"), []);
 	assert.equal(readInbox(JSON.stringify([{ body: "Moon", fields: {} }, null, 3])).length, 1);
 });
+
+// ---- ships ----
+import { shipOffers, defaultShip, readShip, describeShip } from "../workbench-link.js";
+
+function withShips(bodies, ships) {
+	return readWorkbenchDesign(JSON.stringify({ kind: "moonwards-design", version: 1, name: "t", bodies: bodies, ships: ships }));
+}
+var FLEET = {
+	classes: [
+		{ id: "f1", role: "freighter", propellant: "ch4-lox", dry: 4000, payload: 50000, tank: 20000, shield: "advanced", shieldD: 400 },
+		{ id: "f2", role: "freighter", propellant: "ch4-lox", dry: 300, payload: 500, tank: 900, shield: "none", shieldD: 30 },
+		{ id: "s1", role: "shuttle", dry: 20, payload: 30, tank: 40, shieldD: 10 },
+		{ id: "s2", role: "shuttle", name: "Shuttle 2", dry: 25, payload: 30, tank: 60, shieldD: 10 }
+	],
+	use: { "h/shuttle": "s2", "h/freighter": "f1" }
+};
+var MOON = [{ body: "Moon", inst: [inst("h", "skyhook", "hanging")] }];
+
+test("ships: each class of the role is offered, standard first, its hardware in words", function () {
+	var d = withShips(MOON, FLEET);
+	var f = shipOffers(d, "freighter").configs;
+	assert.deepEqual(f.map(function (c) { return c.label; }), ["Freighter (the standard freighter)", "Freighter 0.5 kt"]);
+	assert.equal(f[0].ship.payload, 50000);
+	assert.equal(f[0].ship.isp, 370);
+	assert.match(f[0].detail, /advanced heat shield 400 m across/);
+	assert.match(f[1].detail, /no heat shield/);
+	var s = shipOffers(d, "shuttle").configs;
+	assert.equal(s[1].label, "Shuttle 2, for the Hanging skyhook at the Moon");
+	assert.equal(s[1].ship.label, "the workbench's Shuttle 2, for the Hanging skyhook at the Moon");
+	assert.equal(s[1].ship.shield, "none");
+});
+
+test("ships: a role the design lacks, or no design, is refused with the reason", function () {
+	assert.match(shipOffers(withShips(MOON, FLEET), "capsule").why, /has no capsule/);
+	assert.match(shipOffers(withShips(MOON, null), "shuttle").why, /has no shuttle/);
+	assert.match(shipOffers(null, "freighter").why, /No design/);
+});
+
+test("ships: the default is the standard freighter, else the starting one", function () {
+	assert.equal(defaultShip(withShips(MOON, FLEET)).payload, 50000);
+	var start = defaultShip(null);
+	assert.equal(start.role, "freighter");
+	assert.match(start.label, /starting freighter \(no design is saved\)/);
+});
+
+test("ships: a saved ship reads back cleaned, keeping its label; junk reads as null", function () {
+	var s = shipOffers(withShips(MOON, FLEET), "shuttle").configs[1].ship;
+	var back = readShip(JSON.parse(JSON.stringify(s)));
+	assert.deepEqual(back, s);
+	assert.equal(readShip({ role: "boat" }), null);
+	assert.equal(readShip(null), null);
+	assert.match(describeShip(back), /^payload 30 t · dry 25 t · tanks 60 t of Magnesium \/ LOX/);
+});

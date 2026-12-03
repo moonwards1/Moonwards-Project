@@ -524,7 +524,7 @@ never when it started.
   the pass is constructed: where the ship goes past, how close and how fast are
   whatever the coast delivers. Waypoints (up to 2) put burns on it; a retro
   burn near the pass drops/captures. HEADLESS (`plainCard`).
-- **`modules/arrival-leg/earth-handoff.js`** — an arrival at Earth or Mars
+- **`modules/arrival-leg/traffic-handoff.js`** — an arrival at Earth or Mars
   can be sent to that body's traffic plotter (**Send to Earth–Moon Traffic**
   or **Send to Mars System Traffic** on the arrival leg's card;
   `TRAFFIC_PLOTTERS` lists them). What it hands over is a `ship-state` packet,

@@ -61,11 +61,12 @@ import { TANK_FILL, CORRIDOR_APO, AIM_APO, corridorHeights } from "./core/aerobr
 import { STORM_FACTOR } from "./core/atmosphere.js";
 import { Exchange } from "../../Shared/exchange.js";
 import { buildVectorEditor } from "../../Shared/sim/vector-editor.js";
-import { createFleet, entryMass } from "../../Shared/ships.js";
+import { entryMass } from "../../Shared/ships.js";
 import { buildMarsScene, R_STATIONARY, SOI_MARS, U } from "./scene.js";
 import { buildOverlay } from "./overlay.js";
 import { createSavePanel } from "../../Shared/sim/save-panel.js";
-import { addWorkbenchButtons } from "../../Shared/sim/workbench-buttons.js";
+import { addWorkbenchButtons, addShipButtons, storedDesign } from "../../Shared/sim/workbench-buttons.js";
+import { defaultShip, readShip, describeShip } from "../../Shared/workbench-link.js";
 import { initLore } from "../../Shared/lore.js";
 
 // The info tiers: marked words, tooltips and Lore dialogs (Shared/lore.js).
@@ -111,7 +112,8 @@ var state = {
 	limit: DEFAULT_LIMIT,              // the least clearance allowed between the hanging tether and another, m
 	open: {},                          // facility id -> card unfolded?
 	arrivalIn: null,                   // the last arrival received: core/offworld.js's readArrival result
-	arrivalPacket: null                // the packet it came in, kept with a saved flight
+	arrivalPacket: null,               // the packet it came in, kept with a saved flight
+	ship: defaultShip(storedDesign())  // the ship the flight flies: a workbench class (Shared/workbench-link.js), chosen on the Flight card
 };
 // The arrival from another world: where and when it crosses into Mars's sphere
 // of influence (once one is received), its trim, its tanks and the air.
@@ -158,17 +160,12 @@ function designParams() {
 	p[HANGING] = state.included[HANGING] ? state.params[HANGING] : null;
 	p[ELEVATOR] = state.included[ELEVATOR] ? state.params[ELEVATOR] : null;
 	var a = state.params[OFFWORLD];
-	p[OFFWORLD] = a.r ? Object.assign({}, a, { ship: savedFreighter().ship }) : null;
+	p[OFFWORLD] = a.r ? Object.assign({}, a, { ship: state.ship }) : null;
 	return p;
 }
-// The ship that makes an arrival's pass: the standard freighter of the design
-// saved on the home page's workbench, or the workbench's starting freighter.
-function savedFreighter() {
-	try {
-		var d = JSON.parse(localStorage.getItem("mw-design"));
-		if (d && d.ships) { return { ship: createFleet(d.ships).standard("freighter"), saved: true }; }
-	} catch (e) { /* no saved design, or storage blocked */ }
-	return { ship: createFleet().standard("freighter"), saved: false };
+// The Flight card's ship line: which ship the flight flies, and its hardware.
+function fillShip() {
+	$("mst-ship").textContent = "Flying " + state.ship.label + ": " + describeShip(state.ship) + ".";
 }
 // Whether an arrival from another world has been received and can be flown.
 function haveArrival() { return !!(state.arrivalIn && state.arrivalIn.ok && state.params[OFFWORLD].r); }
@@ -881,7 +878,7 @@ function buildArrivalCard() {
 	r.trimSize = readout(tro, "Trim, in all (up to " + TRIM_MAX + " m/s)");
 	r.passNow = readout(tro, "Pass as flown");
 	var pair = t.appendChild(el("div", "mst-fieldpair"));
-	r.tankFill = numberField(pair, "mst-tank-fill", "Freighter's tanks (% full)", function (v) {
+	r.tankFill = numberField(pair, "mst-tank-fill", "Ship's tanks (% full)", function (v) {
 		if (isFinite(v)) { state.params[OFFWORLD].tankFill = Math.max(0, Math.min(100, v)) / 100; aimNote = ""; refresh(); }
 	});
 	var stormRow = t.appendChild(el("div", "mst-row"));
@@ -993,8 +990,8 @@ function buildAerobrakeCard() {
 		"A readout: the trim on the Offworld arrival card sets the pass, and the pass sets the loop. The pass is flown step by step "
 		+ "through the air, which turns with Mars: its density is the COSPAR Mars Reference Atmosphere, swelling and "
 		+ "shrinking with the season as Mars Express measured (Forget et al. 2009), and " + STORM_FACTOR + " times as dense "
-		+ "in a global dust storm. The ship is capsule-shaped, its heat shield its whole face (the workbench's Freighter "
-		+ "card). The heat flux is convective only (West & Brandis 2020): Mars's CO₂ also heats a shield by radiation, "
+		+ "in a global dust storm. The ship is capsule-shaped, its heat shield its whole face (the ship chosen on the "
+		+ "Flight card). The heat flux is convective only (West & Brandis 2020): Mars's CO₂ also heats a shield by radiation, "
 		+ "but no published correlation covers a shield this large, so that is not counted. A loop out near the edge of "
 		+ "Mars's sphere of influence is moved by the Sun's pull: its next periapsis can rise out of the air or sink back "
 		+ "into it, depending on how the loop lies to the Sun."));
@@ -1010,12 +1007,14 @@ function fillAerobrakeCard(opts) {
 		rows.forEach(function (k) { r[k].textContent = "—"; });
 		r.sub.textContent = sub; r.verdict.textContent = verdict || ""; r.ship.textContent = "";
 	}
+	if (state.from === OFFWORLD && flight && !flight.ok && flight.diagnostic && flight.diagnostic.code === "no-shield") {
+		blank("No heat shield", flight.diagnostic.message);
+		return;
+	}
 	if (!flying) { blank("Only on an offworld arrival"); return; }
-	var src = savedFreighter(), fill = p.tankFill == null ? TANK_FILL : p.tankFill;
-	r.ship.textContent = (src.saved ? "Ship: the standard freighter of the design saved on the workbench, "
-		: "Ship: the workbench's starting freighter (no design is saved), ")
-		+ num(entryMass(src.ship, fill) / 1e3, 1) + " kt loaded, with its shield and its tanks "
-		+ num(fill * 100) + "% full, the shield " + num(src.ship.shieldD) + " m across.";
+	var ship = state.ship, fill = p.tankFill == null ? TANK_FILL : p.tankFill;
+	r.ship.textContent = "Ship: " + ship.label + ", " + num(entryMass(ship, fill) / 1e3, 2) + " kt loaded, with its tanks "
+		+ num(fill * 100) + "% full" + (ship.shield === "none" ? ", and no heat shield." : ", the shield " + num(ship.shieldD) + " m across.");
 	var ab = flight.aerobrake;
 	if (!ab) {
 		blank("No pass through the air", "The pass is " + passText(flight.pass.height) + ", above the air: the ship flies past.");
@@ -1030,10 +1029,10 @@ function fillAerobrakeCard(opts) {
 	r.air.textContent = "Ls " + num(season.ls * DEG, 0) + "°" + (ab.storm ? ", global dust storm" : "");
 	r.beta.textContent = num(ab.beta) + " kg/m²";
 	if (!opts.sceneOnly) {
-		var key = [p.jd, p.trim.pro, p.trim.rad, p.trim.nrm, fill, !!p.storm, src.ship.shieldD, entryMass(src.ship, fill)].join("|");
+		var key = [p.jd, p.trim.pro, p.trim.rad, p.trim.nrm, fill, !!p.storm, ship.shieldD, entryMass(ship, fill)].join("|");
 		if (key !== corridorFor.key) {
 			corridorFor.key = key;
-			corridorFor.heights = corridorHeights(flight.pass.near, flight.pass.jd, { ship: src.ship, tankFill: fill, storm: p.storm });
+			corridorFor.heights = corridorHeights(flight.pass.near, flight.pass.jd, { ship: ship, tankFill: fill, storm: p.storm });
 		}
 	}
 	var ch = corridorFor.heights;
@@ -1449,6 +1448,7 @@ function refresh(opts) {
 	fillElevatorCard();
 	fillArrivalCard();
 	fillAerobrakeCard(opts);
+	fillShip();
 	var half = parseFloat($("mst-date-fine").max);
 	drawMarks($("mst-marks-fine"), state.baseDays - half, state.baseDays + half);
 
@@ -1552,6 +1552,7 @@ function flightSnapshot() {
 		dateJd: state.jd, relFrac: state.relFrac, releaseJd: rjd, alignment: alignment,
 		included: Object.assign({}, state.included),
 		params: params, limit: state.limit,
+		ship: Object.assign({}, state.ship),
 		timingWorkedOut: !!schedule,
 		arrival: state.from === OFFWORLD ? state.arrivalPacket : undefined,
 		clock: Object.assign({}, state.clock),
@@ -1600,6 +1601,7 @@ function applyFlight(f) {
 		buildTrimEditor();
 		aimNote = "";
 	}
+	state.ship = readShip(f.ship) || defaultShip(storedDesign());
 	state.params[HANGING].timing = null;            // computeFigures starts it afresh
 	timingKey = null; schedule = null;
 	if (typeof f.limit === "number" && f.limit > 0) { state.limit = f.limit; }
@@ -1651,6 +1653,7 @@ var dateBar = createDateBar(state, {
 });
 
 function init() {
+	addShipButtons($("mst-ship-buttons"), { prefix: "mst", apply: function (ship) { state.ship = ship; aimNote = ""; refresh(); } });
 	buildSystemCard();
 	buildSkyhookCard();
 	buildHangingCard();

@@ -303,6 +303,10 @@ select:disabled { color: #8b94a7; }
 
 /* ---------- the workbench's import / export pair (Shared/sim/workbench-buttons.js) ---------- */
 .mst-wb-row { display: flex; justify-content: flex-end; margin: 2px 0 6px; }
+.mst-ship-row { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
+.mst-ship-label { font-size: 11px; color: #8b94a7; text-transform: uppercase; letter-spacing: 0.03em; }
+#mst-ship-buttons { margin-left: auto; }
+.mst-ship { margin-bottom: 8px; }
 .mst-import-wrap { position: relative; flex: none; margin-left: auto; display: inline-flex; gap: 4px; }
 .mst-import {
 	background: transparent; border: 1px solid #2c5a44; color: #58c48a;

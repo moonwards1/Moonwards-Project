@@ -114,8 +114,9 @@ import { releaseWindows } from "./core/windows.js";
 import { readArrival, OFFWORLD_TARGET, ACCEPT_WITHIN, CORRIDOR_ALT } from "./core/offworld.js";
 import { Exchange } from "../../Shared/exchange.js";
 import { createSavePanel } from "../../Shared/sim/save-panel.js";
-import { addWorkbenchButtons } from "../../Shared/sim/workbench-buttons.js";
-import { createFleet, entryMass } from "../../Shared/ships.js";
+import { addWorkbenchButtons, addShipButtons, storedDesign } from "../../Shared/sim/workbench-buttons.js";
+import { defaultShip, readShip, describeShip } from "../../Shared/workbench-link.js";
+import { entryMass } from "../../Shared/ships.js";
 import { TRIM_MAX, capTrim } from "./core/flight.js";
 import { solveEntryTrim } from "./core/entry-trim.js";
 import { CORRIDOR_APO, AIM_APO, EARTH_SOI, TANK_FILL } from "./core/aerobrake.js";
@@ -186,7 +187,8 @@ var state = {
 	open: { waypoints: true },         // facility id (or "waypoints") -> card unfolded?
 	pov: "system",
 	arrivalIn: null,                   // the last arrival received: core/offworld.js's readArrival result
-	arrivalPacket: null                // the packet it came in, as sent: what a saved arrival keeps
+	arrivalPacket: null,               // the packet it came in, as sent: what a saved arrival keeps
+	ship: defaultShip(storedDesign())  // the ship the flight flies: a workbench class (Shared/workbench-link.js), chosen on the Flight card
 };
 CARD_ORDER.forEach(function (id) {
 	state.params[id] = Object.assign({}, FACILITIES[id].defaults);
@@ -1153,7 +1155,7 @@ function buildOffworldCard(id) {
 	refs.trimSize = readout(tro, "trim, in all (up to " + TRIM_MAX + " m/s)");
 	refs.passNow = readout(tro, "pass as flown");
 	var fillLine = trim.appendChild(el("div", "emt-fieldpair"));
-	refs.tankFill = numberField(fillLine, "emt-tank-fill", "Freighter's tanks on arrival (% full)", function () {
+	refs.tankFill = numberField(fillLine, "emt-tank-fill", "Ship's tanks on arrival (% full)", function () {
 		var v = parseFloat(refs.tankFill.value);
 		if (isFinite(v)) {
 			state.params.offworld.tankFill = Math.max(0, Math.min(100, v)) / 100;
@@ -1248,14 +1250,9 @@ function cleanWaypointsForPage() {
 		.filter(function (w) { return w.t > 0; }).sort(function (a, b) { return a.t - b.t; });
 }
 
-// The ship that makes the pass: the standard freighter of the design saved on
-// the home page's workbench, or the workbench's starting freighter.
-function savedFreighter() {
-	try {
-		var d = JSON.parse(localStorage.getItem("mw-design"));
-		if (d && d.ships) { return { ship: createFleet(d.ships).standard("freighter"), saved: true }; }
-	} catch (e) { /* no saved design, or storage blocked */ }
-	return { ship: createFleet().standard("freighter"), saved: false };
+// The Flight card's ship line: which ship the flight flies, and its hardware.
+function fillShip() {
+	$("emt-ship").textContent = "Flying " + state.ship.label + ": " + describeShip(state.ship) + ".";
 }
 
 // The Aerobrake card: what the pass needs of the ship, and what it does.
@@ -1291,7 +1288,7 @@ function buildAerobrakeCard() {
 	body.appendChild(el("div", "emt-muted",
 		"A readout: the entry trim on the Offworld arrival card sets the pass, and the pass sets the loop. One grazing "
 		+ "pass at periapsis, taken as an instant loss of speed along the ship's motion. The ship is capsule-shaped, its "
-		+ "heat shield its whole face (the workbench's Freighter card). Every scale height (7.2 km) deeper takes e times as "
+		+ "heat shield its whole face (the ship chosen on the Flight card). Every scale height (7.2 km) deeper takes e times as "
 		+ "much speed off, and the loop is very sensitive to it: 100 m of pass height can move its apogee by hundreds of "
 		+ "thousands of km. A pass that leaves slower than circular speed falls into the atmosphere."));
 	abCard = { el: card, refs: refs };
@@ -1301,19 +1298,17 @@ function fillAerobrakeCard(opts) {
 	var c = abCard.refs, p = state.params.offworld, shown = state.from === "offworld" && figs.offworld && figs.offworld.ok;
 	abCard.el.style.display = shown ? "" : "none";
 	if (!shown) { return; }
-	var src = savedFreighter();
-	c.ship.textContent = (src.saved ? "Ship: the standard freighter of the design saved on the workbench, "
-		: "Ship: the workbench's starting freighter (no design is saved), ")
-		+ num(entryMass(src.ship, p.tankFill == null ? TANK_FILL : p.tankFill) / 1e3, 1) + " kt loaded, with its shield and its tanks "
-		+ num((p.tankFill == null ? TANK_FILL : p.tankFill) * 100) + "% full, the shield "
-		+ num(src.ship.shieldD) + " m across.";
+	var ship = state.ship, fill = p.tankFill == null ? TANK_FILL : p.tankFill;
+	c.ship.textContent = "Ship: " + ship.label + ", " + num(entryMass(ship, fill) / 1e3, 2) + " kt loaded, with its tanks "
+		+ num(fill * 100) + "% full" + (ship.shield === "none" ? ", and no heat shield." : ", the shield " + num(ship.shieldD) + " m across.");
 	var ab = flight && flight.ok ? flight.aerobrake : null;
 	c.trim.textContent = flight && flight.ok && flight.trim ? num(flight.trim.size, 2) + " m/s" : "—";
 	var rows = ["beta", "hBrake", "hPass", "vp", "shed", "apo", "loop", "g", "q", "flux", "load", "shield"];
 	if (!ab) {
 		rows.forEach(function (k) { c[k].textContent = "—"; });
 		c.sub.textContent = "no pass through the air";
-		c.verdict.textContent = flight && flight.ok && flight.pass
+		c.verdict.textContent = flight && !flight.ok && flight.diagnostic ? flight.diagnostic.message
+			: flight && flight.ok && flight.pass
 			? (flight.pass.impact || flight.pass.alt <= 0 ? "The ship hits the ground: its pass is " + passHeight(flight.pass.alt) + "."
 				: "The pass is " + passHeight(flight.pass.alt) + ", above the air.") : "";
 		c.verdict.style.display = c.verdict.textContent ? "" : "none";
@@ -1821,7 +1816,7 @@ function refresh(opts) {
 	if (!opts.sceneOnly) {
 		if (!opts.fromTarget) { targetNote = ""; }
 		if (opts.userRelease && state.mode === "target") { state.mode = "free"; clearTimeout(targetTimer); targetTimer = 0; }
-		if (state.params.offworld.r) { state.params.offworld.ship = savedFreighter().ship; }
+		if (state.params.offworld.r) { state.params.offworld.ship = state.ship; }
 		CARD_ORDER.forEach(function (id) { figs[id] = facilityFigures(id, state.params[id]); });
 		applyHold(opts);
 		showWindows();
@@ -1839,6 +1834,7 @@ function refresh(opts) {
 	CARD_ORDER.forEach(function (id) { drawFacility(id); fillCard(id, opts); });
 	fillWaypointCard(opts);
 	fillAerobrakeCard(opts);
+	fillShip();
 	if (!opts.sceneOnly) { fillChip(); }
 	if (moonFramed()) { drawWaypoints(); }         // they ride with the Moon, which has just been moved
 	placeShip();
@@ -1878,7 +1874,7 @@ function flightSnapshot() {
 	CARD_ORDER.forEach(function (id) {
 		if (isOffworld(id) && state.from !== id) { return; }
 		var p = JSON.parse(JSON.stringify(state.params[id]));
-		delete p.ship;                     // the workbench's freighter, read afresh on load
+		delete p.ship;                     // the flight's ship, kept once as `ship`
 		params[id] = p;
 	});
 	var fig = figs[state.from], rjd = releaseJd();
@@ -1890,6 +1886,7 @@ function flightSnapshot() {
 		hold: state.hold, heldAngle: state.heldAngle,
 		params: params,
 		waypoints: JSON.parse(JSON.stringify(state.waypoints)),
+		ship: Object.assign({}, state.ship),
 		arrival: isOffworld(state.from) ? state.arrivalPacket : null,
 		clock: Object.assign({}, state.clock),
 		view: { pov: state.pov, follow: state.follow }
@@ -1912,6 +1909,7 @@ var dateBar = createDateBar(state, {
 
 function init() {
 	CARD_ORDER.forEach(buildCard);
+	addShipButtons($("emt-ship-buttons"), { prefix: "emt", apply: function (ship) { state.ship = ship; aimNote = ""; refresh(); } });
 	buildAerobrakeCard();
 	buildWaypointCard();
 	STUBS.forEach(buildStub);
@@ -2035,6 +2033,7 @@ function init() {
 			buildTrimEditor();
 			aimNote = "";
 		}
+		state.ship = readShip(f.ship) || defaultShip(storedDesign());
 		state.waypoints = (Array.isArray(f.waypoints) ? f.waypoints : []).slice(0, MAX_WAYPOINTS).map(function (w) {
 			var b = (w && w.burn) || {};
 			return { t: +w.t || 0, burn: { pro: +b.pro || 0, rad: +b.rad || 0, nrm: +b.nrm || 0 } };

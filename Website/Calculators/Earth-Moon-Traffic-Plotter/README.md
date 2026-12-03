@@ -235,11 +235,11 @@ the loop. The pass is one instant loss of speed at periapsis, straight back
 along the ship's motion. The Earth aerobrake model
 (`Calculators/Earth-Aerobrake-Calculator`) gives the height `h_0` of a
 reference pass, the one that takes off `shed_0` and leaves for 90% of Earth's
-SOI, for the standard freighter of the design saved on the workbench (or the
-workbench's starting one), its tanks as full as the Offworld arrival card says
-(20% by default: tanks are sized for the worst route, and an arrival keeps
-only a reserve): its ballistic coefficient β, from the Freighter
-card's heat-shield diameter (`Shared/ships.js`). It also gives the peak
+SOI, for the flight's ship (below, The workbench), its tanks as full as the
+Offworld arrival card says (20% by default: tanks are sized for the worst
+route, and an arrival keeps only a reserve): its ballistic coefficient β, from
+its heat-shield diameter (`Shared/ships.js`). A ship with no heat shield cannot
+make the pass, and the flight says so. It also gives the peak
 deceleration, dynamic pressure, heat flux and heat load, and the heat-shield
 mass the pass needs. A pass at any other height `h_p` takes off
 
@@ -321,6 +321,17 @@ design, and asks first if the saved design has no such facility. Release and
 catch altitudes, release phase and which of the elevator's points lets go are
 this page's own operating settings and never cross.
 
+Under the Flight card's From and To menus, **shuttle**, **capsule** and
+**freighter** buttons bring in one of the saved design's ship classes as the
+ship the flight flies (`addShipButtons`; `shipOffers` in
+`Shared/workbench-link.js`). A role with several classes (the standard, a
+freighter's other versions, a local version of a shuttle or capsule) opens a
+menu; a role the design lacks is greyed, saying why. The ship is a copy: it
+stays as brought in until another is, and is saved with the flight. Until one
+is brought in, the flight flies the saved design's standard freighter, or the
+workbench's starting freighter when no design is saved. Only an offworld
+arrival's aerobrake pass depends on the ship today.
+
 ## Saved flights
 
 The Saved flights card at the top of the sidebar (`Shared/sim/save-panel.js`,
@@ -343,7 +354,8 @@ release as an instant and, from a skyhook, as the tether's angle to its partner
 body (`alignment`), so a scenario can later fly the same route each time that
 angle comes round. An offworld arrival keeps the packet it came in from the
 Mission Planner, with the mission's name and its date at Earth's sphere of
-influence; the workbench freighter is read afresh on load. A flight saved by
+influence. The flight's ship is saved with it; a flight saved without one
+flies the default ship. A flight saved by
 another plotter, or in a newer format than the page reads, is refused with
 the reason.
 

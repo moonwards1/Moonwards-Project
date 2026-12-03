@@ -2,7 +2,7 @@
  * from another world.
  *
  * The Mission Planner sends an arrival at Earth (its Send to Earth–Moon
- * Traffic, MissionPlanner/modules/arrival-leg/earth-handoff.js) as a
+ * Traffic, MissionPlanner/modules/arrival-leg/traffic-handoff.js) as a
  * ship-state packet relative to Earth: the ship's position and velocity where
  * it enters Earth's sphere of influence, and the date. This file reads it,
  * decides whether the plotter can take it, and gives the date it is flown on

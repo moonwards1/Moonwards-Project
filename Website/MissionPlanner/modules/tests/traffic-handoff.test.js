@@ -1,12 +1,12 @@
 // Node tests for the hand-off from an arrival to its body's traffic plotter
-// (modules/arrival-leg/earth-handoff.js). Run from the repo root:
-//   node --test Website/MissionPlanner/modules/tests/earth-handoff.test.js
+// (modules/arrival-leg/traffic-handoff.js). Run from the repo root:
+//   node --test Website/MissionPlanner/modules/tests/traffic-handoff.test.js
 
 import test from "node:test";
 import assert from "node:assert/strict";
 
 import { computeArrivalLeg, stateAtElapsed } from "../arrival-leg/arrival-leg.js";
-import { soiHandoff, handoffPacket, TRAFFIC_PLOTTERS } from "../arrival-leg/earth-handoff.js";
+import { soiHandoff, handoffPacket, TRAFFIC_PLOTTERS } from "../arrival-leg/traffic-handoff.js";
 import { ARRIVAL_TAIL_DAYS } from "../../core/arrival-seam.js";
 import { bodyConstants } from "../../../Shared/body-leg.js";
 import { PacketTypes } from "../../../Shared/exchange-types.js";

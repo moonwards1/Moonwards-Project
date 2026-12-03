@@ -48,7 +48,7 @@
  * readout plus the waypoint cards, each with a straddling impulse/prograde/
  * plane-change readout box (Shared/sim/readout-panes.js), and for an arrival
  * at a body with a traffic plotter (Earth, Mars) the Send box that hands it
- * over (earth-handoff.js); its visible output
+ * over (traffic-handoff.js); its visible output
  * is the polyline in the destination frame (hand-off/closest-approach/end
  * dots, waypoint gizmos + burn arrows). Emits the leg-end ship-state (lifted
  * to helio) so an arrival technology downstream (arrival-skyhook) keeps its
@@ -76,7 +76,7 @@ import { makeShipSprite } from "../../../Shared/sim/marker-card.js";
 import { makeDiagnostic } from "../../core/diagnostics.js";
 import { arrivalMark, equatorNormal } from "../arrival-approach.js";
 import { Exchange } from "../../../Shared/exchange.js";
-import { soiHandoff, handoffPacket, TRAFFIC_PLOTTERS } from "./earth-handoff.js";
+import { soiHandoff, handoffPacket, TRAFFIC_PLOTTERS } from "./traffic-handoff.js";
 import { computeArrivalSeam, SEAM_MIN_DAYS, ARRIVAL_TAIL_DAYS } from "../../core/arrival-seam.js";
 import { legFor as coastLegFor, stateAtElapsed as coastStateAtElapsed,
 	stateAtElapsedDrawn as coastStateAtElapsedDrawn, nearestApproach as coastNearestApproach, WAYPOINT_AXIS_CAP_MPS }
@@ -608,7 +608,7 @@ export default {
 		rebuildWaypointRows();
 
 		// An arrival at a body with a traffic plotter (Earth, Mars) can be
-		// handed to it, to fly on from the body's SOI (earth-handoff.js).
+		// handed to it, to fly on from the body's SOI (traffic-handoff.js).
 		var sendBox = document.createElement("div"); sendBox.className = "mp-card mp-card-inset";
 		var sendBtn = document.createElement("button"); sendBtn.className = "mp-btn"; sendBtn.type = "button";
 		var sendNote = document.createElement("div"); sendNote.className = "mp-muted";

@@ -38,7 +38,7 @@ their conventions. All are ES modules with **named exports**.
 `date-bar.js`, `body-renderer.js`, `orbit-rings.js`, `approach-markers.js`,
 `burn-widget.js`, `readout-panes.js`, `marker-card.js`, `flight-clock.js`,
 `save-panel.js`, `screen-line.js`, `workbench-buttons.js` (the facility card's
-import / export pair).
+import / export pair, and the traffic apps' ship buttons).
 
 ## Rules
 
