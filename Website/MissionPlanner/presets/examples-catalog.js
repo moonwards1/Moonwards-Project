@@ -31,6 +31,7 @@ import { marsJupiter2037UnbuiltMission, marsJupiter2037UnbuiltWorkspace } from "
 import { venusMercury2037UnbuiltMission, venusMercury2037UnbuiltWorkspace } from "./venus-mercury-2037-unbuilt.js";
 import { marsEarth2080UnbuiltMission, marsEarth2080UnbuiltWorkspace } from "./mars-earth-2080-unbuilt.js";
 import { marsEarth2080BuiltMission, marsEarth2080BuiltWorkspace } from "./mars-earth-2080-built.js";
+import { ceresMars2083BuiltMission, ceresMars2083BuiltWorkspace } from "./ceres-mars-2083-built.js";
 
 export var EXAMPLE_SECTIONS = [
 	{
@@ -117,6 +118,13 @@ export var EXAMPLE_SECTIONS = [
 				blurb: "The same mission, solved — technology and waypoints defined.",
 				mission: marsEarth2080BuiltMission,
 				workspace: marsEarth2080BuiltWorkspace
+			},
+			{
+				id: "built-ceres-mars-2083",
+				label: "Ceres → Mars May 2083",
+				blurb: "Solved — a Ceres elevator release caught by the Phobos skyhook, inside the Mars System Traffic clock.",
+				mission: ceresMars2083BuiltMission,
+				workspace: ceresMars2083BuiltWorkspace
 			}
 		]
 	}

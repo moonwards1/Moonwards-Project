@@ -606,8 +606,7 @@ sections: **Unbuilt** (a mission as it arrives from the Ephemeris tab — the
 adopted plan, no technology set up) and **Built** (the same missions solved).
 Each other file in this folder that it imports is one catalog entry, a
 serialized World; a catalog entry's `mission` is deserialized fresh on every
-pick, so stateless data is never shared live across tabs. The Built section is
-currently empty.
+pick, so stateless data is never shared live across tabs.
 
 ## Save format
 
