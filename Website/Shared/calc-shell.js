@@ -168,26 +168,46 @@ function button(cls, label, parent) {
 	return b;
 }
 
-// Marks a column's scroller `cs-overflows` while its cards are taller than it.
-// Only then does the column hold the wheel to itself (overscroll-behavior:
-// contain, in the CSS): a column with nothing to scroll must pass the wheel on
-// to the page, and `contain` on a scroll container blocks that even when it
-// has no overflow. Re-measured whenever the scroller or any card in it
-// changes size, and when cards are added.
-function trackOverflow(list) {
-	if (typeof ResizeObserver === "undefined") return;
-	function update() {
-		list.classList.toggle("cs-overflows", list.scrollHeight > list.clientHeight + 1);
+// How far a wheel event asks to move, in pixels.
+function wheelPixels(e, el) {
+	if (e.deltaMode === 1) return e.deltaY * 16;
+	if (e.deltaMode === 2) return e.deltaY * el.clientHeight;
+	return e.deltaY;
+}
+
+// Whether `el` scrolls vertically and has room left to move by `dy`.
+function canScroll(el, dy) {
+	if (el.scrollHeight <= el.clientHeight + 1) return false;
+	var oy = getComputedStyle(el).overflowY;
+	if (oy !== "auto" && oy !== "scroll") return false;
+	return dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+}
+
+// The element that scrolls the page around `el`: its nearest scrolling
+// ancestor, or the document.
+function pageScroller(el, dy) {
+	for (var p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+		if (canScroll(p, dy)) return p;
 	}
-	var ro = new ResizeObserver(update);
-	ro.observe(list);
-	new MutationObserver(function (records) {
-		records.forEach(function (r) {
-			r.addedNodes.forEach(function (n) { if (n.nodeType === 1) ro.observe(n); });
-			r.removedNodes.forEach(function (n) { if (n.nodeType === 1) ro.unobserve(n); });
-		});
-		update();
-	}).observe(list, { childList: true });
+	return document.scrollingElement || document.documentElement;
+}
+
+// A column scrolls its own cards while it can; once it is at its top or bottom
+// and the wheel keeps pushing that way, the page scrolls instead. Done by hand
+// rather than by the browser's scroll chaining, which holds a wheel gesture
+// that began in the column even after the column runs out of room.
+function passWheelAtEnds(list) {
+	list.addEventListener("wheel", function (e) {
+		if (e.defaultPrevented || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+		var dy = wheelPixels(e, list);
+		if (!dy) return;
+		for (var n = e.target; n && n !== list; n = n.parentElement) {
+			if (n.nodeType === 1 && canScroll(n, dy)) return;
+		}
+		if (canScroll(list, dy)) return;
+		e.preventDefault();
+		pageScroller(list, dy).scrollBy({ top: dy, behavior: "instant" });
+	}, { passive: false });
 }
 
 export class CalcShell {
@@ -255,7 +275,7 @@ export class CalcShell {
 		button("cs-ib", "Expand all", h).appendChild(icon(ICON.expand, 16));
 		h.lastChild.onclick = function () { self.collapseAll(side, false); };
 		var list = create("div", "cs-scroller", false, col);
-		trackOverflow(list);
+		passWheelAtEnds(list);
 		return { el: col, list: list, count: cnt };
 	}
 
