@@ -11,8 +11,8 @@
 //   opts.overline  the small line above the title
 //   opts.state     settings from an earlier getState(), restored on mount
 // The body is always the Moon. Returns { shell, getState(), tetherTop() }.
-// tetherTop() gives the counterweight's speed and the excess speed a release
-// there leaves with ({ speed, vInf, around }, m/s, reckoned from Earth, around "Earth";
+// tetherTop() gives the counterweight's speed, the excess speed a release
+// there leaves with and the escape speed there ({ speed, vInf, vEsc, around }, m/s, reckoned from Earth, around "Earth";
 // vInf 0 when bound), null while the design doesn't stand.
 //
 // Every card is on the Architecture tab. The cable is sized for its structure
@@ -119,7 +119,7 @@ export function mountMoonLagrangeElevator(root, opts) {
 	function releaseCard(rCW) {
 		var ro = L1Elevator.releaseOrbit({ GMe: sys.GMe, D: D, rCW: rCW, rRel: near ? NaN : D + rCW, omega: omega,
 			Rearth: Rearth, ifaceAlt: ENTRY_INTERFACE });
-		top = { speed: ro.vRel, vInf: OrbitalMath.excessSpeed(sys.GMe, ro.rRel, ro.vRel), around: "Earth" };
+		top = { speed: ro.vRel, vInf: OrbitalMath.excessSpeed(sys.GMe, ro.rRel, ro.vRel), vEsc: OrbitalMath.escapeVelocity(sys.GMe, ro.rRel), around: "Earth" };
 		lRrel.set(num(ro.rRel / 1e3, 0));
 		lVrel.set(num(ro.vRel, 1));
 		if (!near) {

@@ -13,8 +13,8 @@
 //   opts.overline  the small line above the title
 //   opts.state     settings from an earlier getState(), restored on mount
 // The body is always Mars. Returns { shell, getState(), tetherTop() }.
-// tetherTop() gives the counterweight's speed and the excess speed a release
-// there leaves with ({ speed, vInf, around }, m/s, reckoned from Mars, around "Mars";
+// tetherTop() gives the counterweight's speed, the excess speed a release
+// there leaves with and the escape speed there ({ speed, vInf, vEsc, around }, m/s, reckoned from Mars, around "Mars";
 // vInf 0 when bound), null while the design doesn't stand.
 //
 // Every card is on the Architecture tab. The cable is sized for its structure
@@ -226,7 +226,7 @@ export function mountMarsElevator(root, opts) {
 
 		// Orbit after release depends on the position alone.
 		var ro = ME.releaseOrbit(sys, rCW);
-		top = { speed: ro.v, vInf: OrbitalMath.excessSpeed(sys.GM, rCW, ro.v), around: "Mars" };
+		top = { speed: ro.v, vInf: OrbitalMath.excessSpeed(sys.GM, rCW, ro.v), vEsc: OrbitalMath.escapeVelocity(sys.GM, rCW), around: "Mars" };
 		lVrel.set(num(ro.v, 0)); lVesc.set(num(ro.vEsc, 0));
 		if (ro.bound) { lOut.set(num(ro.rApo / 1e3, 0), "from Mars's centre; period " + num(ro.period / 3600, 1) + " h", "km"); orbCard.setSummary("apoapsis " + num(ro.rApo / 1e3, 0) + " km"); }
 		else { lOut.set(num(ro.vInf, 0), "Escapes Mars: hyperbolic excess speed.", "m/s"); orbCard.setSummary("escapes · " + num(ro.vInf / 1e3, 2) + " km/s"); }

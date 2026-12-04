@@ -858,3 +858,11 @@ test("excessSpeed and excessFromParent: what escape leaves, from the body and fr
 	assert.ok(Math.abs(v - Math.sqrt(Math.pow(vc + 835, 2) - 2 * GM / a)) < 1e-9);
 	assert.ok(v > 1100 && v < 1200);
 });
+
+test("speedFromExcess and excessFromSpeed: one from the other at a known escape speed", () => {
+	assert.equal(O.speedFromExcess(3, 4), 5);
+	assert.equal(O.excessFromSpeed(5, 4), 3);
+	assert.equal(O.excessFromSpeed(3, 4), 0);
+	var GM = 4.2828e13, r = 9.38e6, vEsc = O.escapeVelocity(GM, r);
+	assert.ok(Math.abs(O.excessFromSpeed(3510, vEsc) - O.excessSpeed(GM, r, 3510)) < 1e-9);
+});

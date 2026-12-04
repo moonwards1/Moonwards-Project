@@ -20,7 +20,9 @@
 // limits its infrastructure sets: release, the most v∞ a flight leaving it
 // may have, and catch, the most v∞ a flight reaching it may have. A button
 // per skyhook or elevator there fills both from that installation's top: the
-// v∞ a release from the top leaves with, and the top's speed. The Earth–Moon
+// v∞ a release from the top leaves with, and the top's speed, and keeps the
+// escape speed there (saved with the settings): from then on a typed figure
+// sets the other, speed = √(v∞² + vEsc²) (OrbitalMath.speedFromExcess). The Earth–Moon
 // card has a release limit only: an arrival there is the aerobrake
 // (EARTH_ARRIVAL). A Moon installation's release is reckoned from Earth,
 // aimed along the Moon's motion (OrbitalMath.excessFromParent).
@@ -120,7 +122,14 @@ export function mountEconomy(root, opts) {
 		rec.said = shell.note(card, "");
 		shell.note(card, em
 			? "A button takes the v∞ a release from that installation's top leaves with; a Moon installation's is reckoned from Earth, released along the Moon's motion. Arrivals here are the aerobrake. Empty: not checked."
-			: "A button takes, from that installation's top, the v∞ a release leaves with and the top's speed. Empty: not checked.");
+			: "A button takes, from that installation's top, the v∞ a release leaves with and the top's speed, and keeps the escape speed there: from then on, changing either figure sets the other. Empty: not checked.");
+		// The top the two figures are linked through: its escape speed (m/s)
+		// and the installation's name, saved with the settings.
+		rec.link = null;
+		if (!em) shell.control(card, {
+			get value() { return rec.link ? rec.link.vEsc + "|" + rec.link.who : ""; },
+			set value(v) { var p = String(v).split("|"), x = parseFloat(p[0]); rec.link = isFinite(x) && x > 0 ? { vEsc: x, who: p.slice(1).join("|") } : null; }
+		}, { key: "top escape speed" });
 	});
 	// results: each lane's cost at the date line
 	var res = shell.addCard({ id: "eco-line", tab: "eco", side: "out", title: "At the date line", short: "Date line", color: C.umber });
@@ -235,11 +244,23 @@ export function mountEconomy(root, opts) {
 				vInf = O.excessFromParent(moon.orbit.system.GM, +moon.orbit.a, top.vInf);
 			} else if (top.around !== from) { rec.said.textContent = who + ": not reckoned from " + rec.col.name + "."; return; }
 			rec.release.value = kms(vInf);
-			if (rec.catch) rec.catch.value = kms(top.speed);
+			if (rec.catch) { rec.catch.value = kms(top.speed); rec.link = { vEsc: top.vEsc, who: who }; }
 			rec.said.textContent = who + ": release v∞ " + kms(vInf) + " km/s" +
 				(top.around !== from ? " from Earth (" + kms(top.vInf) + " from the Moon)" : "") +
-				(rec.catch ? ", top speed " + kms(top.speed) + " km/s" : "") + "." + (vInf === 0 ? " A release from its top doesn't escape." : "");
+				(rec.catch ? ", top speed " + kms(top.speed) + " km/s" : "") + "." + (vInf === 0 ? " A release from its top doesn't escape." : "") + linkText(rec);
 			update();
+		});
+	}
+	function linkText(rec) {
+		return rec.link ? " Linked through its top, escape speed " + kms(rec.link.vEsc) + " km/s: catch speed = √(release v∞² + " + kms(rec.link.vEsc) + "²)." : "";
+	}
+	// A typed release v∞ or catch speed sets the other through the linked top.
+	function relink(el) {
+		cols.forEach(function (col) {
+			var rec = budgets[col.id], x = parseFloat(el.value) * 1000;
+			if (!rec || !rec.link || !rec.catch || !isFinite(x) || x < 0) return;
+			if (el === rec.release) rec.catch.value = kms(O.speedFromExcess(x, rec.link.vEsc));
+			else if (el === rec.catch) rec.release.value = kms(O.excessFromSpeed(x, rec.link.vEsc));
 		});
 	}
 	function update() {
@@ -260,9 +281,10 @@ export function mountEconomy(root, opts) {
 
 	var onComputed = function () { chart.draw(); readout(); };
 	listeners.push(onComputed);
-	shell.onInput(function () { applyView(); update(); });
+	shell.onInput(function (el) { if (el) relink(el); applyView(); update(); });
 	shell.onShown(update);
 	if (o.state) shell.setState(o.state);
+	Object.keys(budgets).forEach(function (b) { var rec = budgets[b]; if (rec.link) rec.said.textContent = rec.link.who + "." + linkText(rec); });
 	applyView();
 	paintButtons();
 	update();

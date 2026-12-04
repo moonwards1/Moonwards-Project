@@ -138,9 +138,9 @@ beside an older-frame standalone page, sharing its physics through a model file:
 - Options: `body` + `lockBody` (the design band picks the body), `embedded`
   (passed to `CalcShell`), `overline`, `state` (from an earlier
   `getState()`, restored with `shell.setState`). It returns `{ shell, getState }`,
-  and a skyhook or elevator adds `tetherTop()`: `{ speed, vInf, around }`, the
-  top's speed and the excess speed a release there leaves with (0 when bound),
-  m/s, reckoned from the body `around`; null while the design doesn't stand.
+  and a skyhook or elevator adds `tetherTop()`: `{ speed, vInf, vEsc, around }`, the
+  top's speed, the excess speed a release there leaves with (0 when bound) and
+  the escape speed there, m/s, reckoned from the body `around`; null while the design doesn't stand.
   The Economy tab takes its release and catch limits from it.
 - It links the stylesheets it needs itself (`ensureStylesheet`), so the home
   page doesn't have to know them.

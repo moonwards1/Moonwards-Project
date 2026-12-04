@@ -29,6 +29,16 @@ export const OrbitalMath = {
 			return Math.sqrt(Math.max(0, v * v - 2 * GM / r));
 		},
 
+		// Speed at a point where escape speed is vEsc, of a path with excess
+		// speed vInf: sqrt(vInf² + vEsc²). excessFromSpeed is its reverse,
+		// 0 when v is below vEsc.
+		speedFromExcess: function (vInf, vEsc) {
+			return Math.sqrt(vInf * vInf + vEsc * vEsc);
+		},
+		excessFromSpeed: function (v, vEsc) {
+			return Math.sqrt(Math.max(0, v * v - vEsc * vEsc));
+		},
+
 		// A moon's release reckoned from its parent planet: excess speed vInf
 		// from the moon, aimed along the moon's motion, adds to the moon's
 		// circular speed at its distance a; the parent's gravity then takes its

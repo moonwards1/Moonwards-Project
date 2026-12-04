@@ -31,7 +31,8 @@
 //
 // Returns { shell, getState(), tetherTop() }; tetherTop() gives the top's speed
 // and the excess speed a release there leaves with, both reckoned from the body
-// the tether hangs over ({ speed, vInf, around }, m/s; vInf 0 when bound). The
+// the tether hangs over, and the escape speed there ({ speed, vInf, vEsc, around },
+// m/s; vInf 0 when bound). The
 // stylesheets it needs are linked into the
 // document if the page hasn't already.
 
@@ -1137,7 +1138,7 @@ export function mountHangingSkyhook(root, opts) {
 		tetherTop: function () {
 			if (!S) return null;
 			var r = S.R * 1e3 + S.t.top;
-			return { speed: S.t.topVel, vInf: OrbitalMath.excessSpeed(S.GM, r, S.t.topVel), around: bodyIn.value };
+			return { speed: S.t.topVel, vInf: OrbitalMath.excessSpeed(S.GM, r, S.t.topVel), vEsc: OrbitalMath.escapeVelocity(S.GM, r), around: bodyIn.value };
 		}
 	};
 }

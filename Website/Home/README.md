@@ -44,6 +44,9 @@ the **workbench**, and the **apps**.
   (one with a calculator) fills both from that installation's top: the v∞ a
   release from the top leaves with, and the top's speed, as the calculator
   reports them (`tetherTop()`; it is mounted out of sight if not yet shown).
+  It also keeps the escape speed at that top, saved with the design, so a
+  typed release v∞ or catch speed then sets the other: speed =
+  √(v∞² + v_esc²).
   Earth and the Moon share one Earth–Moon card and column; it has a release
   limit only, since arrivals there are the aerobrake, and a Moon
   installation's release is reckoned from Earth, released along the Moon's

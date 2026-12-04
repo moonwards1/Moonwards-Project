@@ -11,8 +11,8 @@
 //   opts.overline  the small line above the title
 //   opts.state     settings from an earlier getState(), restored on mount
 // Returns { shell, getState(), tetherTop() }.
-// tetherTop() gives the counterweight's speed and the excess speed a release
-// there leaves with ({ speed, vInf, around }, m/s, reckoned from `around`;
+// tetherTop() gives the counterweight's speed, the excess speed a release
+// there leaves with and the escape speed there ({ speed, vInf, vEsc, around }, m/s, reckoned from `around`;
 // vInf 0 when bound), null while the design doesn't stand.
 //
 // Every card is on the Architecture tab. The body's GM, equatorial radius,
@@ -128,7 +128,7 @@ export function mountSpaceElevator(root, opts) {
 			return;
 		}
 		shell.setAlerts([]);
-		top = { speed: se.vTip, vInf: OrbitalMath.excessSpeed(body.GM, se.rTip, se.vTip), around: name };
+		top = { speed: se.vTip, vInf: OrbitalMath.excessSpeed(body.GM, se.rTip, se.vTip), vEsc: OrbitalMath.escapeVelocity(body.GM, se.rTip), around: name };
 
 		var stations = cw.resolve({ field: field, rCW: se.rTip });
 		var ctx = tetherContext(field, { rCW: se.rTip, rho: m.density, sigEff: m.sigmaEff, lamMin: TRACK_MIN, lamGrav: TRACK_GRAV, stations: stations });
