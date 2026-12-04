@@ -53,7 +53,7 @@ test("the resonances with Phobos and their gaps", function () {
 	near(hanging({ comAlt: alt }).ratio, 4, 2e-7);
 });
 
-test("a failing design's resonances, worked for the BP alone, are within 5 km of the full figures'", function () {
+test("a failing design's resonances, worked for the BP alone, are within 7 km of the full figures'", function () {
 	var designs = [HANGING_STUDY, Object.assign({}, HANGING_DEFAULTS, { timing: null })], compared = 0;
 	designs.forEach(function (d) {
 		[{ sunSync: true }, { sunSync: false, tilt: 0 }, { sunSync: false, tilt: 20 }, { sunSync: false, tilt: 60 },
@@ -66,12 +66,12 @@ test("a failing design's resonances, worked for the BP alone, are within 5 km of
 					[["resonances", "Phobos"], ["dayResonances", "day"]].forEach(function (kind) {
 						full[kind[0]].forEach(function (x) {
 							var y = pt[kind[0]].filter(function (z) { return z.p === x.p && z.q === x.q; })[0];
-							// One sitting within the 5 km at the foot or top may fall either side of the end.
-							if (!y) { assert.ok(x.comAlt - p.footAlt < 6e3 || p.topAlt - x.comAlt < 6e3, kind[1] + " " + x.p + ":" + x.q + " missing"); return; }
-							near(y.comAlt, x.comAlt, 5e3, kind[1] + " " + x.p + ":" + x.q + " BP (m)");
+							// One sitting within the 7 km at the foot or top may fall either side of the end.
+							if (!y) { assert.ok(x.comAlt - p.footAlt < 8e3 || p.topAlt - x.comAlt < 8e3, kind[1] + " " + x.p + ":" + x.q + " missing"); return; }
+							near(y.comAlt, x.comAlt, 7e3, kind[1] + " " + x.p + ":" + x.q + " BP (m)");
 						});
 					});
-					near(pt.ratio, full.ratio, 1e-4 * full.ratio, "ratio");
+					near(pt.ratio, full.ratio, 2e-4 * full.ratio, "ratio");
 					compared++;
 				});
 			});

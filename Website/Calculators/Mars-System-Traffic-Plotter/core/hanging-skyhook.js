@@ -120,13 +120,13 @@ export function cableStrength(p) {
 //   timing        { a0 } — where round its orbit the skyhook is at
 //                 CLOCK_EPOCH (rad from the rising node)
 export var HANGING_DEFAULTS = {
-	footAlt: 220e3, comAlt: 1120e3, topAlt: 5000e3, relAlt: 5000e3, tilt: 93, sunSync: true,
-	anchorMass: 8000e6, footLoad: 400e6, topLoad: 100e6,
-	upperLoad: 20e6, lowerLoad: 10e6,
-	material: "bestsilica", tensileStrength: 12e9, density: 2300, safety: 2.5,
-	receivingDeckUsed: false, receivingDeck: 0, receivingDeckMass: 0,
-	outerDocksUsed: false, outerDocks: 0, outerDocksMass: 0,
-	releaseDeckUsed: false, releaseDeck: 0, releaseDeckMass: 0,
+	footAlt: 180e3, comAlt: 874910.312, topAlt: 5750e3, relAlt: 5000e3, tilt: 0, sunSync: false,
+	anchorMass: 10000e6, footLoad: 2000e6, topLoad: 35e6,
+	upperLoad: 30e6, lowerLoad: 20e6,
+	material: "ecnt", tensileStrength: 13e9, density: 2300, safety: 2.3,
+	receivingDeckUsed: false, receivingDeck: 1500e3, receivingDeckMass: 10e6,
+	outerDocksUsed: false, outerDocks: 1250e3, outerDocksMass: 10e6,
+	releaseDeckUsed: true, releaseDeck: 2250e3, releaseDeckMass: 240e6,
 	timing: null
 };
 // The optional stations in the design, as computeSkyhook's extraStations.
@@ -214,7 +214,7 @@ function resonanceLists(footAlt, topAlt, nodeRate) {
 
 // The resonances for a design whose figures fail, the bulge turning the
 // plane as it would a point at the BP: the skyhook's masses, which may not
-// balance, are left out. That shifts a BP altitude by under 5 km: most near
+// balance, are left out. That shifts a BP altitude by under 7 km: most near
 // the foot at low tilts, where the bulge pulls hardest, and a kilometre or
 // less above about 1,000 km. Returns { resonances, dayResonances,
 // ratio, dayRatio } as hangingFigures gives them, or null where the foot,

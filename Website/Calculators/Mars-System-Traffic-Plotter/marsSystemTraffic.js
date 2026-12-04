@@ -12,7 +12,7 @@
  * Mars's sphere of influence; the hanging skyhook's passes of the Phobos
  * tether and the elevator's, checked over the date span, with the close ones
  * marked on the date sliders; and the space elevator, with the limit it puts on the Phobos
- * skyhook's top and its dodges of Deimos marked on the date sliders. The mass
+ * skyhook's top and its dodges of Deimos. The mass
  * driver is listed in the sidebar and comes next. A ship arriving from
  * another world, sent by the Mission Planner, is flown in from Mars's sphere of
  * influence: trimmed there, through the air on its aerobrake pass, and out on
@@ -46,13 +46,13 @@ import { CLOCK_EPOCH, SPAN_DAYS } from "./core/clock.js";
 import { numberRow, listedRow, sliderUnder, nudgeUnder } from "../../Shared/sim/tech-card-controls.js";
 import { renderReadoutBoxes, positionReadoutBoxes } from "../../Shared/sim/readout-panes.js";
 import { VIEW_FRAMES, viewBasis, toView } from "./core/view-frames.js";
-import { FACILITIES, SKYHOOKS, allFigures, facilityAt, pointState, centreRadius, altitudeOf, moonSkyhookLimits, releaseState,
+import { FACILITIES, SKYHOOKS, allFigures, facilityAt, pointState, centreRadius, altitudeOf, releaseState,
          releasePhase, nextReleasePhase, R_MARS, ENTRY_ALT }
 	from "./core/facilities.js";
 import { HANGING_DEFAULTS, OPTIONAL_STATIONS, resonantComAlt, pointResonances } from "./core/hanging-skyhook.js";
 import { DEFAULT_LIMIT, bestStartAngle, needsTiming, spanClearance } from "./core/clearance.js";
 import { collisionText } from "./core/collision-check.js";
-import { ELEVATOR_DEFAULTS, ELEVATOR_MATERIALS, KEEP_CLEAR, DODGE, TRAFFIC, elevatorAt } from "./core/elevator.js";
+import { ELEVATOR_DEFAULTS, DODGE, TRAFFIC, elevatorAt } from "./core/elevator.js";
 import { computeFlight, flightStateAt, groundRelative, SURFACE, OFFWORLD, TRIM_MAX } from "./core/flight.js";
 import { CATCH_SPEED_LIMIT } from "./core/arrival.js";
 import { readArrival, OFFWORLD_TARGET, ACCEPT_WITHIN, CORRIDOR_ALT } from "./core/offworld.js";
@@ -67,7 +67,7 @@ import { buildOverlay } from "./overlay.js";
 import { createSavePanel } from "../../Shared/sim/save-panel.js";
 import { addWorkbenchButtons, addShipButtons, storedDesign } from "../../Shared/sim/workbench-buttons.js";
 import { defaultShip, readShip } from "../../Shared/workbench-link.js";
-import { initLore } from "../../Shared/lore.js";
+import { initLore, loreAlertSymbol, setLoreAlertText } from "../../Shared/lore.js";
 
 // The info tiers: marked words, tooltips and Lore dialogs (Shared/lore.js).
 initLore();
@@ -100,12 +100,12 @@ var STUBS = [
 
 var state = {
 	jd: CLOCK_EPOCH, baseDays: 0,      // the date bar's own fields (Shared/sim/date-bar.js)
-	relFrac: 0,                        // release time after the date, as a fraction of one orbit of the departure skyhook (a little more, for a release phase just behind it)
+	relFrac: 1,                        // release time after the date, as a fraction of one orbit of the departure skyhook (a little more, for a release phase just behind it)
 	clock: flightClock(),              // the Flight timeline: its axis, what holds the ship, the pin (Shared/sim/flight-clock.js)
 	follow: "Mars",                    // what the camera stays on: a body's name, "ship", "<facility>:<marker>", or null
 	pov: "system",
 	view: "sun",                       // core/view-frames.js: "sun" | "surface" | "phobos"
-	from: PHOBOS,                      // the skyhook the ship is let go from, or OFFWORLD for an arrival from another world
+	from: HANGING,                     // the skyhook the ship is let go from, or OFFWORLD for an arrival from another world
 	to: SURFACE,                       // where it is bound: SURFACE, or the other skyhook's id
 	params: {},                        // facility id -> its params (m)
 	included: {},                      // facility id -> in the design?
@@ -124,14 +124,13 @@ state.open.aerobrake = true;
 state.params[PHOBOS] = Object.assign({}, FACILITIES[PHOBOS].defaults);
 state.params[HANGING] = Object.assign({}, HANGING_DEFAULTS);
 state.params[ELEVATOR] = Object.assign({}, ELEVATOR_DEFAULTS);
-state.included[PHOBOS] = true;
+state.included[PHOBOS] = false;
 state.included[HANGING] = true;
 state.included[ELEVATOR] = true;
 state.open[PHOBOS] = true;
 state.open[HANGING] = true;
 state.open[ELEVATOR] = true;
 
-var FACILITIES_TOP_MAX = moonSkyhookLimits(PHOBOS).topMax;   // the Phobos skyhook's top with no elevator: short of Deimos
 var figs = {};                         // facility id -> its figures (core/facilities.js's allFigures)
 var flight = null;                     // core/flight.js's result for the current release, or { ok: false }
 // The hanging skyhook's check against the other tethers belongs to one
@@ -793,10 +792,8 @@ function fillResList(host, keyName, list, ratio, mars, label) {
 
 // ---- marks on the date sliders ------------------------------------------------------------
 // What is timed between two days of the clock, as marks on a date slider's
-// bar. Upper row: the hanging skyhook's spells of passes within the least
-// clearance of another tether. Lower row: the space elevator's spells of dodging
-// Deimos, from the first load timing to the swing at rest again, with a tick
-// at each crossing dodged.
+// bar: the hanging skyhook's spells of passes within the least clearance of
+// another tether.
 function drawMarks(strip, loDay, hiDay) {
 	strip.textContent = "";
 	function bar(jdA, jdB, cls, title) {
@@ -813,13 +810,6 @@ function drawMarks(strip, loDay, hiDay) {
 			clearance[k].spells.forEach(function (sp) {
 				bar(sp.jd, sp.jdLast, "mst-mark-close", "Passes within " + km(clearance.limit) + " of " + AGAINST[k] + ", the closest " + km(sp.distance) + ": " + dateTime(sp.jd));
 			});
-		});
-	}
-	var ev = figs[ELEVATOR];
-	if (ev && ev.ok && ev.dodges) {
-		ev.dodges.spells.forEach(function (sp) {
-			bar(sp.jdStart, sp.jdEnd, "mst-mark-dodge", "Deimos dodge: load timing from " + dateTime(sp.jdStart));
-			sp.passes.forEach(function (ps) { bar(ps.jd, ps.jd, "mst-mark-cross", "Deimos crosses the tether's line: " + dateTime(ps.jd)); });
 		});
 	}
 }
@@ -1035,10 +1025,16 @@ function fillAerobrakeCard(opts) {
 var elevCard = null;
 function northSouth(m, zero) { return Math.abs(m) < 500 ? (zero || "on the tether") : km(Math.abs(m)) + (m > 0 ? " north" : " south"); }
 function tonnes(kg) { return kg >= 1e6 ? num(kg / 1e6, kg < 1e7 ? 1 : 0) + " kt" : num(kg / 1e3) + " t"; }
-function meganewtons(n) { return num(n / 1e6, 1) + " MN"; }
+// The anchor at the summit of Olympus Mons, which the card's tick holds it to.
+var OLYMPUS_SUMMIT = { lat: 18.65, lon: 226.2 };
+function atSummit(p) { return p.lat === OLYMPUS_SUMMIT.lat && p.lon === OLYMPUS_SUMMIT.lon; }
 function buildElevatorCard() {
 	var c = cardShell(FACILITIES[ELEVATOR].label, "One tether from an anchor off the equator, passing above Phobos and dodging Deimos"), r = {};
-	c.head.addEventListener("click", function () { state.open[ELEVATOR] = !state.open[ELEVATOR]; syncCards(); });
+	c.head.addEventListener("click", function (ev) {
+		if (ev.target.closest(".lore-alert")) { return; }     // the alert opens its explanation instead
+		state.open[ELEVATOR] = !state.open[ELEVATOR]; syncCards();
+		fillElevatorCard();                                   // the alert moves between its field and the title
+	});
 	// Handlers look the params up when they run: loading a saved flight replaces the object.
 	function P() { return state.params[ELEVATOR]; }
 	function set(key, scale) {
@@ -1048,69 +1044,19 @@ function buildElevatorCard() {
 	r.included = checkBox(inRow, "mst-elev-in", "In the design", function (on) { state.included[ELEVATOR] = on; refresh(); });
 	workbenchPair(inRow, ELEVATOR, "mars-elevator", ["lat", "material", "safety", "rCW", "cwMass", "cargoFlow"]);
 
+	var sRow = c.body.appendChild(el("div", "mst-row"));
+	r.summit = checkBox(sRow, "mst-elev-summit", "Anchor at the summit of Olympus Mons", function (on) {
+		var p = P();
+		p.summit = on;
+		if (on) { p.lat = OLYMPUS_SUMMIT.lat; p.lon = OLYMPUS_SUMMIT.lon; }
+		refresh();
+	});
 	var a1 = c.body.appendChild(el("div", "mst-fieldpair"));
 	r.lat = numberField(a1, "mst-elev-lat", "Anchor latitude (° N)", set("lat", 1));
 	r.lon = numberField(a1, "mst-elev-lon", "Longitude (° E)", set("lon", 1));
-	var a2 = c.body.appendChild(el("div", "mst-fieldpair"));
-	var mf = a2.appendChild(el("div", "mst-field mst-field-wide")), ml = mf.appendChild(el("label", null, "Cable"));
-	ml.htmlFor = "mst-elev-material";
-	r.material = mf.appendChild(el("select"));
-	r.material.id = "mst-elev-material";
-	Object.keys(ELEVATOR_MATERIALS).forEach(function (k) { r.material.appendChild(el("option", null, ELEVATOR_MATERIALS[k].label)).value = k; });
-	// A change of cable keeps the safety factor where the new cable allows it.
-	r.material.addEventListener("change", function () {
-		var range = ELEVATOR_MATERIALS[r.material.value].safety;
-		var p = P();
-		p.material = r.material.value;
-		if (isFinite(p.safety)) { p.safety = Math.max(range[0], Math.min(range[1], p.safety)); }
-		refresh();
-	});
-	r.safety = numberField(a2, "mst-elev-safety", "Safety factor", set("safety", 1));
-	r.safety.step = "0.1";
-	r.safetyLabel = r.safety.previousSibling;
 	var a3 = c.body.appendChild(el("div", "mst-fieldpair"));
 	r.cwAlt = numberField(a3, "mst-elev-cwalt", "Counterweight altitude (km)", function (v) { if (isFinite(v)) { P().rCW = R_MARS + v * 1e3; refresh(); } });
-	r.mass = numberField(a3, "mst-elev-mass", "Its mass (kt)", function (v) { P().cwMass =isFinite(v) && v > 0 ? v * 1e6 : null; refresh(); });
-	var a4 = c.body.appendChild(el("div", "mst-fieldpair mst-tilt-line"));
-	r.flowIn = numberField(a4, "mst-elev-flow", "Cargo flow up (kg/s)", set("cargoFlow", 1));
-	r.flowIn.min = 0;
-	r.flowYear = a4.appendChild(el("div", "mst-field mst-muted mst-flow-year"));
-	r.error = c.body.appendChild(el("div", "mst-error"));
-	c.body.appendChild(el("div", "mst-muted", "The anchor starts at the summit of Olympus Mons; the ground's own height is left out. The counterweight's altitude is above Mars's mean radius. Leave its mass empty for the one that holds the cable and its track up three times over."));
-
-	var ro = c.body.appendChild(el("div", "mst-readouts"));
-	r.length = readout(ro, "Tether length");
-	r.peak = readout(ro, "Peak tension");
-	r.hold = readout(ro, "Tension at the anchor · at the counterweight");
-	r.cable = readout(ro, "Cable · its track");
-	r.cw = readout(ro, "Counterweight");
-	r.depart = readout(ro, "Leaves the anchor at");
-	r.cwOff = readout(ro, "Counterweight off the equatorial plane");
-	r.release = readout(ro, "A ship let go at the counterweight");
-
-	c.body.appendChild(el("div", "mst-subhead", "With the cargo aboard"));
-	var lr = c.body.appendChild(el("div", "mst-readouts"));
-	r.leanAnchor = readout(lr, "Lean where it leaves the anchor");
-	r.leanElev = readout(lr, "Leaves the anchor at, loaded");
-	r.leanPhobos = readout(lr, "West of the anchor's meridian, at Phobos's distance");
-	r.leanDeimos = readout(lr, "At Deimos's distance");
-	r.leanCW = readout(lr, "At the counterweight");
-	r.leanSide = readout(lr, "Sideways pull on the anchor");
-	r.leanHold = readout(lr, "Tension at the anchor with the cargo aboard");
-	r.leanCargo = readout(lr, "Cargo on the tether at once");
-	r.leanPeak = readout(lr, "Peak tension, loaded");
-	r.leanLimit = readout(lr, "Most flow this tether carries");
-	r.leanNote = c.body.appendChild(el("div", "mst-guide"));
-	c.body.appendChild(el("div", "mst-muted", "Cargo climbing the tether is brought up to the speed of the ground beneath it, and the tether does that by pushing it east; the cargo pushes the tether west in return. The tether stands nearly as a turn of the whole of it about Mars's axis, west of its anchor's meridian, held by the sideways part of the tension at the anchor. The cargo's weight also bows the bottom of the tether down toward the ground; by the most flow the two together have brought it down nearly to the ground. Worked out in full in three dimensions, the counterweight held at its altitude. Everything below is with the cargo aboard: the drawing, Phobos's clearance, Deimos's crossings and the hanging skyhook's passes. Climbers at "
-		+ num(TRAFFIC.vFull) + " m/s; the flow is net, up less down."));
-
-	c.body.appendChild(el("div", "mst-subhead", "Keeping clear of Phobos"));
-	var pr = c.body.appendChild(el("div", "mst-readouts"));
-	r.zPhobos = readout(pr, "Off the plane at Phobos's distance");
-	r.phClear = readout(pr, "Passes Phobos's reach by");
-	r.cap = readout(pr, "A tether rising from Phobos may reach");
-	c.body.appendChild(el("div", "mst-muted", "Phobos's orbit is tilted 1.08° to the equator, so a tether built on it sweeps farther from the equatorial plane the farther out it reaches. Its top is held short of where it would come within "
-		+ num(KEEP_CLEAR / 1e3) + " km of this tether; the red marker on the Phobos tether's line shows that limit."));
+	a3.appendChild(el("div", "mst-field"));
 
 	c.body.appendChild(el("div", "mst-subhead", "Dodging Deimos"));
 	var dr = c.body.appendChild(el("div", "mst-readouts"));
@@ -1145,7 +1091,7 @@ function buildElevatorCard() {
 	c.body.appendChild(el("div", "mst-muted", "Cargo on the slanted stretch (blue on the tether) pulls partly across it. Climbers are slowed there to "
 		+ num(TRAFFIC.vSlow) + " m/s for half of each swing and pass at " + num(TRAFFIC.vFull)
 		+ " m/s for the other half, which pumps the swing the way shifting weight pumps a playground swing; reversed, the same timing brings it to rest. The climbers' motors supply the energy and no propellant is used."));
-	elevCard = { el: c.el, refs: r, badge: c.badge };
+	elevCard = { el: c.el, refs: r, badge: c.badge, title: c.head.querySelector(".mst-card-title"), alert: null };
 }
 // The hazard crossings inside the clock's span, in order.
 function dodgedCrossings(ev) {
@@ -1163,68 +1109,59 @@ function jumpDodge(dir) {
 	dateBar.setJd(pick.jd);
 	refresh();
 }
+// What does not work out in the elevator's design, as an alert symbol that
+// opens its explanation (Shared/lore.js): beside the field at fault while the
+// card is open, else after the card's title. `alert` is { text, at } (`at` a
+// field's ref name, or null for the title), or null for none.
+var SET_ON_WORKBENCH = "The cable, its safety factor, the counterweight's mass and the cargo flow are set on the workbench's Off-equator Mars Elevator cards; change them there and import the design.";
+var FIELD_CODES = { "lat-range": "lat", "lon-range": "lon", "cw-range": "cwAlt" };
+function diagnosticAlert(dg) {
+	var at = FIELD_CODES[dg.code] || null;
+	return { text: dg.message + (at ? "" : "\n\n" + SET_ON_WORKBENCH), at: at };
+}
+// The design works, but the cargo draws the bottom of the tether down below
+// the angle the empty tether is sized to leave its anchor at.
+function leanAlert(L) {
+	if (!(L.elevation < L.floor)) { return null; }
+	return { text: "With the cargo aboard, the tether leaves its anchor only " + num(L.elevation * DEG, 1) + "° above level, below the "
+		+ num(L.floor * DEG) + "° the empty tether is sized for. A heavier counterweight, a stronger cable or less cargo holds it up.\n\n" + SET_ON_WORKBENCH, at: null };
+}
+function elevatorAlert(a) {
+	var card = elevCard, sym = card.alert;
+	if (!a) { if (sym) { sym.remove(); card.alert = null; } return; }
+	var place = a.at && state.open[ELEVATOR] ? card.refs[a.at].previousSibling : card.title;
+	if (!sym) { sym = card.alert = loreAlertSymbol(false); }
+	if (sym.parentNode !== place) {
+		if (place === card.title) { place.insertBefore(sym, place.querySelector(".mst-card-sub")); }
+		else { place.appendChild(sym); }
+	}
+	setLoreAlertText(sym, a.text);
+}
 function fillElevatorCard() {
 	var r = elevCard.refs, P = state.params[ELEVATOR], fig = figs[ELEVATOR], on = !!state.included[ELEVATOR];
 	var ok = !!(fig && fig.ok), code = fig && !fig.ok ? fig.diagnostic.code : "";
-	var range = (ELEVATOR_MATERIALS[P.material] || ELEVATOR_MATERIALS.ecnt).safety;
 	r.included.checked = on;
 	elevCard.el.classList.toggle("mst-card-off", !on);
-	show(r.lat, String(P.lat)); show(r.lon, String(P.lon)); show(r.safety, String(P.safety));
-	show(r.cwAlt, String(Math.round(P.rCW - R_MARS) / 1e3)); show(r.mass, P.cwMass == null ? "" : String(Math.round(P.cwMass / 1e3) / 1e3));
-	show(r.flowIn, String(P.cargoFlow));
-	r.flowYear.textContent = isFinite(P.cargoFlow) ? num(P.cargoFlow * 365.25 * DAY / 1e6, P.cargoFlow < 10 ? 1 : 0) + " kt a year · " + num(P.cargoFlow * 86.4, 0) + " t a day" : "";
-	r.mass.placeholder = ok && P.cwMass == null ? num(fig.cwMass / 1e6, 1).replace(/,/g, "") : "";
-	r.material.value = P.material;
-	r.safety.min = range[0]; r.safety.max = range[1];
-	r.safetyLabel.textContent = "Safety factor (" + range[0] + " to " + range[1] + ")";
-	r.error.textContent = fig && !fig.ok ? fig.diagnostic.message : "";
-	r.lat.classList.toggle("mst-bad", code === "lat-range" || code === "phobos");
+	// The tick stands while the anchor is at the summit: an imported design or a
+	// loaded flight that puts it elsewhere clears it.
+	if (P.summit === undefined || (P.summit && !atSummit(P))) { P.summit = atSummit(P); }
+	r.summit.checked = P.summit;
+	r.lat.disabled = r.lon.disabled = P.summit;
+	show(r.lat, String(P.lat)); show(r.lon, String(P.lon));
+	show(r.cwAlt, String(Math.round(P.rCW - R_MARS) / 1e3));
+	r.lat.classList.toggle("mst-bad", code === "lat-range");
 	r.lon.classList.toggle("mst-bad", code === "lon-range");
-	r.safety.classList.toggle("mst-bad", code === "safety-range" || code === "phobos");
-	r.cwAlt.classList.toggle("mst-bad", code === "cw-range" || code === "no-landing");
-	r.mass.classList.toggle("mst-bad", code === "mass-range");
-	r.flowIn.classList.toggle("mst-bad", code === "flow-range" || code === "flow-limit");
-	var all = [r.length, r.peak, r.hold, r.cable, r.cw, r.depart, r.cwOff, r.release, r.zPhobos, r.phClear, r.cap,
-	           r.leanAnchor, r.leanElev, r.leanPhobos, r.leanDeimos, r.leanCW, r.leanSide, r.leanHold, r.leanCargo, r.leanPeak, r.leanLimit,
-	           r.zDeimos, r.count, r.swing, r.now, r.closest, r.stretch, r.load, r.build, r.flow, r.energy];
+	r.cwAlt.classList.toggle("mst-bad", code === "cw-range");
+	var all = [r.zDeimos, r.count, r.swing, r.now, r.closest, r.stretch, r.load, r.build, r.flow, r.energy];
 	var list = dodgedCrossings(fig);
 	r.prev.disabled = r.next.disabled = !list.length;
+	elevatorAlert(on && fig ? (ok ? leanAlert(fig.lean) : diagnosticAlert(fig.diagnostic)) : null);
 	if (!ok) {
 		all.forEach(function (x) { x.textContent = "—"; });
-		r.status.textContent = ""; r.stepBox.hidden = true; r.leanNote.textContent = "";
+		r.status.textContent = ""; r.stepBox.hidden = true;
 		return;
 	}
-	var L = fig.lean;
-	function westText(w) { return w ? num(w.angle * DEG, w.angle * DEG < 10 ? 2 : 1) + "° · " + km(w.distance) : "—"; }
-	r.leanAnchor.textContent = num(L.angle * DEG, 1) + "° west of the meridian";
-	r.leanPhobos.textContent = westText(L.atPhobos);
-	r.leanDeimos.textContent = L.atDeimos ? westText(L.atDeimos) : "ends short of Deimos";
-	r.leanCW.textContent = westText(L.atCW);
-	r.leanSide.textContent = meganewtons(L.side);
-	r.leanHold.textContent = meganewtons(L.T0) + (L.flow > 0 ? " (" + meganewtons(fig.T0) + " empty)" : "");
-	r.leanCargo.textContent = tonnes(L.cargo);
-	r.leanElev.textContent = num(L.elevation * DEG, 1) + "° above level (" + num(fig.departure * DEG, 1) + "° empty)";
-	r.leanPeak.textContent = meganewtons(L.Tpeak) + " · " + num(L.Tpeak / fig.Tpeak * 100, 1) + "% of its working stress";
-	r.leanLimit.textContent = "about " + num(Math.floor(L.most)) + " kg/s · " + num(L.most * 365.25 * DAY / 1e9, 2) + " Mt a year · "
-		+ (L.mostBy === "phobos" ? "then too near Phobos" : "then down to " + num(L.mostElevation * DEG, 1) + "° at the anchor");
-	var low = L.elevation < L.floor;
-	r.leanNote.textContent = low ? "The cargo draws the bottom of the tether down below the " + num(L.floor * DEG) + "° above level the empty tether is sized to leave its anchor at. A heavier counterweight or a stronger cable holds it up." : "";
-	r.leanElev.classList.toggle("mst-warn", low);
 	var jd = sceneJd(), away = fig.side > 0 ? " north" : " south";
-	r.length.textContent = km(fig.length);
-	r.peak.textContent = meganewtons(fig.Tpeak) + ", " + km(fig.rPeak - R_MARS) + " up";
-	r.hold.textContent = meganewtons(fig.T0) + " · " + meganewtons(fig.Tcw);
-	r.cable.textContent = tonnes(fig.cableMass) + " · " + tonnes(fig.trackMass);
-	r.cw.textContent = tonnes(fig.cwMass) + " · holds " + num(fig.mult, 2) + "×"
-		+ (fig.raised === "departure" ? " · raised so the tether leaves the ground 10° up" : fig.raised === "multiple" ? " · raised to hold 1.5×" : "");
-	r.depart.textContent = num(fig.departure * DEG, 1) + "° above level";
-	r.cwOff.textContent = km(fig.zCW) + away;
-	r.release.textContent = fig.release.bound ? "orbits Mars out to " + km(fig.release.rApo - R_MARS)
-		: "leaves Mars with " + num(fig.release.vInf / 1e3, 2) + " km/s";
-	r.zPhobos.textContent = km(fig.zPhobos) + away;
-	r.phClear.textContent = km(fig.phobosClear);
-	r.cap.textContent = fig.phobosTopCap != null && fig.phobosTopCap < FACILITIES_TOP_MAX
-		? num(Math.floor(fig.phobosTopCap / 1e3)) + " km altitude" : "as far as Deimos allows";
 
 	if (!fig.dodges) {
 		[r.count, r.swing, r.now, r.closest, r.stretch, r.load, r.build, r.flow, r.energy].forEach(function (x) { x.textContent = "—"; });
@@ -1245,7 +1182,7 @@ function fillElevatorCard() {
 	r.closest.classList.toggle("mst-warn", !!worst && Math.abs(worst.actual) < DODGE.band / 2 - 1);
 	r.status.textContent = list.length
 		? "A crossing is dodged when Deimos would pass within " + num(DODGE.band / 2e3) + " km of the tether: " + list.length + " of its " + inSpan.length
-			+ " crossings to " + shortDate(CLOCK_EPOCH + SPAN_DAYS) + ", marked in blue under the date sliders."
+			+ " crossings to " + shortDate(CLOCK_EPOCH + SPAN_DAYS) + "."
 		: "No crossing in the date span brings Deimos within " + num(DODGE.band / 2e3) + " km of the tether.";
 
 	r.stretch.textContent = num(TRAFFIC.from / 1e3) + " to " + km(TRAFFIC.to) + " · " + km(pm.length) + " of tether";
@@ -1415,10 +1352,9 @@ function refresh(opts) {
 	frame.place(jd, state.view);
 	SKYHOOKS.forEach(function (id) { overlay.drawSkyhook(id, shownFigures(id), jd, state.view, showFac.checked, id === state.from); });
 	overlay.drawElevator(figs[ELEVATOR], jd, state.view, showFac.checked);
-	// The whole-span marks stand until the close passes or the elevator's dodges change.
-	var dodges = figs[ELEVATOR] && figs[ELEVATOR].ok ? figs[ELEVATOR].dodges : null;
-	if (marksFor.clearance !== clearance || marksFor.dodges !== dodges || marksFor.hanging !== !!state.included[HANGING]) {
-		marksFor = { clearance: clearance, dodges: dodges, hanging: !!state.included[HANGING] };
+	// The whole-span marks stand until the close passes change.
+	if (marksFor.clearance !== clearance || marksFor.hanging !== !!state.included[HANGING]) {
+		marksFor = { clearance: clearance, hanging: !!state.included[HANGING] };
 		drawMarks($("mst-marks-coarse"), 0, SPAN_DAYS);
 	}
 	overlay.placeShip(flight, t, state.view, showTraj.checked);
@@ -1640,10 +1576,6 @@ function init() {
 	// The Phobos skyhook starts with its top as high as the elevator allows, where that is under its own default.
 	var cap = allFigures(designParams())[ELEVATOR].phobosTopCap;
 	if (cap != null && cap < state.params[PHOBOS].topAlt) { state.params[PHOBOS].topAlt = Math.floor(cap / 100e3) * 100e3; }
-	// The hanging skyhook starts on its 3:1 resonance with Phobos, to the metre.
-	var start = allFigures(designParams());
-	var onResonance = resonantComAlt(state.params[HANGING], start[PHOBOS] || null, 3, { elevator: start[ELEVATOR] || null });
-	if (onResonance != null) { state.params[HANGING].comAlt = onResonance; }
 	STUBS.forEach(function (s) { cardShell(s.label, s.sub, true); });
 	syncCards();
 	VIEW_FRAMES.forEach(function (v) {

@@ -16,9 +16,19 @@ import { ELEVATOR_DEFAULTS, elevatorFigures as elev0 } from "../elevator.js";
 import { computeFlight as fly0 } from "../flight.js";
 
 export var PHOBOS_STUDY = { footAlt: 260e3, topAlt: 10000e3, relAlt: 260e3 };
-export var HANGING_STUDY = Object.assign({}, HANGING_DEFAULTS, { comAlt: 331e3, topAlt: 2400e3, relAlt: 2400e3,
-	footLoad: 550e6, topLoad: 90e6,
-	material: "custom", tensileStrength: 17e9, density: 2300, safety: 3 });
+export var HANGING_STUDY = Object.assign({}, HANGING_DEFAULTS, {
+	footAlt: 220e3, comAlt: 331e3, topAlt: 2400e3, relAlt: 2400e3, tilt: 93, sunSync: true,
+	anchorMass: 8000e6, footLoad: 550e6, topLoad: 90e6, upperLoad: 20e6, lowerLoad: 10e6,
+	material: "custom", tensileStrength: 17e9, density: 2300, safety: 3,
+	receivingDeckUsed: false, outerDocksUsed: false, releaseDeckUsed: false });
+// A sun-synchronous hanging skyhook for heavy traffic, sharing heights with
+// both other tethers: foot 220 km, top 5,000 km, an 8,000 kt anchor station,
+// 400 kt and 100 kt at the foot and top, best silica at 2.5.
+export var SUNSYNC_HANGING = Object.assign({}, HANGING_DEFAULTS, {
+	footAlt: 220e3, comAlt: 1120e3, topAlt: 5000e3, relAlt: 5000e3, tilt: 93, sunSync: true,
+	anchorMass: 8000e6, footLoad: 400e6, topLoad: 100e6, upperLoad: 20e6, lowerLoad: 10e6,
+	material: "bestsilica", tensileStrength: 12e9, density: 2300, safety: 2.5,
+	receivingDeckUsed: false, outerDocksUsed: false, releaseDeckUsed: false });
 export var ELEVATOR_STUDY = Object.assign({}, ELEVATOR_DEFAULTS, { safety: 2.5, rCW: 51000e3, cwMass: null, cargoFlow: 1 });
 
 function under(study, p) { return p === null ? null : Object.assign({}, study, p || {}); }

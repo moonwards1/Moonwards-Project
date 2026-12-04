@@ -11,7 +11,7 @@ their orbits, the Sun — the three views, the POV buttons and click-to-follow;
 the Phobos skyhook and the hanging skyhook, with a release from any point of
 either tether flown to its end: down to the air, round an orbit, or out of
 Mars's sphere of influence; the space elevator, with the limit it puts on the
-Phobos skyhook's top and its dodges of Deimos marked on the date sliders; and
+Phobos skyhook's top and its dodges of Deimos; and
 the hanging skyhook's passes of the Phobos tether and the elevator's, checked
 over the date span, with an alert and the close passes marked on the date
 sliders when they can collide; and an
@@ -24,20 +24,24 @@ page.
 
 ## The default design
 
-The page opens on a design for heavy traffic, all three facilities in it:
+The page opens on a design for heavy traffic, with the space elevator and the
+hanging skyhook in it and the Phobos skyhook left out, flying from the hanging
+skyhook's release point to the surface on 2080-03-22:
 
 - **Space elevator:** anchored on the summit of Olympus Mons, early carbon
   nanotube at a safety factor of 2.4, a 700 kt counterweight at 51,610.5 km
   altitude, carrying 150 kg/s (about 4.7 Mt a year). It carries up to
   about 626 kg/s; at 150 it leans 7.8° west at the anchor and leaves it 34.5°
   above level.
-- **Phobos skyhook:** foot 260 km, top 6,800 km (the elevator allows up to
-  9,298 km).
-- **Hanging skyhook:** sun-synchronous, foot 220 km, top 5,000 km, an
-  8,000 kt anchor station, 400 kt at the foot station and 100 kt at the top
-  station, the balance point set at the page's start to
-  the 3:1 resonance with Phobos (1,118 km). It is then 9.66 orbits a Mars
-  day, out of step with the elevator.
+- **Hanging skyhook:** equatorial (tilt 0°), foot 180 km, balance point
+  874.9 km, top 5,750 km, release point 5,000 km; a 10,000 kt anchor station,
+  2,000 kt at the foot station and 35 kt at the top station, 30 kt and 20 kt
+  spread along the upper and lower tether, and a 240 kt release deck at
+  2,250 km; early carbon nanotube at 2.3. One orbit takes 2.35 h. Equatorial,
+  it stays more than the least clearance from the elevator's tether at every
+  height, so it needs no timing against it.
+- **Phobos skyhook:** out of the design; ticked back in, foot 260 km, top
+  6,800 km (the elevator allows up to 9,298 km).
 
 The worked figures elsewhere in this README are for fixed **study designs**,
 the ones the Node tests pin (`core/tests/studies.js`): the Phobos skyhook's
@@ -331,7 +335,7 @@ every arrangement a resonance repeats. Every pass of the span, 2080 to 2085,
 of each tether it can meet is then measured. The card gives the closest pass
 to each and its date. Passes closer than the least clearance are **close
 passes**, those within a day and a half of each other one spell: they are
-marked in red on both date sliders, and the card's alert says which tether,
+marked in red on the top date slider, and the card's alert says which tether,
 how many spells, the first and the closest. A tilt refused for keeping the
 tether beside one it shares heights with is the same risk. The check runs a
 quarter of a second after the last change to the design, and takes about
@@ -348,13 +352,28 @@ that folder's README; the figures match the workbench's Off-equator Mars
 Elevator cards for the same inputs, with the anchor on the areoid (the
 ground's own height is left out) and no stations.
 
-The card sets the anchor's latitude (within 20° of the equator) and longitude,
-the cable (early carbon nanotube at a safety factor of 1.5 to 3, or mature at
-1.5 to 4), the counterweight's altitude (above Mars's mean radius) and its mass, and
-the net flow of cargo up the tether.
-An empty mass takes the counterweight that holds the cable and its track up
-three times over; one too light to hold 1.5×, or to leave the anchor 10° above
-level, is raised. The card can leave the elevator out of the design.
+The card sets the anchor's latitude (within 20° of the equator) and longitude
+and the counterweight's altitude (above Mars's mean radius), and can leave the
+elevator out of the design. Its **Anchor at the summit of Olympus Mons** tick
+holds the anchor there (18.65° N, 226.2° E) with the two fields locked; untick
+it to type in another anchor. An imported design or a loaded flight that puts
+the anchor elsewhere clears it. The card shows no figures of the tether itself
+— those are the workbench's — only its dodges of Deimos. The rest of the design — the cable (early carbon
+nanotube at a safety factor of 1.5 to 3, or mature at 1.5 to 4), the
+counterweight's mass and the net flow of cargo up the tether — is the default
+design's (`ELEVATOR_DEFAULTS`), or the workbench's once a design is imported:
+the app is for the trajectories, and the elevator's own figures are examined
+on the workbench's Off-equator Mars Elevator cards. An empty mass takes the
+counterweight that holds the cable and its track up three times over; one too
+light to hold 1.5×, or to leave the anchor 10° above level, is raised.
+
+A design that does not work out shows an **alert**: the site's red-orange "i"
+symbol (`Shared/lore.js`), which opens its explanation when clicked. It sits
+beside the field at fault (latitude, longitude, counterweight altitude) while
+the card is open, and after the card's title otherwise, or when the fault
+lies in a setting made on the workbench — then the explanation says so. A
+design that works but whose cargo draws the tether down below the 10° above
+level it is sized to leave its anchor at shows one too.
 
 The tether lies in its anchor's meridian plane and turns with Mars. A point
 of it at distance `x` from the spin axis and height `z` above the equatorial
@@ -407,8 +426,8 @@ counterweight turned 1.3° (1,180 km) west, the tether leaving the anchor
 
 **The most flow.** As the flow rises, the cargo's weight bows the bottom of
 the tether down toward the ground and its push tips it west, and together
-they lower the whole tether toward the equatorial plane. The card gives the
-most flow the tether carries (`mostFlow`), whichever comes first of:
+they lower the whole tether toward the equatorial plane. The most flow the
+tether carries (`mostFlow`) is whichever comes first of:
 
 - **Phobos.** The tether drawn so near the plane that it passes Phobos's
   reach by less than 50 km. This is what holds the study elevator to about
@@ -419,14 +438,14 @@ most flow the tether carries (`mostFlow`), whichever comes first of:
   up. Mature nanotube at 2.5, which rides far above Phobos, reaches this at
   about 103 kg/s (3.3 Mt a year).
 
-A flow past it is refused. A heavier counterweight, a stronger cable or a
+A flow past it is refused, and the card's alert gives the most. A heavier counterweight, a stronger cable or a
 lower safety factor carries more: with 300 kt instead of the study's 151 kt,
 early nanotube carries about 144 kg/s. The search for the most flow steps up
 from 1 kg/s and stops a few percent short of the true edge where the tether
-leaves the anchor nearly level. The card warns once the loaded tether leaves
-its anchor below the 10° the empty tether is sized for.
+leaves the anchor nearly level. The card's alert shows once the loaded tether
+leaves its anchor below the 10° the empty tether is sized for.
 
-Everything on the card past the sizing, the drawing, Phobos's clearance and
+The card's figures past the sizing, the drawing, Phobos's clearance and
 the Phobos cap, Deimos's crossings and the hanging skyhook's passes are the
 tether with its cargo aboard. The Deimos dodge swing's shape and the pumping
 are worked out on the empty tether. Left out: the cargo's own turning along
@@ -447,9 +466,9 @@ either side. The Phobos skyhook's top may be set only as high as
   that ends short of Deimos)
 - `rho` — taken with Phobos at its apoapsis, 142 km beyond the card's altitude
 
-holds all the way up it. For the study elevator empty that is 6,838 km; the
-Phobos card gives the limit and a red marker on the Phobos tether's line
-shows it. An elevator that passes Phobos itself (at apoapsis, its radius
+holds all the way up it. For the study elevator empty that is 6,838 km; a red
+marker on the Phobos tether's line shows it, and the Phobos skyhook's top is
+held to it. An elevator that passes Phobos itself (at apoapsis, its radius
 added) by less than 50 km is refused. A stronger cable, a lower safety factor
 or a heavier counterweight all straighten the tether, which carries it
 farther off the plane and lets the Phobos tether reach farther.
@@ -487,8 +506,7 @@ of the full swing) to leave the lesser of the two misses as large as it can
 be. Every crossing's miss is then worked out with the tether where the swing
 has it, and the card gives the least of them.
 
-The spells appear as blue marks in the lower half of both date sliders, with
-a pale tick at each crossing dodged; the drawn tether shows the swing, each
+The drawn tether shows the swing, each
 point moved by the swing's shape there (`northSouthModes`). **Previous dodge**
 and **Next dodge** move the date to a dodged crossing, and the card gives
 that crossing's miss, where the tether stands, and when the load timing

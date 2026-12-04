@@ -7,11 +7,12 @@ import assert from "node:assert/strict";
 import { designCollisions, collisionText } from "../collision-check.js";
 import { FACILITIES } from "../facilities.js";
 import { ELEVATOR_DEFAULTS } from "../elevator.js";
+import { SUNSYNC_HANGING } from "./studies.js";
 
 var LIMIT = 200e3;
 
-test("the default design on 3:1 with Phobos: Phobos's tether stays clear, the elevator's does not", function () {
-	var r = designCollisions({ phobosSkyhook: {}, hangingSkyhook: { comAlt: 1118.31e3 }, spaceElevator: {} }, LIMIT);
+test("a sun-synchronous design on 3:1 with Phobos: Phobos's tether stays clear, the elevator's does not", function () {
+	var r = designCollisions({ phobosSkyhook: {}, hangingSkyhook: Object.assign({}, SUNSYNC_HANGING, { comAlt: 1118.31e3 }), spaceElevator: {} }, LIMIT);
 	assert.ok(r.ok);
 	assert.equal(r.clearance.phobos.first, null);
 	assert.ok(r.clearance.elevator.first && r.clearance.elevator.spells.length > 0);

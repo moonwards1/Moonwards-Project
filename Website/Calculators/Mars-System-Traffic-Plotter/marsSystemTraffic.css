@@ -73,16 +73,13 @@ html, body {
 	width: 16px; height: 16px; border-radius: 50%;
 	background: #5aa9ff; border: 2px solid #0e1320; box-sizing: border-box; cursor: pointer;
 }
-/* Upper half of the bar: the hanging skyhook's close passes. Lower half: the
-   space elevator's Deimos dodges. */
+/* On the bar: the hanging skyhook's close passes. */
 .mst-marks {
 	position: absolute; left: 8px; right: 8px; top: 50%; height: 8px; margin-top: -4px; z-index: 1;
 	border-radius: 4px; overflow: hidden; pointer-events: none;
 }
-.mst-mark { position: absolute; top: 0; height: 4px; min-width: 2px; }
+.mst-mark { position: absolute; top: 0; height: 8px; min-width: 2px; }
 .mst-mark-close { background: #ff5a4d; z-index: 1; }
-.mst-mark-dodge { top: 4px; background: #4f8fe0; }
-.mst-mark-cross { top: 4px; min-width: 1px; background: #e6f0ff; z-index: 1; }
 .mst-slider-end { flex: 0 0 auto; width: 64px; font-size: 11px; color: #8b94a7; }
 .mst-slider-line .mst-slider-end:first-child { text-align: right; }
 /* One width for each end of the date and release lines, so their tracks start and stop together. */
@@ -193,8 +190,6 @@ html, body {
 .mst-field { flex: 1; min-width: 0; }
 .mst-field label { display: block; font-size: 11px; color: #8b94a7; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.03em; }
 .mst-field input[type="number"], .mst-field select { width: 100%; min-width: 0; }
-.mst-field-wide { flex: 1.6; }
-.mst-flow-year { padding-bottom: 7px; }
 .mst-bad { border-color: #d0604f !important; }
 .mst-error { color: #ff9a8a; font-size: 12px; margin: 6px 0 2px; }
 .mst-error:empty { display: none; }
