@@ -21,4 +21,7 @@ Desktop.ini
 # Tooling
 node_modules/
 
+#Temporary files
+/_to_delete
+
 * text=auto eol=lf
