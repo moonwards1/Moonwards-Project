@@ -49,7 +49,7 @@ import { VIEW_FRAMES, viewBasis, toView } from "./core/view-frames.js";
 import { FACILITIES, SKYHOOKS, allFigures, facilityAt, pointState, centreRadius, altitudeOf, moonSkyhookLimits, releaseState,
          releasePhase, nextReleasePhase, R_MARS, ENTRY_ALT }
 	from "./core/facilities.js";
-import { HANGING_DEFAULTS, resonantComAlt, pointResonances } from "./core/hanging-skyhook.js";
+import { HANGING_DEFAULTS, OPTIONAL_STATIONS, resonantComAlt, pointResonances } from "./core/hanging-skyhook.js";
 import { DEFAULT_LIMIT, bestStartAngle, needsTiming, workOutSidesteps } from "./core/clearance.js";
 import { ELEVATOR_DEFAULTS, ELEVATOR_MATERIALS, KEEP_CLEAR, DODGE, TRAFFIC, elevatorAt } from "./core/elevator.js";
 import { computeFlight, flightStateAt, groundRelative, SURFACE, OFFWORLD, TRIM_MAX } from "./core/flight.js";
@@ -178,6 +178,8 @@ function computeFigures() {
 	var h = figs[HANGING], p = figs[PHOBOS], hp = state.params[HANGING], ep = state.params[ELEVATOR];
 	if (!(h && h.ok)) { return; }
 	var key = [hp.footAlt, hp.comAlt, hp.topAlt, hp.tilt, hp.sunSync, hp.anchorMass, hp.ballastMass, hp.ballastHome,
+	           hp.upperLoad, hp.lowerLoad, hp.material, hp.tensileStrength, hp.density, hp.safety,
+	           OPTIONAL_STATIONS.map(function (st) { return [hp[st.key + "Used"], hp[st.key], hp[st.key + "Mass"]].join("/"); }).join("/"),
 	           hp.upperBallastMass, hp.upperBallastHome, hp.ballastSpeed, state.limit, p && p.ok ? p.footAlt + "/" + p.topAlt : "none",
 	           h.shareElevator ? [ep.lat, ep.lon, ep.material, ep.safety, ep.rCW, ep.cwMass, ep.cargoFlow].join("/") : "none"].join("|");
 	if (key !== timingKey) {
@@ -563,8 +565,9 @@ function show(input, value) { if (document.activeElement !== input) { input.valu
 // The workbench's import / export pair beside a card's "In the design" tick
 // (Shared/sim/workbench-buttons.js): the facility's design settings `uses`
 // (canonical names, the same as the params here) to and from the home page's
-// workbench. Release altitude and timing, ballast and the clearance worked
-// to stay here: they are operating settings, or have no workbench card.
+// workbench. Release altitude and timing, the ballast's speed and the
+// clearance worked to stay here: they are operating settings, or have no
+// workbench card.
 function workbenchPair(row, id, kind, uses) {
 	addWorkbenchButtons(row, {
 		prefix: "mst", kind: kind, uses: uses, from: "Mars System Traffic",
@@ -627,7 +630,10 @@ function buildHangingCard() {
 	}
 	var inRow = c.body.appendChild(el("div", "mst-row"));
 	r.included = checkBox(inRow, "mst-hang-in", "In the design", function (on) { state.included[HANGING] = on; refresh(); });
-	workbenchPair(inRow, HANGING, "hanging-skyhook", ["footAlt", "comAlt", "topAlt", "anchorMass", "sunSync", "tilt"]);
+	// Every design setting the workbench's calculator holds, so both size the same tether.
+	workbenchPair(inRow, HANGING, "hanging-skyhook", ["footAlt", "comAlt", "topAlt", "anchorMass", "ballastMass", "upperBallastMass",
+		"upperLoad", "lowerLoad", "material", "tensileStrength", "density", "safety", "sunSync", "tilt"].concat(
+		OPTIONAL_STATIONS.reduce(function (a, st) { return a.concat([st.key + "Used", st.key, st.key + "Mass"]); }, [])));
 
 	// The Mission Planner's skyhook card (Shared/sim/tech-card-controls.js): the
 	// BP altitude, then on the flight's origin the release altitude and time.

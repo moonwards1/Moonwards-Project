@@ -18,6 +18,8 @@
 //                              held at that point on the tether; omitted or null for none
 //   strength                   specific strength already divided by the safety
 //                              factor: (σ / S) / ρ, J/kg
+//   extraStations              optional [{ key, name, alt (m), m (kg) }]: further stations held at
+//                              points on the tether, beside the three named ones
 //   loadTop, loadFoot          masses held at the top and foot tips, kg
 //   distUpper, distLower       masses spread evenly along the upper / lower tether, kg
 //                              (climbers, power, fuel, tracks; stations are stationMass)
@@ -192,6 +194,8 @@ export function computeSkyhook(moon, inp) {
 		var m = Number(sm[st[0]]) || 0;
 		if (inp[st[0]] != null && m > 0) points.push({ key: st[0], name: st[1], r: inp[st[0]] + R, m: m });
 	});
+	var extra = (inp.extraStations || []).map(function (x) { return { key: x.key, name: x.name, r: x.alt + R, m: Number(x.m) || 0 }; });
+	extra.forEach(function (x) { if (x.m > 0) points.push(x); });
 	// Both halves swept to the balance point with the anchor station (mass mAnchor) at rs.
 	var halves = function (rs, mAnchor, steps, rec) {
 		var pts = mAnchor > 0 ? points.concat([{ name: "Anchor station", r: rs, m: mAnchor, anchor: true }]) : points;
@@ -278,7 +282,8 @@ export function computeSkyhook(moon, inp) {
 			release: p.anchor ? null : OrbitalMath.horizontalRelease(GM, p.r, w * p.r, R) };
 	};
 	var named = [["releaseDeck", "Release deck"], ["outerDocks", "Outer docks"], ["receivingDeck", "Receiving deck"]].filter(function (st) { return inp[st[0]] != null; })
-		.map(function (st) { return { key: st[0], name: st[1], r: inp[st[0]] + R, m: Number(sm[st[0]]) || 0 }; });
+		.map(function (st) { return { key: st[0], name: st[1], r: inp[st[0]] + R, m: Number(sm[st[0]]) || 0 }; })
+		.concat(extra.map(function (x) { return { key: x.key, name: x.name, r: x.r, m: x.m }; }));
 	// The top and foot stations are the tips: the tension there is what the tip load and anything at
 	// the tip hang on, the first point of each half's profile.
 	var tips = [{ key: "top", name: "Top station", r: rTop, m: t.loads.top, tension: t.profile.up.T[0] }, { key: "foot", name: "Foot station", r: rFoot, m: t.loads.foot, tension: t.profile.low.T[0] }];

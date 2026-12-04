@@ -15,8 +15,8 @@
  * already holds it. Operating settings stay in the app: where a ship is
  * released or caught, release phase and time, which release point an
  * elevator lets go from, the clearance a timing search works to. So do
- * settings the workbench has no card for yet (a hanging skyhook's ballast,
- * an elevator anchor's longitude).
+ * settings the workbench has no card for yet (a hanging skyhook's ballast
+ * speed, an elevator anchor's longitude).
  *
  * Settings travel between an app and this file as CANONICAL VALUES: SI, one
  * name per setting whatever an app calls it (KINDS below). Each app keeps
@@ -35,6 +35,7 @@ import { parseDesign, instLabel, findBody, addBody, addInstallation } from "../H
 import { ELEVATOR_MATERIALS } from "./mars-elevator.js";
 import { SHIP_ROLES, createFleet, shipTitle, propellant, shield, shieldKey } from "./ships.js";
 import { systems } from "./orbit.js";
+import { MATERIALS } from "./materials.js";
 
 export var WORKBENCH_STORE_KEY = "mw-design";
 export var WORKBENCH_INBOX_KEY = "mw-workbench-inbox";
@@ -70,6 +71,21 @@ function fromCentre(radius) {
 	};
 }
 var KT = measure(1e6, "kt", 0, true);
+var KT0 = measure(1e6, "kt", 0, false);   // a mass that may be zero
+// A tether material of Shared/materials.js, or "custom" (its strength and density in their own fields).
+var MATERIAL = {
+	read: function (s) { return MATERIALS[s] || s === "custom" ? s : undefined; },
+	write: function (v) { return v; },
+	text: function (v) { return MATERIALS[v] ? MATERIALS[v].name : "custom material"; }
+};
+// One of the hanging skyhook calculator's optional stations: its tick, altitude and mass.
+function optionalStation(name, key, words) {
+	return [
+		{ name: name + "Used", key: "st/" + key + " used", fmt: TICK, words: words },
+		{ name: name, key: "st/" + key, fmt: KM, words: words + " at" },
+		{ name: name + "Mass", key: "st/" + key + " mass", fmt: KT0, words: words + " mass" }
+	];
+}
 var DEG = measure(1, "°", 2, false);
 var TICK = {
 	read: function (s) { return s === "1" ? true : s === "0" ? false : undefined; },
@@ -95,12 +111,23 @@ export var KINDS = {
 			{ name: "comAlt", key: "geo/Centre of mass altitude", fmt: KM, words: "balance point" },
 			{ name: "topAlt", key: "geo/Top altitude", fmt: KM, words: "top" },
 			{ name: "anchorMass", key: "pay/Centre-of-mass station", fmt: KT, words: "anchor station" },
+			// The stations at the ends: Mars System Traffic holds them as its two lots of ballast.
+			{ name: "ballastMass", key: "pay/Foot tip load", fmt: KT0, words: "foot station" },
+			{ name: "upperBallastMass", key: "pay/Top tip load", fmt: KT0, words: "top station" },
+			{ name: "upperLoad", key: "pay/Upper tether load", fmt: KT0, words: "upper tether load" },
+			{ name: "lowerLoad", key: "pay/Lower tether load", fmt: KT0, words: "lower tether load" },
+			{ name: "material", key: "mat/Tether material", fmt: MATERIAL, words: "cable" },
+			{ name: "tensileStrength", key: "mat/Tensile strength", fmt: measure(1e9, "GPa", 2, true), words: "tensile strength" },
+			{ name: "density", key: "mat/Density", fmt: measure(1, "kg/m³", 0, true), words: "density" },
+			{ name: "safety", key: "mat/Safety factor", fmt: measure(1, "×", 2, true), words: "safety factor" },
 			{ name: "sunSync", key: "np/Sun-synchronous", words: "",
 			  fmt: Object.assign({}, TICK, { text: function (v) { return v ? "Sun-synchronous" : "not Sun-synchronous"; } }),
 			  also: function (v) { return v ? { "np/Ecliptic alignment": "0" } : {}; } },
 			{ name: "tilt", key: "np/Tilt to the equator", fmt: DEG, words: "tilt",
 			  also: function () { return { "np/Ecliptic alignment": "0" }; } }
-		]
+		].concat(optionalStation("receivingDeck", "Receiving deck", "receiving deck"),
+			optionalStation("outerDocks", "Outer docks", "outer docks"),
+			optionalStation("releaseDeck", "Release deck", "release deck"))
 	},
 	"phobos-skyhook": {
 		fam: "skyhook", v: "phobos",

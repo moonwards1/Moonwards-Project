@@ -90,12 +90,20 @@ export var MIN_TILT = 20 * DEG;
 // ELEVATOR_ABOVE more than the highest.
 var ELEVATOR_BELOW = 3 * DEG, ELEVATOR_ABOVE = 10 * DEG;
 
-// What the tether carries besides its anchor station and its ballast, kg, and
-// its material: best lunar silica at a safety factor of 2.5.
-export var STRUCTURE = {
-	topStation: 60e6, footStation: 150e6, upperLoad: 20e6, lowerLoad: 10e6,
-	strength: MATERIALS.bestsilica.strength / MATERIALS.bestsilica.density / 2.5
-};
+// The workbench's optional stations (Calculators/Hanging-skyhooks): each
+// in the design while its tick is on, at its altitude, with its mass.
+export var OPTIONAL_STATIONS = [
+	{ key: "receivingDeck", name: "Receiving deck" },
+	{ key: "outerDocks", name: "Outer docks" },
+	{ key: "releaseDeck", name: "Release deck" }
+];
+// The cable's specific strength, J/kg: its material's tensile strength over
+// the safety factor, per kg/m³. A material of Shared/materials.js, or
+// "custom" with the tensile strength and density given.
+export function cableStrength(p) {
+	var m = p.material === "custom" ? { strength: p.tensileStrength, density: p.density } : MATERIALS[p.material];
+	return m ? m.strength / p.safety / m.density : NaN;
+}
 
 // Altitudes in metres above Mars's mean radius; tilt in degrees.
 //   anchorMass    kg, the anchor station: the bulk of the skyhook, placed where
@@ -105,14 +113,34 @@ export var STRUCTURE = {
 //   upperBallastMass, upperBallastHome   a second lot of ballast, riding above
 //                 the balance point: brought down toward it, it slows the skyhook
 //   ballastSpeed  how fast ballast moves along the tether, m/s
+//   footLoad, topLoad   kg fixed at the foot and the top besides any ballast
+//                 there: none in the page's design, whose foot and top
+//                 stations are its two lots of ballast, at home at the ends
+//   upperLoad, lowerLoad   kg spread evenly along the upper and lower tether
+//   material, tensileStrength (Pa), density (kg/m³), safety   the cable
+//                 (cableStrength); the strength and density count only for
+//                 "custom"
+//   <station>Used, <station>, <station>Mass   each of OPTIONAL_STATIONS:
+//                 whether it is in the design, its altitude, its mass (kg)
 //   timing        { a0, sidesteps } — where round its orbit the skyhook is at
 //                 CLOCK_EPOCH (rad from the rising node), and the sidesteps
 //                 made since (core/clearance.js)
 export var HANGING_DEFAULTS = {
 	footAlt: 220e3, comAlt: 1120e3, topAlt: 5000e3, relAlt: 5000e3, tilt: 93, sunSync: true,
 	anchorMass: 8000e6, ballastMass: 400e6, ballastHome: 220e3,
-	upperBallastMass: 100e6, upperBallastHome: 5000e3, ballastSpeed: 20, timing: null
+	upperBallastMass: 100e6, upperBallastHome: 5000e3, ballastSpeed: 20, footLoad: 0, topLoad: 0,
+	upperLoad: 20e6, lowerLoad: 10e6,
+	material: "bestsilica", tensileStrength: 12e9, density: 2300, safety: 2.5,
+	receivingDeckUsed: false, receivingDeck: 0, receivingDeckMass: 0,
+	outerDocksUsed: false, outerDocks: 0, outerDocksMass: 0,
+	releaseDeckUsed: false, releaseDeck: 0, releaseDeckMass: 0,
+	timing: null
 };
+// The optional stations in the design, as computeSkyhook's extraStations.
+function stationsOf(p) {
+	return OPTIONAL_STATIONS.filter(function (st) { return p[st.key + "Used"]; })
+		.map(function (st) { return { key: st.key, name: st.name, alt: p[st.key], m: p[st.key + "Mass"] }; });
+}
 
 function fail(code, message, values) {
 	return { ok: false, diagnostic: { code: code, message: message, values: values || {} } };
@@ -129,16 +157,18 @@ var structureMemo = { key: null, value: null };
 // responses to moving it toward the top and toward the foot (null where it
 // has nowhere to go).
 function structure(p) {
-	var key = [p.footAlt, p.comAlt, p.topAlt, p.anchorMass, p.ballastMass, p.ballastHome, p.upperBallastMass, p.upperBallastHome].join("|");
+	var extra = stationsOf(p);
+	var key = [p.footAlt, p.comAlt, p.topAlt, p.anchorMass, p.ballastMass, p.ballastHome, p.upperBallastMass, p.upperBallastHome, p.footLoad, p.topLoad,
+	           p.upperLoad, p.lowerLoad, cableStrength(p), JSON.stringify(extra)].join("|");
 	if (structureMemo.key === key) { return structureMemo.value; }
 	var lots = [{ which: "lower", mass: p.ballastMass, home: p.ballastHome },
 	            { which: "upper", mass: p.upperBallastMass, home: p.upperBallastHome }];
 	var t = computeSkyhook(MARS, {
 		foot: p.footAlt, centre: p.comAlt, top: p.topAlt, receivingDeck: null,
 		outerDocks: lots[0].mass > 0 ? lots[0].home : null, releaseDeck: lots[1].mass > 0 ? lots[1].home : null,
-		stationMass: { outerDocks: lots[0].mass, releaseDeck: lots[1].mass },
-		strength: STRUCTURE.strength, loadTop: STRUCTURE.topStation, loadFoot: STRUCTURE.footStation,
-		distUpper: STRUCTURE.upperLoad, distLower: STRUCTURE.lowerLoad, comMass: p.anchorMass
+		stationMass: { outerDocks: lots[0].mass, releaseDeck: lots[1].mass }, extraStations: extra,
+		strength: cableStrength(p), loadTop: p.topLoad, loadFoot: p.footLoad,
+		distUpper: p.upperLoad, distLower: p.lowerLoad, comMass: p.anchorMass
 	});
 	// Take each lot of ballast out of the model's pieces.
 	var all = massPoints(MARS, t), fixed = [], total = 0, pending = lots.filter(function (b) { return b.mass > 0; });
@@ -267,7 +297,7 @@ export function pointResonances(params) {
 export function hangingFigures(params, phobos, elevator) {
 	var p = Object.assign({}, HANGING_DEFAULTS, params || {}), vals = { footAlt: p.footAlt, comAlt: p.comAlt, topAlt: p.topAlt };
 	var nums = [p.footAlt, p.comAlt, p.topAlt, p.relAlt, p.tilt, p.anchorMass, p.ballastMass, p.ballastHome,
-	            p.upperBallastMass, p.upperBallastHome, p.ballastSpeed];
+	            p.upperBallastMass, p.upperBallastHome, p.ballastSpeed, p.footLoad, p.topLoad, p.upperLoad, p.lowerLoad];
 	if (!nums.every(isFinite)) { return fail("bad-params", "The hanging skyhook needs a number in every field.", vals); }
 	if (!(p.footAlt >= FLOOR)) {
 		return fail("foot-range", "The foot must be at least " + kmText(FLOOR) + " up, clear of the air.", vals);
@@ -282,6 +312,12 @@ export function hangingFigures(params, phobos, elevator) {
 		return fail("release-off-tether", "The release point must lie on the tether, between the foot and the top.", vals);
 	}
 	if (!(p.anchorMass > 0)) { return fail("anchor-range", "The anchor station needs a mass above zero.", vals); }
+	if (!(cableStrength(p) > 0 && p.safety >= 1)) {
+		return fail("material", "The cable needs a known material, or a custom one with a strength and density above zero, and a safety factor of 1 or more.", vals);
+	}
+	if (!(p.upperLoad >= 0 && p.lowerLoad >= 0)) { return fail("load-range", "The loads along the tether need a mass of zero or more.", vals); }
+	var badStation = stationsOf(p).filter(function (x) { return !(x.alt >= p.footAlt && x.alt <= p.topAlt && x.m >= 0); })[0];
+	if (badStation) { return fail("station-range", "The " + badStation.name.toLowerCase() + " must lie on the tether, between the foot and the top, with a mass of zero or more.", vals); }
 	if (!(p.ballastMass >= 0 && p.upperBallastMass >= 0 && p.ballastSpeed > 0)) {
 		return fail("ballast-range", "The ballast needs a mass of zero or more and a speed above zero.", vals);
 	}
@@ -293,7 +329,7 @@ export function hangingFigures(params, phobos, elevator) {
 	}
 	var st = structure(p);
 	if (!st.balanced) {
-		return fail("unbalanced", "These altitudes do not balance: no place for the anchor station puts the balance point there. Make the anchor station heavier or the upper ballast lighter, or move the balance point or a ballast's home.", vals);
+		return fail("unbalanced", "These altitudes do not balance: no place for the anchor station puts the balance point there. Make the anchor station heavier, lighten what the tether carries above the balance point, or move the balance point.", vals);
 	}
 	var rCom = R + p.comAlt, omega = Math.sqrt(GM / Math.pow(rCom, 3));
 	var all = st.fixed.concat([{ r: R + p.ballastHome, m: p.ballastMass }, { r: R + p.upperBallastHome, m: p.upperBallastMass }]);

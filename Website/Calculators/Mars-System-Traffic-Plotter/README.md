@@ -203,12 +203,15 @@ plane's rising node is at 18 h local solar time (`OrbitalMath.SKYHOOK_NODE_HOURS
 the rule the Mission Planner's skyhook follows too): square to the Sun, so a
 Sun-synchronous plane runs over the line between day and night. The bulge's small effect on the rate round the orbit is
 left out. The masses are the Hanging-skyhooks calculator's model
-(`computeSkyhook`): a tether of constant stress in best lunar silica at a
-safety factor of 2.5, a station at each end, an anchor station placed where it
-balances the two halves, and two lots of ballast: the **foot station** and the
-**top station**, at home at the foot and the top. Their masses are on top of
-the fixed station loads at each end (150 kt at the foot, 60 kt at the top),
-and they are what a sidestep moves. A set of altitudes and masses the anchor
+(`computeSkyhook`), fed every design setting the workbench's calculator holds:
+a tether of constant stress in its cable material at its safety factor (best
+lunar silica at 2.5 until a design is imported), the loads spread along the
+upper and lower tether (20 and 10 kt), the optional stations ticked (receiving
+deck, outer docks, release deck: none until imported), an anchor station
+placed where it balances the two halves, and two lots of ballast: the **foot station** and the
+**top station**, at home at the foot and the top. They are the whole of each
+station, the workbench's Foot station and Top station, with nothing fixed
+beside them, and they are what a sidestep moves. A set of altitudes and masses the anchor
 station cannot balance is refused. The BP is set on the card with a number
 field and a slider under it that runs from the foot to the top. The card's
 subtitle gives the foot and top altitudes, as the Phobos skyhook's does.
@@ -725,13 +728,15 @@ slow any slider.
 Beside each facility card's "In the design" tick is an **import / export**
 pair (`Shared/sim/workbench-buttons.js`) linking its design settings with the
 home page's workbench: the Phobos skyhook's foot and top; the hanging
-skyhook's foot, BP, top, anchor station, tilt and Sun-synchronous tick; the
+skyhook's foot, BP, top, anchor, foot and top stations, tether loads, cable
+material and safety factor, optional stations, tilt and Sun-synchronous tick
+(all its calculator's design settings, so both work out the same tether); the
 space elevator's anchor latitude, cable, safety factor, counterweight, its
 mass and the cargo flow. Import reads the design as last saved there; export
 sends the card's settings to the live workbench, where they wait unsaved
 until Save design, and asks first if the saved design has no such facility.
-The release altitude and timing, the ballast, the least clearance and the
-elevator anchor's longitude have no workbench card and stay here.
+The release altitude and timing, the ballast's speed, the least clearance
+and the elevator anchor's longitude have no workbench card and stay here.
 
 Under the Flight card's From and To menus, **shuttle**, **capsule** and
 **freighter** buttons bring in one of the saved design's ship classes as the

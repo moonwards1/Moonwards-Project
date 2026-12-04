@@ -10,8 +10,9 @@ function inst(id, fam, v, fields) { return { id: id, fam: fam, v: v, state: fiel
 function saved(bodies) { return JSON.stringify({ kind: "moonwards-design", version: 1, name: "t", bodies: bodies }); }
 
 var HOOK = { "geo/Foot altitude": "120", "geo/Centre of mass altitude": "2900", "geo/Top altitude": "6200",
-             "pay/Centre-of-mass station": "8000", "np/Sun-synchronous": "1", "np/Tilt to the equator": "93.2",
-             "st/Release deck used": "1", "st/Release deck": "5000" };
+             "pay/Centre-of-mass station": "8000", "pay/Foot tip load": "400", "pay/Top tip load": "100", "np/Sun-synchronous": "1", "np/Tilt to the equator": "93.2",
+             "mat/Tether material": "bestsilica", "mat/Safety factor": "2.5", "pay/Upper tether load": "20", "pay/Lower tether load": "0",
+             "st/Release deck used": "1", "st/Release deck": "5000", "st/Release deck mass": "10" };
 
 test("no saved design: nothing to import, and says why", function () {
 	var r = importOffers(readWorkbenchDesign(null), "hanging-skyhook", "Earth");
@@ -20,12 +21,14 @@ test("no saved design: nothing to import, and says why", function () {
 	assert.equal(readWorkbenchDesign("not json"), null);
 });
 
-test("hanging skyhook: the design fields read as SI; the release deck never crosses", function () {
+test("hanging skyhook: the design fields read as SI, the release deck as a station", function () {
 	var d = readWorkbenchDesign(saved([{ body: "Earth", inst: [inst("a", "skyhook", "hanging", HOOK)] }]));
 	var c = importOffers(d, "hanging-skyhook", "Earth").configs[0];
-	assert.deepEqual(c.values, { footAlt: 120e3, comAlt: 2900e3, topAlt: 6200e3, anchorMass: 8000e6, sunSync: true, tilt: 93.2 });
+	assert.deepEqual(c.values, { footAlt: 120e3, comAlt: 2900e3, topAlt: 6200e3, anchorMass: 8000e6,
+		ballastMass: 400e6, upperBallastMass: 100e6, sunSync: true, tilt: 93.2,
+		material: "bestsilica", safety: 2.5, upperLoad: 20e6, lowerLoad: 0,
+		releaseDeckUsed: true, releaseDeck: 5000e3, releaseDeckMass: 10e6 });
 	assert.equal(c.label, "Hanging skyhook");
-	assert.doesNotMatch(c.detail, /release/i);
 });
 
 test("`uses` keeps only the card's own settings; `accept` narrows further", function () {
