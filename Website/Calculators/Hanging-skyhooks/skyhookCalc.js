@@ -45,7 +45,7 @@ import { OrbitalMath } from "../../Shared/math-utils.js";
 import { CalcShell, ShellColors as C } from "../../Shared/calc-shell.js";
 import { ZoomView, svgEl } from "../../Shared/zoom-view.js";
 import { addMaterialCard } from "../../Shared/material-card.js";
-import { applies, footFloor, profileOf, parentName, anchorConfig } from "../../Shared/body-profiles.js";
+import { applies, footFloor, topCeiling, profileOf, parentName, anchorConfig } from "../../Shared/body-profiles.js";
 import { computeSkyhook, stationKeeping, nodalPrecession, exhaustSpeed, PROPELLANT_MAX } from "./skyhookModel.js";
 import { addTrafficCard } from "./trafficCard.js";
 import { loreMarkPhrase, loreUnmark } from "../../Shared/lore.js";
@@ -481,7 +481,8 @@ export function mountHangingSkyhook(root, opts) {
 	// The lowest the foot may hang and the highest the top may reach, km (null: no limit).
 	function limits() {
 		if (anc) return { foot: anc.footFloor, top: anc.topCeiling };
-		return { foot: footFloor(bodyIn.value), top: null };
+		var c = topCeiling(bodyIn.value);
+		return { foot: footFloor(bodyIn.value), top: c ? c.km : null };
 	}
 	function footWhy(floor) {
 		if (anc) return "The foot can't hang below " + num(floor, 0) + " km: " + anc.name + "'s eccentric orbit carries the whole tether " + num(anc.swing, 0) +
@@ -489,7 +490,14 @@ export function mountHangingSkyhook(root, opts) {
 		return "At " + theName(bodyIn.value) + " the foot can't hang below " + num(floor, 0) + " km: " + (profileOf(bodyIn.value).floorWhy || "the atmosphere starts there") + ".";
 	}
 	function topWhy(ceiling) {
+		if (!anc) return topLimitText();
 		return "The top can't reach above " + num(ceiling, 0) + " km: at " + anc.name + "'s farthest it rises " + num(anc.swing, 0) + " km higher, and " + anc.ceiling + "'s orbit lies just beyond.";
+	}
+	// Why a hanging tether's top has a ceiling at this body (a moon it could strike), or "".
+	function topLimitText() {
+		var c = topCeiling(bodyIn.value);
+		return c ? "At " + theName(bodyIn.value) + " the top can't be higher than " + num(c.km, 0) + " km: any higher and the tether can hit " +
+			c.moon + ", which comes down to " + num(c.periapsis, 0) + " km at its nearest." : "";
 	}
 	// A value past a limit is rejected: the field is set back to the limit, with the reason
 	// shown as an alert beside it until the value next changes. While it is being typed it
@@ -510,6 +518,12 @@ export function mountHangingSkyhook(root, opts) {
 		reOCard.setTitle(title, "Entry");
 		rVinf.el.querySelector(".cs-k").textContent = "v∞ leaving " + theName(name);
 		var lim = limits();
+		// The Top altitude's tip: the ceiling a moon sets, where there is one.
+		if (!anc) {
+			var topRow = topIn.closest(".cs-row"), tip = topLimitText();
+			if (tip) topRow.title = tip; else topRow.removeAttribute("title");
+			topRow.classList.toggle("cs-tipped", !!tip);
+		}
 		footIn.min = lim.foot != null ? lim.foot : 0;
 		if (lim.top != null) topIn.max = lim.top; else topIn.removeAttribute("max");
 	}

@@ -65,20 +65,20 @@ import { systems } from "../../../Shared/orbit.js";
 import { OrbitalMath } from "../../../Shared/math-utils.js";
 import { MarsEphemeris as ME } from "../../../Shared/mars-ephemeris.js";
 import { MATERIALS } from "../../../Shared/materials.js";
-import { footFloor } from "../../../Shared/body-profiles.js";
+import { footFloor, topCeiling } from "../../../Shared/body-profiles.js";
 import { computeSkyhook, massPoints } from "../../Hanging-skyhooks/skyhookModel.js";
 import { CLOCK_EPOCH } from "./clock.js";
 
 var O = OrbitalMath;
 var DAY = 86400, DEG = Math.PI / 180, TWO_PI = 2 * Math.PI;
-var MARS = systems.get("Mars"), SUN = systems.get("Sun"), PHOBOS = systems.get("Phobos");
+var MARS = systems.get("Mars"), SUN = systems.get("Sun");
 var GM = MARS.GM, R = +MARS.radius, J2 = MARS.J2;
 var N_SUN = Math.sqrt(SUN.GM / Math.pow(Number(MARS.orbit.a), 3));    // the Sun's mean rate round Mars's sky, rad/s
 var N_PHOBOS = TWO_PI / ME.moonFigures("Phobos").period;
 var N_MARS = TWO_PI / ME.SIDEREAL_DAY;                                // Mars's turning against the stars, rad/s
 var FLOOR = footFloor("Mars") * 1e3;                                  // lowest a tether's foot may hang, m
-// The top stays below Phobos itself at its nearest.
-var TOP_MAX = PHOBOS.orbit.periapsis - R - 50e3;
+// The top stays below Phobos itself at its nearest (Shared/body-profiles.js topCeiling).
+var TOP_MAX = topCeiling("Mars").km * 1e3;
 // With the two tethers sharing altitudes, the least tilt to the equator (and
 // the most, measured the same way from the other side).
 export var MIN_TILT = 20 * DEG;

@@ -2,7 +2,7 @@
 // body-specific limits, the conditions that switch body-specific cards and
 // modules on, and the configurations that exist only at certain bodies.
 // Pure (no DOM), so it imports directly in Node. ES module:
-//   import { BODY_PROFILES, CONDITIONS, applies, specialsAt, footFloor, ANCHORS, anchorConfig } from "../../Shared/body-profiles.js";
+//   import { BODY_PROFILES, CONDITIONS, applies, specialsAt, footFloor, topCeiling, ANCHORS, anchorConfig } from "../../Shared/body-profiles.js";
 //
 // A card or module that belongs only at some bodies names a condition
 // (`where: "parentEntry"`); the calculator answers it with applies(where, body)
@@ -18,6 +18,9 @@
 //                   `floorWhy` is the reason the page gives. Airless bodies have none.
 //   entryInterface  km: where an arriving ship meets this body's atmosphere — the
 //                   default interface for entry estimates at this body.
+//   topMoon         the moon a hanging tether's top must stay below: the top may
+//                   reach no higher than TOP_CLEARANCE short of that moon's
+//                   periapsis (topCeiling), or the tether could strike it.
 
 import { systems } from "./orbit.js";
 
@@ -26,7 +29,7 @@ export const BODY_PROFILES = {
 		floorWhy: "the air there is about 2 × 10⁻⁸ kg/m³; a skyhook this valuable can afford the extra reboost to go that low" },
 	Venus: { footFloor: 140,
 		floorWhy: "below it the air passes 10⁻⁸ kg/m³, and drag and heating on the foot start to matter" },
-	Mars: { footFloor: 115, entryInterface: 125,
+	Mars: { footFloor: 115, entryInterface: 125, topMoon: "Phobos",
 		floorWhy: "below it the air passes 10⁻⁸ kg/m³, and drag and heating on the foot start to matter" },
 	Titan: { footFloor: 860,
 		floorWhy: "Titan's haze reaches far up; below this the air passes 10⁻⁸ kg/m³, and drag and heating on the foot start to matter" }
@@ -62,6 +65,18 @@ export function specialsAt(name) {
 }
 
 export function profileOf(name) { return BODY_PROFILES[name] || {}; }
+
+// How far short of its topMoon's periapsis a hanging tether's top must stay, m.
+export const TOP_CLEARANCE = 50e3;
+// The highest a hanging tether's top may reach at a body, whole km above its
+// mean radius, or null where nothing sets one: { km, moon, periapsis (km
+// above the mean radius, the moon's centre at its nearest) }.
+export function topCeiling(name) {
+	var m = profileOf(name).topMoon;
+	if (!m) return null;
+	var R = Number(systems.get(name).radius), peri = systems.get(m).orbit.periapsis - R;
+	return { km: Math.round((peri - TOP_CLEARANCE) / 1e3), moon: m, periapsis: peri / 1e3 };
+}
 
 // The lowest foot altitude at a body, km, or null where there is none.
 export function footFloor(name) {

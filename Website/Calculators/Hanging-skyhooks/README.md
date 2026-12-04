@@ -303,6 +303,12 @@ checks in this calculator:
   value is rejected: the field is set back to the floor and an alert beside it says why
   until the value next changes; while it is being typed it is only flagged. The
   foot marker stops at the floor, which the drawing shows as a dashed circle.
+- **The top ceiling.** At a body with an inner moon named in its profile
+  (`topMoon`: Mars, Phobos) the top may not reach higher than 50 km short of that
+  moon's periapsis, in whole km (`topCeiling`: 5,795 km at Mars), or the tether could
+  strike it. It is enforced the same way as the foot floor, the alert saying why, and
+  the Top altitude's tooltip says so too. Mars System Traffic holds its hanging
+  skyhook to the same ceiling.
 
 ## Anchored on a moon: the Phobos skyhook
 

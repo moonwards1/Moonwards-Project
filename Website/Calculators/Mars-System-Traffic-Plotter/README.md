@@ -213,7 +213,9 @@ placed where it balances the two halves, and the **foot station** and **top
 station** at its ends. A set of altitudes and masses the anchor
 station cannot balance is refused. The BP is set on the card with a number
 field and a slider under it that runs from the foot to the top. The card's
-subtitle gives the foot and top altitudes, as the Phobos skyhook's does.
+subtitle gives the foot and top altitudes, as the Phobos skyhook's does. The top may be no higher than 5,795 km,
+50 km short of Phobos's periapsis (`Shared/body-profiles.js` `topCeiling`, the
+workbench's ceiling too): higher, the tether could strike Phobos.
 
 While the card shows an alert, the scene still draws the skyhook: the last
 design of it that worked out, or, if none has, its default design at the tilt
