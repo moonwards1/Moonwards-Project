@@ -77,7 +77,13 @@
 			</div>
 
 			<div id="mst-panel">
-				<h1>Mars System</h1>
+				<!-- The sidebar's title folds the Mars system's figures; its chevron is after the title -->
+				<div class="mst-sys" data-fold="closed" data-chev="end">
+					<h1><button type="button" class="mst-card-head mst-sys-head"><span class="mst-card-title">Mars System</span></button></h1>
+					<div class="mst-card-body">
+						<div class="mst-readouts" id="mst-system"></div>
+					</div>
+				</div>
 
 				<!-- The fixed cards fold on their heads (data-fold: open or closed to begin with) -->
 				<!-- Saved flights: Shared/sim/save-panel.js builds the card's contents -->
@@ -107,13 +113,6 @@
 						<span class="mst-ship-label">Ship from the workbench</span>
 						<span id="mst-ship-buttons"></span>
 					</div>
-					</div>
-				</section>
-
-				<section class="mst-card" data-fold="closed">
-					<button type="button" class="mst-card-head"><span class="mst-card-title">The system</span></button>
-					<div class="mst-card-body">
-						<div class="mst-readouts" id="mst-system"></div>
 					</div>
 				</section>
 

@@ -32,8 +32,9 @@ The page opens on a design for heavy traffic, all three facilities in it:
   above level.
 - **Phobos skyhook:** foot 260 km, top 6,800 km (the elevator allows up to
   9,298 km).
-- **Hanging skyhook:** sun-synchronous, foot 220 km, top 5,000 km, 200 kt of
-  upper ballast at 4,000 km, the balance point set at the page's start to
+- **Hanging skyhook:** sun-synchronous, foot 220 km, top 5,000 km, an
+  8,000 kt anchor station, 400 kt at the foot station and 100 kt at the top
+  station, the balance point set at the page's start to
   the 3:1 resonance with Phobos (1,118 km). It is then 9.66 orbits a Mars
   day, out of step with the elevator.
 
@@ -204,11 +205,26 @@ Sun-synchronous plane runs over the line between day and night. The bulge's smal
 left out. The masses are the Hanging-skyhooks calculator's model
 (`computeSkyhook`): a tether of constant stress in best lunar silica at a
 safety factor of 2.5, a station at each end, an anchor station placed where it
-balances the two halves, and two lots of ballast at their homes: one that may
-ride anywhere on the tether (at the foot by default) and an upper one riding
-above the BP (at the top by default). A set of altitudes and masses the
-anchor station cannot balance is refused. The BP is set on the card with a
-number field and a slider under it that runs from the foot to the top.
+balances the two halves, and two lots of ballast: the **foot station** and the
+**top station**, at home at the foot and the top. Their masses are on top of
+the fixed station loads at each end (150 kt at the foot, 60 kt at the top),
+and they are what a sidestep moves. A set of altitudes and masses the anchor
+station cannot balance is refused. The BP is set on the card with a number
+field and a slider under it that runs from the foot to the top. The card's
+subtitle gives the foot and top altitudes, as the Phobos skyhook's does.
+
+While the card shows an alert, the scene still draws the skyhook: the last
+design of it that worked out, or, if none has, its default design at the tilt
+chosen.
+
+**Collision Prevention Timing** is a section of the card. It starts with the
+ballast configuration: the anchor, foot and top stations' masses. Under it
+is a **Coordinate with Phobos** button when the tether reaches Phobos (the
+Phobos skyhook's tether, when one is in the design), and a **Coordinate with
+space elevator** button when it can meet the elevator's tether. Pressing one
+shows that tether's resonances and greys the other; pressing it again lets
+go. Under them are the sidestep controls. The least clearance (200 km) and
+the ballast's speed (20 km/h) are kept at those values and not shown.
 
 The card can leave the hanging skyhook out of the design.
 
@@ -232,17 +248,15 @@ in a fixed set of `D` directions as seen from the passing tether:
 - `gap` — how far round Mars the Phobos tether stays from every pass, with
   the passes timed midway between those directions
 
-4:1 gives 22.5°, 3:1 gives 60°, 2:1 gives 45°. The card lists the resonant
-BP altitudes on the tether; clicking one sets the BP to it exactly. While the
+4:1 gives 22.5°, 3:1 gives 60°, 2:1 gives 45°. Under Coordinate with Phobos
+the card lists the resonant BP altitudes on the tether; clicking one sets the BP to it exactly. While the
 design shows an alert, the list is still there, worked for the BP alone (the
 skyhook's masses, which may not balance, left out) and marked ≈. That moves a
 height by under 5 km, most near the foot at low tilts. Clicking one then sets
 the exact height where the design works out there, and the listed one where it
 does not. A
 resonance has to be held closely: 1 km off the 4:1 altitude is a drift of half
-a degree a day. Any other period is allowed, and the card says how far it is
-from the nearest resonance, how often a sidestep is then needed and which way
-it must change the rate.
+a degree a day. Any other period is allowed.
 
 **Sidesteps.** While ballast moves along the tether nothing pushes on the
 skyhook from outside, so two things hold:
@@ -253,8 +267,8 @@ skyhook from outside, so two things hold:
 The whole skyhook settles higher or lower until both hold with the ballast in
 its new place, and the `w` that results is its new rate: ballast far from the
 BP makes it lower and faster, ballast near the BP higher and slower.
-Ballast at the foot, beside the BP, can therefore only speed the skyhook
-up; the upper ballast, brought down toward the BP, slows it. A sidestep is
+The foot station, beside the BP, can therefore only speed the skyhook
+up; the top station, brought down toward the BP, slows it. A sidestep is
 one lot of ballast out, held, and home again, whichever lot and direction slips
 the skyhook soonest; the skyhook has then slipped
 round its orbit and the orbit is as it was, so thrusters owe nothing. The work
@@ -299,11 +313,10 @@ four is too near when the timing is left to chance.
 
 **In step with Mars's day.** With a whole number of orbits to one Mars day
 or two, the skyhook is at the same places round its orbit every time the
-elevator's tether comes through, so a start that is clear stays clear. The
-card lists the centres of mass that do it (for the study design, 13 a day at
+elevator's tether comes through, so a start that is clear stays clear. Under
+Coordinate with space elevator the card lists the centres of mass that do it (for the study design, 13 a day at
 309 km, 25 in 2 days at 407 km, 12 a day at 511 km, and so on); clicking one sets it exactly. Any
-other period is allowed, and the card says how far the skyhook's place at a
-pass moves from one day to the next.
+other period is allowed.
 
 No period is in step with both Phobos and Mars's day: 4:1 with Phobos is
 12.88 orbits a Mars day. With the hanging tether sharing heights with both
@@ -502,9 +515,9 @@ flow cause, and how the swing changes the tension.
 
 ## A flight
 
-The sidebar, headed **Mars System**, is a column of cards that each fold on
-their head: Saved flights, Flight, The system (the Mars system's figures,
-folded to begin with), the facility cards, and Display (what the view shows,
+The sidebar's title, **Mars System**, has a chevron after it that unfolds the
+Mars system's figures (folded to begin with). Under it is a column of cards
+that each fold on their head: Saved flights, Flight, the facility cards, and Display (what the view shows,
 and the colour key). The flight's outcome is read in the key figures under the
 view, not on the Flight card.
 

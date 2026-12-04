@@ -160,7 +160,13 @@ html, body {
 	flex: 0 0 372px; max-width: 372px; height: 100%; overflow-y: auto;
 	padding: 14px 14px 32px; background: #0c0f17; border-left: 1px solid #1b2030;
 }
-#mst-panel h1 { font-size: 18px; margin: 0 4px 12px; font-weight: 650; }
+#mst-panel h1 { font-size: 18px; margin: 0; font-weight: 650; }
+.mst-sys { margin: 0 0 12px; }
+.mst-sys-head { width: auto; padding: 2px 8px 2px 4px; font-size: 18px; gap: 8px; }
+.mst-sys-head .mst-card-title { flex: none; }
+.mst-sys.mst-open .mst-chev { transform: rotate(90deg); }
+.mst-sys .mst-card-body { padding: 4px 4px 2px; }
+.mst-sys.mst-open .mst-card-body { display: block; }
 #mst-panel h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; color: #c7cedd; text-transform: uppercase; letter-spacing: 0.04em; }
 
 .mst-card { background: #10141f; border: 1px solid #1f2637; border-radius: 8px; margin-bottom: 10px; }
@@ -208,6 +214,12 @@ html, body {
 .mst-ballast-rest { margin-top: 8px; }
 .mst-ballast-rest label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mst-res-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.mst-res-list[hidden] { display: none; }
+.mst-minorhead { margin: 2px 0 5px; font-size: 11px; color: #8b94a7; text-transform: uppercase; letter-spacing: 0.03em; }
+.mst-stations .mst-field label { white-space: nowrap; }
+.mst-coord-row { margin-top: 10px; }
+.mst-coord[aria-pressed="true"] { background: #24437a; border-color: #5aa9ff; color: #ffffff; }
+.mst-coord.mst-coord-off { background: #131826; border-color: #2a3142; color: #5d6578; }
 .mst-res, .mst-action {
 	font: inherit; font-size: 11.5px; padding: 4px 8px; cursor: pointer;
 	background: #131826; color: #cfd6e4; border: 1px solid #2a3142; border-radius: 5px;

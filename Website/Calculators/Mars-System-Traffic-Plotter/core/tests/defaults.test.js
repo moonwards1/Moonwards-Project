@@ -14,7 +14,7 @@ var DEG = Math.PI / 180;
 test("the default design: a heavy-traffic elevator, the Phobos skyhook under its cap, the hanging skyhook on 3:1", function () {
 	var d = ELEVATOR_DEFAULTS, h = HANGING_DEFAULTS;
 	assert.deepEqual([d.material, d.safety, d.rCW, d.cwMass, d.cargoFlow], ["ecnt", 2.4, 55000e3, 700e6, 150]);
-	assert.deepEqual([h.topAlt, h.upperBallastMass, h.upperBallastHome], [5000e3, 200e6, 4000e3]);
+	assert.deepEqual([h.topAlt, h.upperBallastMass, h.upperBallastHome], [5000e3, 100e6, 5000e3]);
 	assert.equal(FACILITIES.phobosSkyhook.defaults.topAlt, 6800e3);
 
 	var base = { spaceElevator: d, phobosSkyhook: FACILITIES.phobosSkyhook.defaults }, f = allFigures(base);

@@ -111,7 +111,7 @@ export var STRUCTURE = {
 export var HANGING_DEFAULTS = {
 	footAlt: 220e3, comAlt: 1120e3, topAlt: 5000e3, relAlt: 5000e3, tilt: 93, sunSync: true,
 	anchorMass: 8000e6, ballastMass: 400e6, ballastHome: 220e3,
-	upperBallastMass: 200e6, upperBallastHome: 4000e3, ballastSpeed: 20, timing: null
+	upperBallastMass: 100e6, upperBallastHome: 5000e3, ballastSpeed: 20, timing: null
 };
 
 function fail(code, message, values) {
