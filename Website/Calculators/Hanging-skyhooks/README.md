@@ -53,12 +53,19 @@ The triangle and its labels appear once the impact is more than 220 px from the 
   stations (inputs and results), and orbit tilt on Architecture; traffic, climber energy and
   entry at the parent planet on Logistics; station-keeping on Engineering
 - `skyhookModel.js` — the physics, pure (no DOM): `computeSkyhook(body, inputs)`,
-  and `nodalPrecession(body, t, opts)` over `massPoints(body, t)`
+  and `nodalPrecession(body, t, opts)` over `massPoints(body, t)`. Besides the
+  three optional stations it takes `extraStations`, further stations at points
+  on the tether (Mars System Traffic passes the workbench's stations this way)
 - `skyhookModel.test.js` — Node test pinning the default design's figures:
   `node --test Website/Calculators/Hanging-skyhooks/skyhookModel.test.js`
 - `trafficCard.js` — the Traffic card and its Energy and orbit balance result card (below), `addTrafficCard(shell, opts)`; it reads
   the design's ship classes (`opts.fleet`, `opts.instId`) and the other installations
-  at the body (`opts.neighbours`), and `skyhookCalc.js` hands it the tether each recalculation
+  at the body (`opts.neighbours`), and `skyhookCalc.js` hands it the tether each recalculation.
+  At Mars, on the workbench, `skyhookCalc.js` also reads the other installations' settings
+  (`opts.neighbourStates`) and runs Mars System Traffic's collision check
+  (`Calculators/Mars-System-Traffic-Plotter/core/collision-check.js`, loaded only at Mars):
+  an alert on the Basics card when this tether can come within 200 km of the Phobos
+  skyhook's or the space elevator's over 2080–2085
 - `trafficModel.js` — the Traffic card's arithmetic, pure: flights, hauls, ship moves, balance
 - `trafficModel.test.js` — its Node test:
   `node --test Website/Calculators/Hanging-skyhooks/trafficModel.test.js`

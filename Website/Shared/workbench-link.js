@@ -111,9 +111,8 @@ export var KINDS = {
 			{ name: "comAlt", key: "geo/Centre of mass altitude", fmt: KM, words: "balance point" },
 			{ name: "topAlt", key: "geo/Top altitude", fmt: KM, words: "top" },
 			{ name: "anchorMass", key: "pay/Centre-of-mass station", fmt: KT, words: "anchor station" },
-			// The stations at the ends: Mars System Traffic holds them as its two lots of ballast.
-			{ name: "ballastMass", key: "pay/Foot tip load", fmt: KT0, words: "foot station" },
-			{ name: "upperBallastMass", key: "pay/Top tip load", fmt: KT0, words: "top station" },
+			{ name: "footLoad", key: "pay/Foot tip load", fmt: KT0, words: "foot station" },
+			{ name: "topLoad", key: "pay/Top tip load", fmt: KT0, words: "top station" },
 			{ name: "upperLoad", key: "pay/Upper tether load", fmt: KT0, words: "upper tether load" },
 			{ name: "lowerLoad", key: "pay/Lower tether load", fmt: KT0, words: "lower tether load" },
 			{ name: "material", key: "mat/Tether material", fmt: MATERIAL, words: "cable" },

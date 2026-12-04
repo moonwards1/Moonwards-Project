@@ -138,9 +138,8 @@ export function releasePhase(fig, jd) {
 
 // The first Julian date at or after jd at which releasePhase equals `phase`
 // (rad). The phase grows at very nearly the skyhook's mean rate (Phobos's
-// orbit is slightly eccentric; a sidestep changes the hanging skyhook's by a
-// fraction of a percent), so one estimate and a few corrections land on it,
-// within a little over one orbit.
+// orbit is slightly eccentric), so one estimate and a few corrections land
+// on it, within a little over one orbit.
 export function nextReleasePhase(fig, jd, phase) {
 	if (fig.kind === "hangingSkyhook") { return nextHangingPhase(fig, jd, phase); }
 	var TWO_PI = 2 * Math.PI, rate = TWO_PI / fig.period * 86400;   // rad per day

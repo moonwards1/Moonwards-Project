@@ -375,6 +375,18 @@ function mountCalculator(inst, body, hidden) {
 		neighbours: function () {
 			var b = findBody(design, body);
 			return b ? b.inst.filter(function (i) { return i.id !== inst.id; }).map(function (i) { return { fam: i.fam, v: i.v }; }) : [];
+		},
+		// the same with their settings as they stand: each from its calculator,
+		// mounted out of sight if it has not been shown yet
+		neighbourStates: function () {
+			var b = findBody(design, body), others = b ? b.inst.filter(function (i) { return i.id !== inst.id; }) : [];
+			return Promise.all(others.map(function (i) {
+				if (!calcFor(i)) return { fam: i.fam, v: i.v, fields: i.state && i.state.fields };
+				if (!mounted[i.id]) mountCalculator(i, body, true);
+				return mounted[i.id].ready.then(function (e) {
+					return { fam: i.fam, v: i.v, fields: e.handle ? e.handle.getState().fields : (i.state && i.state.fields) };
+				});
+			}));
 		}
 	};
 	var key = calcFor(inst);
@@ -392,6 +404,7 @@ function mountCalculator(inst, body, hidden) {
 		if (inst.state) h.shell.setState(inst.state);
 		entry.handle = h;
 		h.shell.onAlerts(function () { if (!box.hidden) paintTabAlerts(); });
+		h.shell.onInput(function () { neighboursChanged(body, inst.id); });
 		if (!box.hidden) showTab(entry);
 		return entry;
 	}).catch(function (err) {
@@ -426,7 +439,19 @@ function collectStates() {
 	});
 }
 
-function render() { pruneMounted(false); syncFleet(); renderMatrix(); renderStrip(); renderFacts(); renderBench(); }
+// Tell each calculator at `body` (but the one at `fromId`) that the others
+// there have changed, for checks that look across them.
+function neighboursChanged(body, fromId) {
+	Object.keys(mounted).forEach(function (k) {
+		var m = mounted[k];
+		if (m.body === body && m.instId !== fromId && m.handle && m.handle.neighboursChanged) m.handle.neighboursChanged();
+	});
+}
+
+function render() {
+	pruneMounted(false); syncFleet(); renderMatrix(); renderStrip(); renderFacts(); renderBench();
+	if (ui.body) neighboursChanged(ui.body, null);
+}
 
 // ---------- events ----------
 document.addEventListener("click", function (e) {

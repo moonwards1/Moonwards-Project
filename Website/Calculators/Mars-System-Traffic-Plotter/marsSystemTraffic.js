@@ -9,9 +9,9 @@
  * turning with Mars, turning with Phobos), the POV buttons and click-to-follow;
  * the Phobos skyhook and the hanging skyhook, with a release from any point of
  * either tether flown to its end — down to the air, round an orbit, or out of
- * Mars's sphere of influence; the hanging skyhook's timing against the
- * Phobos tether, with the sidesteps that keep them apart marked on the date
- * sliders; and the space elevator, with the limit it puts on the Phobos
+ * Mars's sphere of influence; the hanging skyhook's passes of the Phobos
+ * tether and the elevator's, checked over the date span, with the close ones
+ * marked on the date sliders; and the space elevator, with the limit it puts on the Phobos
  * skyhook's top and its dodges of Deimos marked on the date sliders. The mass
  * driver is listed in the sidebar and comes next. A ship arriving from
  * another world, sent by the Mission Planner, is flown in from Mars's sphere of
@@ -26,7 +26,7 @@
  *
  * The page computes nothing of its own: where things are comes from
  * Shared/mars-ephemeris.js and core/facilities.js, the flight from
- * core/flight.js, the timing from core/clearance.js, the elevator from
+ * core/flight.js, the passes from core/clearance.js, the elevator from
  * core/elevator.js, the view's axes from core/view-frames.js, and the scene
  * objects from scene.js and overlay.js.
  */
@@ -50,7 +50,8 @@ import { FACILITIES, SKYHOOKS, allFigures, facilityAt, pointState, centreRadius,
          releasePhase, nextReleasePhase, R_MARS, ENTRY_ALT }
 	from "./core/facilities.js";
 import { HANGING_DEFAULTS, OPTIONAL_STATIONS, resonantComAlt, pointResonances } from "./core/hanging-skyhook.js";
-import { DEFAULT_LIMIT, bestStartAngle, needsTiming, workOutSidesteps } from "./core/clearance.js";
+import { DEFAULT_LIMIT, bestStartAngle, needsTiming, spanClearance } from "./core/clearance.js";
+import { collisionText } from "./core/collision-check.js";
 import { ELEVATOR_DEFAULTS, ELEVATOR_MATERIALS, KEEP_CLEAR, DODGE, TRAFFIC, elevatorAt } from "./core/elevator.js";
 import { computeFlight, flightStateAt, groundRelative, SURFACE, OFFWORLD, TRIM_MAX } from "./core/flight.js";
 import { CATCH_SPEED_LIMIT } from "./core/arrival.js";
@@ -133,10 +134,10 @@ state.open[ELEVATOR] = true;
 var FACILITIES_TOP_MAX = moonSkyhookLimits(PHOBOS).topMax;   // the Phobos skyhook's top with no elevator: short of Deimos
 var figs = {};                         // facility id -> its figures (core/facilities.js's allFigures)
 var flight = null;                     // core/flight.js's result for the current release, or { ok: false }
-// The hanging skyhook's timing belongs to one design: `timingKey` names it,
-// and `schedule` is core/clearance.js's workOutSidesteps result for it, or
-// null until the button is pressed.
-var timingKey = null, schedule = null;
+// The hanging skyhook's check against the other tethers belongs to one
+// design: `timingKey` names it, and `clearance` is core/clearance.js's
+// spanClearance result for it, or null while it is being worked out.
+var timingKey = null, clearance = null, clearanceTimer = null;
 var marksFor = {};                     // what the whole-span marks were last drawn for
 
 function $(id) { return document.getElementById(id); }
@@ -153,12 +154,8 @@ function releaseJd() {
 	var fig = figs[state.from];
 	return state.jd + (fig && fig.ok ? state.relFrac * fig.period / DAY : 0);
 }
-// The hanging skyhook's foot and top stations are its two lots of ballast,
-// homed at the foot and the top.
-function pinStations(hp) { hp.ballastHome = hp.footAlt; hp.upperBallastHome = hp.topAlt; return hp; }
 // The params core/ takes: a facility left out of the design is null.
 function designParams() {
-	pinStations(state.params[HANGING]);
 	var p = {};
 	p[PHOBOS] = state.included[PHOBOS] ? state.params[PHOBOS] : null;
 	p[HANGING] = state.included[HANGING] ? state.params[HANGING] : null;
@@ -169,24 +166,36 @@ function designParams() {
 }
 // Whether an arrival from another world has been received and can be flown.
 function haveArrival() { return !!(state.arrivalIn && state.arrivalIn.ok && state.params[OFFWORLD].r); }
-// Every facility's figures. A change to anything the hanging skyhook's timing
-// rests on starts that timing afresh: its place round its orbit at the start
-// of the clock is the one that keeps its first passes widest of the Phobos
-// tether and the space elevator's, and no sidesteps are worked out.
+// Every facility's figures. A change to anything the hanging skyhook's passes
+// rest on starts its check afresh, a moment after the last change: its place
+// round its orbit at the start of the clock is the one that keeps its first
+// month's passes widest of the Phobos tether and the space elevator's, and
+// then every pass of the span is measured.
 function computeFigures() {
 	figs = allFigures(designParams());
 	var h = figs[HANGING], p = figs[PHOBOS], hp = state.params[HANGING], ep = state.params[ELEVATOR];
 	if (!(h && h.ok)) { return; }
-	var key = [hp.footAlt, hp.comAlt, hp.topAlt, hp.tilt, hp.sunSync, hp.anchorMass, hp.ballastMass, hp.ballastHome,
+	var key = [hp.footAlt, hp.comAlt, hp.topAlt, hp.tilt, hp.sunSync, hp.anchorMass, hp.footLoad, hp.topLoad,
 	           hp.upperLoad, hp.lowerLoad, hp.material, hp.tensileStrength, hp.density, hp.safety,
 	           OPTIONAL_STATIONS.map(function (st) { return [hp[st.key + "Used"], hp[st.key], hp[st.key + "Mass"]].join("/"); }).join("/"),
-	           hp.upperBallastMass, hp.upperBallastHome, hp.ballastSpeed, state.limit, p && p.ok ? p.footAlt + "/" + p.topAlt : "none",
+	           state.limit, p && p.ok ? p.footAlt + "/" + p.topAlt : "none",
 	           h.shareElevator ? [ep.lat, ep.lon, ep.material, ep.safety, ep.rCW, ep.cwMass, ep.cargoFlow].join("/") : "none"].join("|");
 	if (key !== timingKey) {
-		timingKey = key; schedule = null;
-		hp.timing = { a0: needsTiming(h, others()) ? bestStartAngle(h, others(), state.limit) : 0, sidesteps: [] };
+		timingKey = key; clearance = null;
+		if (!(hp.timing && isFinite(hp.timing.a0))) { hp.timing = { a0: 0 }; }
+		clearTimeout(clearanceTimer);
+		clearanceTimer = setTimeout(checkClearance, 250);
 	}
 	h.timing = hp.timing;
+}
+function checkClearance() {
+	var h = figs[HANGING], hp = state.params[HANGING];
+	if (!(h && h.ok)) { return; }
+	var need = needsTiming(h, others());
+	hp.timing = { a0: need ? bestStartAngle(h, others(), state.limit) : 0 };
+	h.timing = hp.timing;
+	clearance = need ? spanClearance(h, others(), state.limit) : { limit: state.limit, phobos: null, elevator: null };
+	refresh();
 }
 // What the scene draws for a skyhook in the design: its figures; while an
 // alert stands, the last design of it that worked out, or else its default
@@ -201,7 +210,7 @@ function shownFigures(id) {
 	var key = id + "|" + (id === HANGING ? hp.tilt + "/" + hp.sunSync : "");
 	if (!(key in fallbackMemo)) {
 		var tries = id === HANGING
-			? [pinStations(Object.assign({}, HANGING_DEFAULTS, { tilt: hp.tilt, sunSync: hp.sunSync })), pinStations(Object.assign({}, HANGING_DEFAULTS))]
+			? [Object.assign({}, HANGING_DEFAULTS, { tilt: hp.tilt, sunSync: hp.sunSync }), Object.assign({}, HANGING_DEFAULTS)]
 			: [Object.assign({}, FACILITIES[id].defaults)];
 		fallbackMemo[key] = null;
 		for (var i = 0; i < tries.length && !fallbackMemo[key]; i++) {
@@ -565,8 +574,8 @@ function show(input, value) { if (document.activeElement !== input) { input.valu
 // The workbench's import / export pair beside a card's "In the design" tick
 // (Shared/sim/workbench-buttons.js): the facility's design settings `uses`
 // (canonical names, the same as the params here) to and from the home page's
-// workbench. Release altitude and timing, the ballast's speed and the
-// clearance worked to stay here: they are operating settings, or have no
+// workbench. Release altitude and timing, and the least clearance checked
+// against, stay here: they are operating settings, or have no
 // workbench card.
 function workbenchPair(row, id, kind, uses) {
 	addWorkbenchButtons(row, {
@@ -631,7 +640,7 @@ function buildHangingCard() {
 	var inRow = c.body.appendChild(el("div", "mst-row"));
 	r.included = checkBox(inRow, "mst-hang-in", "In the design", function (on) { state.included[HANGING] = on; refresh(); });
 	// Every design setting the workbench's calculator holds, so both size the same tether.
-	workbenchPair(inRow, HANGING, "hanging-skyhook", ["footAlt", "comAlt", "topAlt", "anchorMass", "ballastMass", "upperBallastMass",
+	workbenchPair(inRow, HANGING, "hanging-skyhook", ["footAlt", "comAlt", "topAlt", "anchorMass", "footLoad", "topLoad",
 		"upperLoad", "lowerLoad", "material", "tensileStrength", "density", "safety", "sunSync", "tilt"].concat(
 		OPTIONAL_STATIONS.reduce(function (a, st) { return a.concat([st.key + "Used", st.key, st.key + "Mass"]); }, [])));
 
@@ -653,33 +662,31 @@ function buildHangingCard() {
 	var ssRow = c.body.appendChild(el("div", "mst-row mst-tech-check"));
 	r.sunSync = checkBox(ssRow, "mst-hang-sunsync", "Sun-synchronous", function (on) { state.params[HANGING].sunSync = on; refresh(); });
 
-	// Collision prevention timing: the stations whose masses set how far a
-	// sidestep can slip the skyhook round its orbit; then, once a tether to
-	// time against is chosen, the resonances against it; then the sidesteps.
-	c.body.appendChild(el("div", "mst-subhead", "Collision Prevention Timing"));
-	c.body.appendChild(el("div", "mst-minorhead", "Ballast configuration"));
+	// The stations' masses.
+	c.body.appendChild(el("div", "mst-subhead", "Stations"));
 	var b1 = c.body.appendChild(el("div", "mst-fieldpair mst-stations"));
 	r.anchor = numberField(b1, "mst-hang-anchor", "Anchor (kt)", set("anchorMass", 1e6));
-	r.ballast = numberField(b1, "mst-hang-ballast", "Foot (kt)", set("ballastMass", 1e6));
-	r.upper = numberField(b1, "mst-hang-upper", "Top (kt)", set("upperBallastMass", 1e6));
+	r.footSt = numberField(b1, "mst-hang-foot-st", "Foot (kt)", set("footLoad", 1e6));
+	r.topSt = numberField(b1, "mst-hang-top-st", "Top (kt)", set("topLoad", 1e6));
+
+	// Collision prevention timing: once a tether to time against is chosen,
+	// the resonances against it; then how near the passes come over the span.
+	c.body.appendChild(el("div", "mst-subhead", "Collision Prevention Timing"));
 	var cr = c.body.appendChild(el("div", "mst-row mst-coord-row"));
 	r.coordPhobos = coordButton(cr, "phobos", "Coordinate with Phobos");
 	r.coordElevator = coordButton(cr, "elevator", "Coordinate with space elevator");
-	r.coordNone = c.body.appendChild(el("div", "mst-muted", "Neither Phobos nor the space elevator comes within this tether's reach: no timing is needed."));
+	r.coordNone = c.body.appendChild(el("div", "mst-muted", "Neither Phobos nor the space elevator comes within this tether's reach: nothing can collide."));
 	r.resList = c.body.appendChild(el("div", "mst-res-list"));
 	r.dayList = c.body.appendChild(el("div", "mst-res-list"));
 	r.resNote = c.body.appendChild(el("div", "mst-muted"));
-	var act = c.body.appendChild(el("div", "mst-row mst-work-row"));
-	r.work = act.appendChild(el("button", "mst-action", "Work out the sidesteps"));
-	r.work.type = "button";
-	r.work.addEventListener("click", workOut);
-	r.prev = act.appendChild(el("button", "mst-action mst-action-small", "◂ Previous"));
-	r.next = act.appendChild(el("button", "mst-action mst-action-small", "Next ▸"));
-	r.prev.type = "button"; r.next.type = "button";
-	r.prev.title = "Move the date to the sidestep before"; r.next.title = "Move the date to the next sidestep";
-	r.prev.addEventListener("click", function () { jumpSidestep(-1); });
-	r.next.addEventListener("click", function () { jumpSidestep(1); });
-	r.status = c.body.appendChild(el("div", "mst-guide"));
+	var lr = c.body.appendChild(el("div", "mst-fieldpair mst-limit-row"));
+	r.limit = numberField(lr, "mst-hang-limit", "Least clearance (km)", function (v) {
+		if (isFinite(v) && v > 0) { state.limit = v * 1e3; refresh(); }
+	});
+	r.collide = c.body.appendChild(el("div", "mst-error"));
+	r.passes = c.body.appendChild(el("div", "mst-readouts"));
+	r.passPhobos = readout(r.passes, "Closest to the Phobos tether");
+	r.passElevator = readout(r.passes, "Closest to the elevator's tether");
 	hangCard = { el: c.el, refs: r, badge: c.badge, resKey: null };
 }
 
@@ -701,49 +708,9 @@ function reaches(h, P) {
 	return { phobos: phobos, elevator: !!(h && h.ok && h.shareElevator) };
 }
 var AGAINST = { phobos: "the Phobos tether", elevator: "the space elevator's tether" };
-// The schedule in words.
-function scheduleText(h) {
-	if (!needsTiming(h, others())) { return ""; }
-	if (!schedule) { return "The sidesteps for this design are not worked out yet."; }
-	var n = schedule.sidesteps.length, u = schedule.unavoided, end = shortDate(schedule.jdReached), text;
-	if (n) {
-		var first = schedule.sidesteps[0].jdStart, lastStart = schedule.sidesteps[n - 1].jdStart;
-		text = n + (n === 1 ? " sidestep" : " sidesteps") + " to " + end
-			+ (n > 1 ? ", one every " + span((lastStart - first) * DAY / (n - 1)) + " on average" : "") + ".";
-	} else { text = "No sidestep is needed to " + end + "."; }
-	if (u.length) {
-		var worst = u.reduce(function (a, b) { return Math.min(a, b.distance); }, Infinity);
-		text += " " + u.length + (u.length === 1 ? " spell" : " spells") + " of close passes the ballast cannot avoid, the first on "
-			+ shortDate(u[0].jd) + ", the closest " + km(worst) + ": marked in red.";
-	} else if (schedule.closest) { text += " Closest pass left: " + km(schedule.closest.distance) + ", to " + AGAINST[schedule.closest.against] + "."; }
-	if (!schedule.complete) {
-		text += schedule.stopped === "time" ? " Worked out only that far: the working was stopped after " + num(WORK_BUDGET / 1e3) + " seconds."
-			: " Worked out only that far: beyond it the count ran out.";
-	}
-	return text;
-}
-// Move the date to the start of the sidestep before (-1) or after (+1) the scene's instant.
-function jumpSidestep(dir) {
-	var list = schedule ? schedule.sidesteps : [], jd = sceneJd(), pick = null;
-	list.forEach(function (st) {
-		if (dir > 0 ? (st.jdStart > jd + 1e-6 && !pick) : st.jdStart < jd - 1e-6) { pick = st; }
-	});
-	if (!pick) { return; }
-	state.relFrac = 0; clockReset(state.clock); flightSlider.value = 0;
-	dateBar.setJd(pick.jdStart);
-	refresh();
-}
-var WORK_BUDGET = 25000;               // the longest the sidesteps are worked on, ms
-function workOut() {
-	var h = figs[HANGING];
-	if (!(h && h.ok && needsTiming(h, others()))) { return; }
-	hangCard.refs.status.textContent = "Working through the passes…";
-	// Let the message show before the page is busy.
-	setTimeout(function () {
-		schedule = workOutSidesteps(h, others(), { limit: state.limit, budgetMs: WORK_BUDGET });
-		state.params[HANGING].timing = { a0: schedule.a0, sidesteps: schedule.sidesteps };
-		refresh();
-	}, 30);
+// The check's findings for one tether, on the card: the closest pass and when.
+function closestText(c) {
+	return c ? km(c.closest.distance) + ", " + shortDate(c.closest.jd) : "cannot meet";
 }
 function fillHangingCard(opts) {
 	var r = hangCard.refs, P = state.params[HANGING], fig = figs[HANGING], on = !!state.included[HANGING];
@@ -752,8 +719,8 @@ function fillHangingCard(opts) {
 	show(r.com, kmField(P.comAlt));
 	r.comSlider.min = P.footAlt / 1e3; r.comSlider.max = P.topAlt / 1e3; r.comSlider.value = P.comAlt / 1e3;
 	r.sub.textContent = footTop(P);
-	show(r.anchor, num(P.anchorMass / 1e6).replace(/,/g, "")); show(r.ballast, num(P.ballastMass / 1e6).replace(/,/g, ""));
-	show(r.upper, num(P.upperBallastMass / 1e6).replace(/,/g, ""));
+	show(r.anchor, num(P.anchorMass / 1e6).replace(/,/g, "")); show(r.footSt, num(P.footLoad / 1e6).replace(/,/g, ""));
+	show(r.topSt, num(P.topLoad / 1e6).replace(/,/g, "")); show(r.limit, kmField(state.limit));
 	r.sunSync.checked = !!P.sunSync;
 	r.tilt.disabled = !!P.sunSync;
 	var ok = !!(fig && fig.ok), code = fig && !fig.ok ? fig.diagnostic.code : "";
@@ -761,14 +728,12 @@ function fillHangingCard(opts) {
 	r.com.classList.toggle("mst-bad", code === "com-range" || code === "unbalanced");
 	r.tilt.classList.toggle("mst-bad", code === "tilt-low" || code === "tilt-elevator" || code === "tilt-range" || code === "no-sun-sync");
 	r.anchor.classList.toggle("mst-bad", code === "anchor-range" || code === "unbalanced");
-	r.ballast.classList.toggle("mst-bad", code === "ballast-range");
-	r.upper.classList.toggle("mst-bad", code === "unbalanced" || code === "ballast-range");
+	r.footSt.classList.toggle("mst-bad", code === "station-mass");
+	r.topSt.classList.toggle("mst-bad", code === "unbalanced" || code === "station-mass");
 	r.rel.classList.toggle("mst-bad", code === "release-off-tether");
 	fillRelease(HANGING, r, opts);
 	// A sun-synchronous tilt is the skyhook's own; otherwise the field holds what was typed.
 	if (P.sunSync) { r.tilt.value = ok ? (fig.tilt * DEG).toFixed(2) : ""; } else { show(r.tilt, String(P.tilt)); }
-	r.work.disabled = !(ok && needsTiming(fig, others()));
-	r.prev.disabled = r.next.disabled = !(ok && schedule && schedule.sidesteps.length);
 	// What this tether can meet: a button for each. While an alert stands,
 	// that is judged on the design the scene shows.
 	var can = reaches(ok ? fig : shownFigures(HANGING), P);
@@ -794,7 +759,15 @@ function fillHangingCard(opts) {
 		});
 	}
 	r.resNote.textContent = ok || !lists ? "" : "≈ While the alert stands, these heights leave out how the skyhook's masses spread along it, which moves them by up to a few km.";
-	r.status.textContent = ok ? scheduleText(fig) : "";
+	// How near the passes come over the span, once checked.
+	var c = ok ? clearance : null;
+	r.collide.textContent = c ? collisionText(c) : "";
+	r.passes.hidden = !ok || !(can.phobos || can.elevator);
+	r.passPhobos.parentNode.hidden = !can.phobos; r.passElevator.parentNode.hidden = !can.elevator;
+	r.passPhobos.textContent = c ? closestText(c.phobos) : "checking…";
+	r.passElevator.textContent = c ? closestText(c.elevator) : "checking…";
+	r.passPhobos.classList.toggle("mst-warn", !!(c && c.phobos && c.phobos.first));
+	r.passElevator.classList.toggle("mst-warn", !!(c && c.elevator && c.elevator.first));
 }
 // One list of resonance buttons on the hanging skyhook's card, rebuilt only
 // when it changes. A click puts the BP on that resonance: exactly, where the
@@ -820,8 +793,8 @@ function fillResList(host, keyName, list, ratio, mars, label) {
 
 // ---- marks on the date sliders ------------------------------------------------------------
 // What is timed between two days of the clock, as marks on a date slider's
-// bar. Upper row: the hanging skyhook's sidesteps, and the close passes
-// the ballast cannot avoid. Lower row: the space elevator's spells of dodging
+// bar. Upper row: the hanging skyhook's spells of passes within the least
+// clearance of another tether. Lower row: the space elevator's spells of dodging
 // Deimos, from the first load timing to the swing at rest again, with a tick
 // at each crossing dodged.
 function drawMarks(strip, loDay, hiDay) {
@@ -834,9 +807,13 @@ function drawMarks(strip, loDay, hiDay) {
 		m.style.width = ((Math.min(hiDay, b) - Math.max(loDay, a)) / (hiDay - loDay) * 100) + "%";
 		m.title = title;
 	}
-	if (schedule && state.included[HANGING]) {
-		schedule.sidesteps.forEach(function (st) { bar(st.jdStart, st.jdEnd, "mst-mark-step", "Sidestep, avoiding " + AGAINST[st.avoids.against] + ": " + dateTime(st.jdStart)); });
-		schedule.unavoided.forEach(function (u) { bar(u.jd, u.jdLast, "mst-mark-close", "Close passes of " + AGAINST[u.against] + " the ballast cannot avoid"); });
+	if (clearance && state.included[HANGING]) {
+		["phobos", "elevator"].forEach(function (k) {
+			if (!clearance[k]) { return; }
+			clearance[k].spells.forEach(function (sp) {
+				bar(sp.jd, sp.jdLast, "mst-mark-close", "Passes within " + km(clearance.limit) + " of " + AGAINST[k] + ", the closest " + km(sp.distance) + ": " + dateTime(sp.jd));
+			});
+		});
 	}
 	var ev = figs[ELEVATOR];
 	if (ev && ev.ok && ev.dodges) {
@@ -1438,10 +1415,10 @@ function refresh(opts) {
 	frame.place(jd, state.view);
 	SKYHOOKS.forEach(function (id) { overlay.drawSkyhook(id, shownFigures(id), jd, state.view, showFac.checked, id === state.from); });
 	overlay.drawElevator(figs[ELEVATOR], jd, state.view, showFac.checked);
-	// The whole-span marks stand until the sidesteps or the elevator's dodges change.
+	// The whole-span marks stand until the close passes or the elevator's dodges change.
 	var dodges = figs[ELEVATOR] && figs[ELEVATOR].ok ? figs[ELEVATOR].dodges : null;
-	if (marksFor.schedule !== schedule || marksFor.dodges !== dodges || marksFor.hanging !== !!state.included[HANGING]) {
-		marksFor = { schedule: schedule, dodges: dodges, hanging: !!state.included[HANGING] };
+	if (marksFor.clearance !== clearance || marksFor.dodges !== dodges || marksFor.hanging !== !!state.included[HANGING]) {
+		marksFor = { clearance: clearance, dodges: dodges, hanging: !!state.included[HANGING] };
 		drawMarks($("mst-marks-coarse"), 0, SPAN_DAYS);
 	}
 	overlay.placeShip(flight, t, state.view, showTraj.checked);
@@ -1498,9 +1475,8 @@ function syncFlightCard() {
 var FLIGHT_FORMAT = 1;
 
 // The flight as it stands, as plain data: what was set, never what was worked
-// out from it. The hanging skyhook's sidesteps are worked out again on load
-// when they had been (`timingWorkedOut`); its starting place round its orbit
-// follows from the design. `dateJd` and `relFrac` set the release exactly;
+// out from it. The hanging skyhook's starting place round its orbit follows
+// from the design. `dateJd` and `relFrac` set the release exactly;
 // `releaseJd` and `alignment` state it as an instant and as where the
 // departure facility stands, so a later scenario can fly the same route each
 // time that comes round again: `groundLon`, the east longitude its centre is
@@ -1525,7 +1501,6 @@ function flightSnapshot() {
 		included: Object.assign({}, state.included),
 		params: params, limit: state.limit,
 		ship: Object.assign({}, state.ship),
-		timingWorkedOut: !!schedule,
 		arrival: state.from === OFFWORLD ? state.arrivalPacket : undefined,
 		clock: Object.assign({}, state.clock),
 		view: { frame: state.view, pov: state.pov, follow: state.follow }
@@ -1541,6 +1516,16 @@ function describeFlight(f) {
 }
 // A saved flight -> the page. Everything is checked before anything is
 // changed, so a flight that is refused leaves the page as it was.
+// A flight saved while the foot and top stations were lots of ballast holds
+// them as ballastMass and upperBallastMass, beside any fixed loads at the
+// ends: each station is the two together.
+function readStations(p) {
+	if (p.ballastMass !== undefined || p.upperBallastMass !== undefined) {
+		p.footLoad = (+p.footLoad || 0) + (+p.ballastMass || 0);
+		p.topLoad = (+p.topLoad || 0) + (+p.upperBallastMass || 0);
+	}
+	["ballastMass", "ballastHome", "upperBallastMass", "upperBallastHome", "ballastSpeed"].forEach(function (k) { delete p[k]; });
+}
 var DEFAULTS = {};
 DEFAULTS[PHOBOS] = FACILITIES[PHOBOS].defaults;
 DEFAULTS[HANGING] = HANGING_DEFAULTS;
@@ -1559,6 +1544,7 @@ function applyFlight(f) {
 
 	[PHOBOS, HANGING, ELEVATOR].forEach(function (id) {
 		var saved = f.params && f.params[id] ? JSON.parse(JSON.stringify(f.params[id])) : {};
+		if (id === HANGING) { readStations(saved); }
 		state.params[id] = Object.assign({}, DEFAULTS[id], saved);
 		state.included[id] = inc[id] !== false;
 	});
@@ -1575,7 +1561,7 @@ function applyFlight(f) {
 	}
 	state.ship = readShip(f.ship) || defaultShip(storedDesign());
 	state.params[HANGING].timing = null;            // computeFigures starts it afresh
-	timingKey = null; schedule = null;
+	timingKey = null; clearance = null;
 	if (typeof f.limit === "number" && f.limit > 0) { state.limit = f.limit; }
 	state.from = f.from;
 	state.to = f.to;
@@ -1594,7 +1580,6 @@ function applyFlight(f) {
 		refresh({ sceneOnly: true });
 	}
 	if (v.pov && POVS[v.pov]) { setPov(v.pov); } else if (v.follow) { setFollow(v.follow); } else { setPov("system"); }
-	if (f.timingWorkedOut) { workOut(); }
 	return { ok: true };
 }
 

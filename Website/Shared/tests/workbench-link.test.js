@@ -25,7 +25,7 @@ test("hanging skyhook: the design fields read as SI, the release deck as a stati
 	var d = readWorkbenchDesign(saved([{ body: "Earth", inst: [inst("a", "skyhook", "hanging", HOOK)] }]));
 	var c = importOffers(d, "hanging-skyhook", "Earth").configs[0];
 	assert.deepEqual(c.values, { footAlt: 120e3, comAlt: 2900e3, topAlt: 6200e3, anchorMass: 8000e6,
-		ballastMass: 400e6, upperBallastMass: 100e6, sunSync: true, tilt: 93.2,
+		footLoad: 400e6, topLoad: 100e6, sunSync: true, tilt: 93.2,
 		material: "bestsilica", safety: 2.5, upperLoad: 20e6, lowerLoad: 0,
 		releaseDeckUsed: true, releaseDeck: 5000e3, releaseDeckMass: 10e6 });
 	assert.equal(c.label, "Hanging skyhook");

@@ -1,12 +1,11 @@
-// Node tests for the hanging skyhook's timing against the space elevator's
+// Node tests for the hanging skyhook's passes of the space elevator's
 // tether (core/clearance.js, core/hanging-skyhook.js). Run from the repo root:
 //   node --test Website/Calculators/Mars-System-Traffic-Plotter/core/tests/*.test.js
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DAY_RATIOS } from "../hanging-skyhook.js";
 import { elevatorDistance, walkElevatorPasses, needsTiming, firstClosePass, closestPass, bestStartAngle,
-         workOutSidesteps, elevatorGuidance } from "../clearance.js";
+         spanClearance } from "../clearance.js";
 import { CLOCK_EPOCH } from "../clock.js";
 import { planeAt } from "../hanging-skyhook.js";
 import { elevatorAt, elevatorPoint } from "../elevator.js";
@@ -25,7 +24,7 @@ function design(phobos, hang, res) {
 	if (res) { hp.comAlt = resonantComAlt(hp, f.phobosSkyhook || null, res.ratio, { elevator: f.spaceElevator, mars: res.mars }); }
 	f = allFigures(Object.assign({}, base, { hangingSkyhook: hp }));
 	var out = { h: f.hangingSkyhook, others: { phobos: f.phobosSkyhook || null, elevator: f.spaceElevator } };
-	if (out.h.ok) { out.h.timing = { a0: bestStartAngle(out.h, out.others, LIMIT), sidesteps: [] }; }
+	if (out.h.ok) { out.h.timing = { a0: bestStartAngle(out.h, out.others, LIMIT) }; }
 	return out;
 }
 var PHOBOS_LOW = { topAlt: 6800e3 };
@@ -66,43 +65,30 @@ test("the passes found are the close approaches a plain search of every few seco
 test("in step with Mars's day, a skyhook that starts clear of the elevator stays clear", function () {
 	var d = design(null, {}, { ratio: 13, mars: true }), h = d.h;
 	near(h.dayRatio, 13, 2e-5, "orbits a Mars day"); near(h.comAlt, 309e3, 2e3, "balance point (m)");
-	var g = elevatorGuidance(h, d.others.elevator, DAY_RATIOS, LIMIT);
-	assert.ok(g.held); assert.equal(g.near.p, 13);
-	var res = workOutSidesteps(h, d.others, { limit: LIMIT, days: 300 });
-	assert.equal(res.sidesteps.length, 0); assert.equal(res.unavoided.length, 0);
-	assert.ok(res.closest.distance > 500e3, "closest pass in 300 days: " + res.closest.distance);
+	var c = spanClearance(h, d.others, LIMIT, CLOCK_EPOCH, CLOCK_EPOCH + 300);
+	assert.equal(c.phobos, null);
+	assert.equal(c.elevator.first, null);
+	assert.ok(c.elevator.closest.distance > 500e3, "closest pass in 300 days: " + c.elevator.closest.distance);
 	// So does one whose Phobos skyhook hangs no lower than its own top.
 	var high = design({ footAlt: 2700e3, relAlt: 2700e3, topAlt: 6800e3 }, {}, { ratio: 13, mars: true });
 	assert.equal(high.h.share, null);
-	assert.equal(workOutSidesteps(high.h, high.others, { limit: LIMIT, days: 200 }).sidesteps.length, 0);
+	var ch = spanClearance(high.h, high.others, LIMIT, CLOCK_EPOCH, CLOCK_EPOCH + 200);
+	assert.equal(ch.phobos, null); assert.equal(ch.elevator.first, null);
 });
 
-test("out of step, about a quarter of the elevator's passes come too near, and sidesteps put them off", function () {
-	var d = design(null), h = d.h, g = elevatorGuidance(h, d.others.elevator, DAY_RATIOS, LIMIT);
-	assert.ok(!g.held); assert.equal(g.near.p, 13);
-	assert.ok(g.chance > 0.15 && g.chance < 0.35, "chance of a close pass: " + g.chance);
-	near(g.creep / DEG, 360 * (h.dayRatio - 13), 1e-9);
+test("out of step, about a quarter of the elevator's passes come too near", function () {
+	var d = design(null), h = d.h;
 	var n = 0, close = 0;
 	walkElevatorPasses(h, d.others.elevator, h.timing, CLOCK_EPOCH, CLOCK_EPOCH + 200, LIMIT, function (p) { n++; if (p.distance < LIMIT) { close++; } });
 	near(n, 2 * 200 / 1.0275, 4, "passes in 200 days: two a Mars day");
-	near(close / n, g.chance, 0.08, "share of them too near");
-	// With a narrower clearance the ballast keeps up with both tethers.
-	var all = design(PHOBOS_LOW, {}, { ratio: 4 }), lim = 50e3;
-	all.h.timing = { a0: bestStartAngle(all.h, all.others, lim), sidesteps: [] };
-	assert.ok(firstClosePass(all.h, all.others, all.h.timing, CLOCK_EPOCH, CLOCK_EPOCH + 120, lim), "left alone, a pass comes too close");
-	var res = workOutSidesteps(all.h, all.others, { limit: lim, days: 120 });
-	assert.ok(res.sidesteps.length >= 3 && res.unavoided.length === 0, res.sidesteps.length + " sidesteps, " + res.unavoided.length + " unavoided");
-	assert.ok(res.sidesteps.every(function (s) { return s.avoids.against === "elevator"; }), "on 4:1 with Phobos, only the elevator needs them");
-	var timing = { a0: res.a0, sidesteps: res.sidesteps };
-	assert.equal(firstClosePass(all.h, all.others, timing, CLOCK_EPOCH, CLOCK_EPOCH + 120, lim), null);
-	assert.ok(closestPass(all.h, all.others, timing, CLOCK_EPOCH, CLOCK_EPOCH + 120, lim).distance >= lim);
-});
-
-test("the working stops when its time runs out, and says how far it got", function () {
-	var d = design(PHOBOS_LOW, {}, { ratio: 4 });
-	var res = workOutSidesteps(d.h, d.others, { limit: LIMIT, budgetMs: 1 });
-	assert.equal(res.complete, false); assert.equal(res.stopped, "time");
-	assert.ok(res.jdReached < CLOCK_EPOCH + 400);
+	assert.ok(close / n > 0.15 && close / n < 0.35, "share of them too near: " + close / n);
+	// On 4:1 with Phobos, Phobos's tether stays clear and the elevator's does not.
+	var all = design(PHOBOS_LOW, {}, { ratio: 4 });
+	var c = spanClearance(all.h, all.others, LIMIT, CLOCK_EPOCH, CLOCK_EPOCH + 120);
+	assert.equal(c.phobos.first, null);
+	assert.ok(c.elevator.first && c.elevator.first.distance < LIMIT);
+	near(c.elevator.first.jd, firstClosePass(all.h, { elevator: all.others.elevator }, all.h.timing, CLOCK_EPOCH, CLOCK_EPOCH + 120, LIMIT).jd, 1e-9);
+	assert.ok(closestPass(all.h, all.others, all.h.timing, CLOCK_EPOCH, CLOCK_EPOCH + 120, LIMIT).distance <= c.elevator.first.distance);
 });
 
 test("the hanging skyhook's passes come where the cargo's lean puts the elevator's tether", function () {
@@ -119,8 +105,8 @@ test("the hanging skyhook's passes come where the cargo's lean puts the elevator
 				out.push(a);
 			}
 		}
-		// The passes the sidesteps are worked out against, too.
-		h.timing = { a0: 0, sidesteps: [] };
+		// The passes the check walks, too.
+		h.timing = { a0: 0 };
 		var passes = 0;
 		walkElevatorPasses(h, e, h.timing, CLOCK_EPOCH, CLOCK_EPOCH + 3, LIMIT, function () { passes++; });
 		return { at: out, west: e.curve.west[k], h: h, passes: passes };

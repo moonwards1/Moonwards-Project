@@ -154,7 +154,12 @@ takes `body`, `lockBody`, `embedded`, `overline` and `state` — is described in
 
 Each installation gets its own mounted calculator, created the first time it
 is shown and kept hidden while the viewer looks elsewhere, so its settings
-survive moving around the design. Removing the installation removes it;
+survive moving around the design. A calculator may look across the
+installations at its body: `neighbourStates()` gives their settings as they
+stand (mounting any not yet shown, out of sight), and a handle's
+`neighboursChanged()` is called when another one there changes, or the design
+does. The hanging skyhook's calculator at Mars uses them for its collision
+check against the Phobos skyhook and the space elevator. Removing the installation removes it;
 importing a design replaces them all. Save and Export copy each calculator's
 `getState()` into its installation's `state`, which is handed back on the
 next mount.
@@ -173,8 +178,9 @@ and on its calculator if mounted, with a notice, unsaved until Save design.
 Only design settings cross, and only ones a workbench card already holds;
 the release, catch and anything an app has no workbench field for stay in
 the app. The link reads and writes the calculators' saved field keys (the
-skyhook's foot, balance point, top, anchor station, tilt and Sun-synchronous
-tick; the elevators' counterweight; the Mars elevator's latitude, cable,
+skyhook's foot, balance point, top, anchor, foot and top stations, tether
+loads, cable, optional stations, tilt and Sun-synchronous tick; the elevators'
+counterweight; the Mars elevator's latitude, cable,
 safety factor, counterweight mass and cargo flow), so keep those keys
 stable.
 

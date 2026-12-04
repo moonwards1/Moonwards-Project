@@ -1,13 +1,12 @@
-// Node tests for core/ballast.js, core/hanging-skyhook.js and core/clearance.js.
+// Node tests for core/hanging-skyhook.js and core/clearance.js.
 // Run from the repo root:
 //   node --test Website/Calculators/Mars-System-Traffic-Plotter/core/tests/*.test.js
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { settle, ballastResponse, planSidestep, sidestepState } from "../ballast.js";
-import { resonanceGap, hangingAt, hangingPointState, timingAt, MIN_TILT, hangingPhase, nextHangingPhase }
+import { resonanceGap, hangingAt, hangingPointState, MIN_TILT, hangingPhase, nextHangingPhase }
 	from "../hanging-skyhook.js";
-import { tetherDistance, closestPass, firstClosePass, bestStartAngle, workOutSidesteps, timingGuidance, slantFactor }
+import { tetherDistance, closestPass, firstClosePass, bestStartAngle, spanClearance, slantFactor }
 	from "../clearance.js";
 import { RATIOS, HANGING_DEFAULTS, pointResonances, hangingFigures as hang0 } from "../hanging-skyhook.js";
 import { releaseState, facilityAt, pointState, centreRadius, releasePhase, nextReleasePhase, GM_MARS, R_MARS } from "../facilities.js";
@@ -25,59 +24,9 @@ function near(x, want, tol, what) {
 function hanging(params) { return hangingFigures(params, PHOBOS); }
 function started(params) {
 	var h = hanging(params);
-	h.timing = { a0: bestStartAngle(h, { phobos: PHOBOS }, LIMIT), sidesteps: [] };
+	h.timing = { a0: bestStartAngle(h, { phobos: PHOBOS }, LIMIT) };
 	return h;
 }
-
-test("a lone mass settles on its circular orbit, and keeps its angular momentum when asked to", function () {
-	var r = R_MARS + 400e3, s = settle(GM_MARS, [{ r: r, m: 5 }], null);
-	near(s.omega, Math.sqrt(GM_MARS / (r * r * r)), 1e-15);
-	// Given the angular momentum of a higher orbit, it settles there.
-	var up = settle(GM_MARS, [{ r: r, m: 5 }], 5 * Math.sqrt(GM_MARS * (r + 50e3)));
-	near(up.shift, 50e3, 0.01, "shift (m)");
-});
-
-test("ballast moved away from the middle makes the skyhook lower and faster; the work is the pull it moves against", function () {
-	var fixed = [{ r: R_MARS + 300e3, m: 8e9 }, { r: R_MARS + 2400e3, m: 1e8 }];
-	var resp = ballastResponse(GM_MARS, fixed, 4e8, R_MARS + 300e3, R_MARS + 2400e3, 200);
-	var n = resp.travel.length - 1;
-	assert.equal(resp.rate[0], 0); assert.equal(resp.shift[0], 0);
-	assert.ok(resp.rate[n] > 0.01 && resp.shift[n] < -30e3, "rate " + resp.rate[n] + ", shift " + resp.shift[n]);
-	// The drive's work, summed step by step as force x distance: it pays while
-	// the ballast is pulled toward Mars and is paid once the pull is outward.
-	var home = settle(GM_MARS, fixed.concat([{ r: R_MARS + 300e3, m: 4e8 }]), null), sum = 0;
-	for (var j = 1; j <= n; j++) {
-		var rb = R_MARS + 300e3 + 0.5 * (resp.travel[j] + resp.travel[j - 1]), d = 0.5 * (resp.shift[j] + resp.shift[j - 1]);
-		var w = home.omega * (1 + 0.5 * (resp.rate[j] + resp.rate[j - 1])), r = rb + d;
-		sum -= 4e8 * (w * w * r - GM_MARS / (r * r)) * (resp.travel[j] - resp.travel[j - 1]);
-	}
-	near(resp.work[n] / sum, 1, 0.01, "work against force x distance");
-});
-
-test("a sidestep slips the angle asked for and leaves the orbit as it was", function () {
-	var h = hanging(), lower = h.ballast.lower, plan = planSidestep(lower.up, h.omega, Math.PI / 2, h.ballast.speed);
-	assert.ok(plan && plan.tHold > 0, "a quarter turn needs the whole travel and a wait");
-	near(plan.duration, 2 * plan.tMove + plan.tHold, 1e-6);
-	var end = sidestepState(plan, plan.duration + 1), mid = sidestepState(plan, plan.tMove + plan.tHold / 2);
-	near(end.psi, Math.PI / 2, 1e-9); assert.equal(end.rate, 0); assert.equal(end.shift, 0);
-	assert.ok(mid.rate > 0.01 && mid.shift < 0, "faster and lower while the ballast is out");
-	// Passing the balance point on its way out and back, the ballast slows the
-	// skyhook a little; the angle stays between where it began and where it ends.
-	for (var k = 1; k <= 60; k++) {
-		var s = sidestepState(plan, plan.duration * k / 60);
-		assert.ok(s.psi > -0.01 && s.psi < Math.PI / 2 + 0.01, "angle " + s.psi + " at step " + k);
-	}
-	// The lower ballast rides at the foot, beside the balance point: it can speed the skyhook up but hardly slow it.
-	assert.equal(planSidestep(lower.up, h.omega, -Math.PI / 2, h.ballast.speed), null);
-	// The upper ballast rides at the top: brought down, it slows the skyhook and lifts it.
-	var back = planSidestep(h.ballast.upper.down, h.omega, -Math.PI / 2, h.ballast.speed);
-	assert.ok(back && back.rate < -0.004 && back.shift > 0, "upper ballast: rate " + (back && back.rate));
-	near(sidestepState(back, back.duration + 1).psi, -Math.PI / 2, 1e-9);
-	assert.equal(h.ballast.upper.up, null, "at the top it has nowhere higher to go");
-	assert.equal(h.ballast.responses.length, 2);
-	// The foot is not taken below the air's edge.
-	assert.ok(h.footAlt + plan.shift >= h.floor - 1, "foot at " + (h.footAlt + plan.shift));
-});
 
 test("the default hanging skyhook: 1.9 h orbit, sun-synchronous at about 93 degrees", function () {
 	var h = hanging();
@@ -111,7 +60,6 @@ test("a failing design's resonances, worked for the BP alone, are within 5 km of
 		 { sunSync: false, tilt: 135 }, { sunSync: false, tilt: 180 }].forEach(function (t) {
 				[0.02, 0.1, 0.3, 0.5, 0.7, 0.9].forEach(function (f) {
 					var p = Object.assign({}, d, t, { comAlt: d.footAlt + f * (d.topAlt - d.footAlt) });
-					p.upperBallastHome = Math.max(p.upperBallastHome, p.comAlt);
 					var full = hang0(p, null, null);
 					if (!full.ok) { return; }
 					var pt = pointResonances(p);
@@ -130,7 +78,7 @@ test("a failing design's resonances, worked for the BP alone, are within 5 km of
 	});
 	assert.ok(compared >= 20, "only " + compared + " designs compared");
 	// With masses that do not balance, the list is still there.
-	var bad = Object.assign({}, HANGING_STUDY, { upperBallastMass: 80e6 });
+	var bad = Object.assign({}, HANGING_STUDY, { topLoad: 140e6 });
 	assert.equal(hang0(bad, null, null).diagnostic.code, "unbalanced");
 	assert.ok(pointResonances(bad).resonances.length > 0);
 });
@@ -140,9 +88,8 @@ test("fields out of range, and tilts too near the equator while the tethers shar
 	assert.equal(hanging({ comAlt: 3000e3 }).diagnostic.code, "com-range");
 	assert.equal(hanging({ topAlt: 6000e3 }).diagnostic.code, "top-range");
 	assert.equal(hanging({ relAlt: 100e3 }).diagnostic.code, "release-off-tether");
-	assert.equal(hanging({ ballastHome: 3000e3 }).diagnostic.code, "ballast-home");
-	assert.equal(hanging({ upperBallastHome: 300e3 }).diagnostic.code, "upper-ballast-home");
-	assert.equal(hanging({ upperBallastMass: 80e6 }).diagnostic.code, "unbalanced");
+	assert.equal(hanging({ topLoad: -1 }).diagnostic.code, "station-mass");
+	assert.equal(hanging({ topLoad: 140e6 }).diagnostic.code, "unbalanced");
 	assert.equal(hanging({ anchorMass: 100e6 }).diagnostic.code, "unbalanced");
 	[0, 10, 19, 161, 180].forEach(function (t) {
 		assert.equal(hanging({ sunSync: false, tilt: t }).diagnostic.code, "tilt-low", "tilt " + t);
@@ -171,55 +118,26 @@ test("every point of the tether moves as its position changes, and the plane kee
 	});
 });
 
-test("on the 4:1 resonance the tethers stay far apart with no sidestep", function () {
+test("on the 4:1 resonance the tethers stay far apart", function () {
 	var h = started({ comAlt: resonantComAlt({}, PHOBOS, 4) });
-	var res = workOutSidesteps(h, { phobos: PHOBOS }, { limit: LIMIT, days: 400 });
-	assert.equal(res.sidesteps.length, 0); assert.equal(res.unavoided.length, 0); assert.ok(res.complete);
-	assert.ok(res.closest.distance > 1000e3, "closest pass " + res.closest.distance);
-	assert.equal(timingGuidance(h, RATIOS, LIMIT).needs, null);
+	var c = spanClearance(h, { phobos: PHOBOS }, LIMIT, CLOCK_EPOCH, CLOCK_EPOCH + 400);
+	assert.equal(c.elevator, null);
+	assert.equal(c.phobos.first, null);
+	assert.ok(c.phobos.closest.distance > 1000e3, "closest pass " + c.phobos.closest.distance);
 	// The distance at a pass is the distance between two stretches of lines through Mars's centre.
 	var d = tetherDistance(h, PHOBOS, h.timing, JD);
 	assert.ok(d > 0 && d < 16000e3);
 });
 
-test("off the resonance, sidesteps keep every pass clear, about as often as the guidance says", function () {
-	var h = started({ comAlt: 344e3 }), g = timingGuidance(h, RATIOS, LIMIT);
-	assert.equal(g.near.p, 4); assert.equal(g.needs, "faster");
-	assert.ok(g.off < 0 && g.faster > 0.02 && g.slower > 0.004);
-	assert.ok(firstClosePass(h, { phobos: PHOBOS }, h.timing, CLOCK_EPOCH, CLOCK_EPOCH + 60, LIMIT), "left alone, a pass comes too close");
-	var res = workOutSidesteps(h, { phobos: PHOBOS }, { limit: LIMIT, days: 60 });
-	assert.ok(res.complete && res.unavoided.length === 0 && res.sidesteps.length >= 5, "sidesteps " + res.sidesteps.length);
-	assert.ok(res.closest.distance >= LIMIT, "closest pass " + res.closest.distance);
-	var timing = { a0: res.a0, sidesteps: res.sidesteps };
-	assert.equal(firstClosePass(h, { phobos: PHOBOS }, timing, CLOCK_EPOCH, CLOCK_EPOCH + 60, LIMIT), null);
-	var gaps = [];
-	for (var k = 1; k < res.sidesteps.length; k++) {
-		assert.ok(res.sidesteps[k].jdStart >= res.sidesteps[k - 1].jdEnd, "sidesteps overlap");
-		gaps.push(res.sidesteps[k].jdStart - res.sidesteps[k - 1].jdStart);
-	}
-	var mean = gaps.reduce(function (a, b) { return a + b; }, 0) / gaps.length;
-	near(mean / (g.interval / DAY), 1, 0.25, "interval against the guidance");
-	// Between sidesteps the skyhook is on its design orbit; in one it is lower and faster.
-	var s = res.sidesteps[1], during = timingAt(timing, s.jdStart + s.duration / 2 / DAY), after = timingAt(timing, s.jdEnd + 0.01);
-	assert.ok(during.active && during.rate > 0 && during.shift < 0);
-	assert.ok(!after.active && after.rate === 0 && after.shift === 0);
-	near(after.psi, res.sidesteps[0].psi + s.psi, 1e-9);
-});
-
-test("a skyhook running fast with ballast that can only speed it up: the close passes are listed, not hidden", function () {
-	var h = started({ comAlt: 331e3, upperBallastMass: 0 }), g = timingGuidance(h, RATIOS, LIMIT);
-	assert.equal(g.needs, "slower"); assert.ok(g.slower < 0.001);
-	var res = workOutSidesteps(h, { phobos: PHOBOS }, { limit: LIMIT, days: 300 });
-	assert.ok(res.unavoided.length >= 1 && res.unavoided[0].passes > 1);
-	assert.ok(res.unavoided[0].distance < LIMIT);
-});
-
-test("the same fast skyhook with upper ballast: bringing it down slows the skyhook, and every pass stays clear", function () {
-	var h = started({ comAlt: 331e3 });
-	var res = workOutSidesteps(h, { phobos: PHOBOS }, { limit: LIMIT, days: 300 });
-	assert.equal(res.unavoided.length, 0);
-	assert.ok(res.sidesteps.length >= 1 && res.closest.distance >= LIMIT);
-	res.sidesteps.forEach(function (s) { assert.ok(s.resp.which === "upper" && s.psi < 0 && s.rate < 0); });
+test("off the resonance, the passes creep round until one comes too near, and the check finds the first", function () {
+	var h = started({ comAlt: 344e3 });
+	var c = spanClearance(h, { phobos: PHOBOS }, LIMIT, CLOCK_EPOCH, CLOCK_EPOCH + 60);
+	assert.ok(c.phobos.first && c.phobos.first.distance < LIMIT, "a pass comes too near");
+	assert.ok(c.phobos.closest.distance <= c.phobos.first.distance);
+	var f = firstClosePass(h, { phobos: PHOBOS }, h.timing, CLOCK_EPOCH, CLOCK_EPOCH + 60, LIMIT);
+	near(c.phobos.first.jd, f.jd, 1e-9, "first close pass");
+	// The start angle chosen keeps the first days clear.
+	assert.ok(c.phobos.first.jd > CLOCK_EPOCH + 1, "first close pass " + (c.phobos.first.jd - CLOCK_EPOCH) + " days in");
 });
 
 test("a slanting pass comes closer than it is at the crossing", function () {

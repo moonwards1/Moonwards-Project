@@ -26,7 +26,7 @@ import { U } from "./scene.js";
 var O = OrbitalMath;
 var DAY = 86400;
 export var COLOR = { tether: 0xeaf0ff, top: 0x9fb6ff, foot: 0x8fd0c8, release: 0xff5fd0,
-                     com: 0xfff2b0, ballast: 0xe8b24a, pass: 0x3ddc84, limit: 0xff5a4d,
+                     com: 0xfff2b0, pass: 0x3ddc84, limit: 0xff5a4d,
                      elevator: 0xc8a8ff, anchor: 0xe0b890, counterweight: 0xb48cff, stretch: 0x5aa9ff,
                      orbit: 0x40d27f, escape: 0xff9a3c, entry: 0xff6f61 };
 var NAMES = { phobosSkyhook: "Phobos skyhook", hangingSkyhook: "hanging skyhook" };
@@ -45,7 +45,7 @@ function setPoint(attr, k, p) { attr.setXYZ(k, p[0] / U, p[1] / U, p[2] / U); }
 export function buildOverlay(scene) {
 	// ---- the skyhooks: a tether, its ends, its release point, and where the
 	// foot and the top go over one orbit. The hanging skyhook also shows its
-	// balance point and its two lots of ballast; the Phobos skyhook, the
+	// balance point; the Phobos skyhook, the
 	// highest its top may be set beside the space elevator. ----
 	var hooks = {}, markers = {};
 	SKYHOOKS.forEach(function (id) {
@@ -54,9 +54,8 @@ export function buildOverlay(scene) {
 			footTrace: movingLine(TRACE_POINTS + 1, COLOR.foot, 0.45), topTrace: movingLine(TRACE_POINTS + 1, COLOR.top, 0.45),
 			foot: makePoint(COLOR.foot, 6), top: makePoint(COLOR.top, 6), release: makePoint(COLOR.release, 10),
 			com: hanging ? makePoint(COLOR.com, 6) : null,
-			ballast: hanging ? { lower: makePoint(COLOR.ballast, 7), upper: makePoint(COLOR.ballast, 7) } : null,
 			limit: hanging ? null : makePoint(COLOR.limit, 6) };
-		[h.tether, h.footTrace, h.topTrace, h.foot, h.top, h.limit, h.com, h.ballast && h.ballast.lower, h.ballast && h.ballast.upper, h.release]
+		[h.tether, h.footTrace, h.topTrace, h.foot, h.top, h.limit, h.com, h.release]
 			.forEach(function (o) { if (o) { group.add(o); } });
 		h.release.renderOrder = 13;
 		scene.add(group);
@@ -117,16 +116,7 @@ export function buildOverlay(scene) {
 				h.limit.visible = fig.topCap != null;
 				if (h.limit.visible) { put(h.limit, fig.topCap + fig.R - fig.a); }
 			}
-			if (h.com) {
-				put(h.com, 0);
-				// Each lot of ballast: at home, or as far along as the sidestep under way has taken it.
-				var slip = at.slip, out = slip.step && slip.travel ? (slip.step.rTo > slip.step.resp.rHome ? slip.travel : -slip.travel) : 0;
-				["lower", "upper"].forEach(function (which) {
-					var lot = fig.ballast[which];
-					h.ballast[which].visible = lot.mass > 0;
-					put(h.ballast[which], lot.home - fig.comAlt + (out && slip.step.resp.which === which ? out : 0));
-				});
-			}
+			if (h.com) { put(h.com, 0); }
 			// Where the foot and the top go over one orbit, centred on this
 			// instant, drawn in this instant's axes.
 			var fp = h.footTrace.geometry.attributes.position, tp = h.topTrace.geometry.attributes.position;

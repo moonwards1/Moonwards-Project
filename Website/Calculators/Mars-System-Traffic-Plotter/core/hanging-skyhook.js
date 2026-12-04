@@ -34,13 +34,12 @@
  *
  *     N   unit vector from Mars's centre to where the orbit rises through the equator
  *     M   a quarter turn on round the orbit from N
- *     a   the angle round the orbit from N: a0 + w * t + whatever its sidesteps
- *         have slipped it (core/ballast.js)
+ *     a   the angle round the orbit from N: a0 + w * t
  *
  * ITS MASSES are the Hanging-skyhooks calculator's model of a tether of
  * constant stress with a station at each end, an anchor station placed where
- * it balances the two halves, and two lots of ballast riding at their home
- * altitudes: one that may be anywhere on the tether, one above the BP
+ * it balances the two halves, the loads spread along the tether, and the
+ * workbench's optional stations where they are in the design.
  *
  * RESONANCES. The tether passes through the plane of Phobos's orbit twice an
  * orbit. With p orbits of the skyhook to q turns of Phobos (both counted
@@ -69,7 +68,6 @@ import { MATERIALS } from "../../../Shared/materials.js";
 import { footFloor } from "../../../Shared/body-profiles.js";
 import { computeSkyhook, massPoints } from "../../Hanging-skyhooks/skyhookModel.js";
 import { CLOCK_EPOCH } from "./clock.js";
-import { ballastResponse, sidestepState } from "./ballast.js";
 
 var O = OrbitalMath;
 var DAY = 86400, DEG = Math.PI / 180, TWO_PI = 2 * Math.PI;
@@ -108,27 +106,18 @@ export function cableStrength(p) {
 // Altitudes in metres above Mars's mean radius; tilt in degrees.
 //   anchorMass    kg, the anchor station: the bulk of the skyhook, placed where
 //                 it balances the two halves of the tether
-//   ballastMass   kg of ballast free to move along the tether
-//   ballastHome   the altitude it rides at
-//   upperBallastMass, upperBallastHome   a second lot of ballast, riding above
-//                 the balance point: brought down toward it, it slows the skyhook
-//   ballastSpeed  how fast ballast moves along the tether, m/s
-//   footLoad, topLoad   kg fixed at the foot and the top besides any ballast
-//                 there: none in the page's design, whose foot and top
-//                 stations are its two lots of ballast, at home at the ends
+//   footLoad, topLoad   kg, the foot and top stations
 //   upperLoad, lowerLoad   kg spread evenly along the upper and lower tether
 //   material, tensileStrength (Pa), density (kg/m³), safety   the cable
 //                 (cableStrength); the strength and density count only for
 //                 "custom"
 //   <station>Used, <station>, <station>Mass   each of OPTIONAL_STATIONS:
 //                 whether it is in the design, its altitude, its mass (kg)
-//   timing        { a0, sidesteps } — where round its orbit the skyhook is at
-//                 CLOCK_EPOCH (rad from the rising node), and the sidesteps
-//                 made since (core/clearance.js)
+//   timing        { a0 } — where round its orbit the skyhook is at
+//                 CLOCK_EPOCH (rad from the rising node)
 export var HANGING_DEFAULTS = {
 	footAlt: 220e3, comAlt: 1120e3, topAlt: 5000e3, relAlt: 5000e3, tilt: 93, sunSync: true,
-	anchorMass: 8000e6, ballastMass: 400e6, ballastHome: 220e3,
-	upperBallastMass: 100e6, upperBallastHome: 5000e3, ballastSpeed: 20, footLoad: 0, topLoad: 0,
+	anchorMass: 8000e6, footLoad: 400e6, topLoad: 100e6,
 	upperLoad: 20e6, lowerLoad: 10e6,
 	material: "bestsilica", tensileStrength: 12e9, density: 2300, safety: 2.5,
 	receivingDeckUsed: false, receivingDeck: 0, receivingDeckMass: 0,
@@ -150,52 +139,21 @@ function kmText(m) { return Math.round(m / 1e3).toLocaleString("en-US") + " km";
 // ---- the masses --------------------------------------------------------------
 
 var structureMemo = { key: null, value: null };
-// The skyhook's pieces for one set of altitudes and ballast:
-// { balanced, fixed: [{ r, m }] everything but the ballast, total (kg, ballast
-// included), tetherMass, lower, upper } — lower and upper are each lot of
-// ballast as { which, mass, home, up, down }, up and down being ballast.js
-// responses to moving it toward the top and toward the foot (null where it
-// has nowhere to go).
+// The skyhook's pieces for one design: { balanced, points: [{ r, m }] every
+// piece (core/../Hanging-skyhooks massPoints), total (kg), tetherMass }.
 function structure(p) {
 	var extra = stationsOf(p);
-	var key = [p.footAlt, p.comAlt, p.topAlt, p.anchorMass, p.ballastMass, p.ballastHome, p.upperBallastMass, p.upperBallastHome, p.footLoad, p.topLoad,
+	var key = [p.footAlt, p.comAlt, p.topAlt, p.anchorMass, p.footLoad, p.topLoad,
 	           p.upperLoad, p.lowerLoad, cableStrength(p), JSON.stringify(extra)].join("|");
 	if (structureMemo.key === key) { return structureMemo.value; }
-	var lots = [{ which: "lower", mass: p.ballastMass, home: p.ballastHome },
-	            { which: "upper", mass: p.upperBallastMass, home: p.upperBallastHome }];
 	var t = computeSkyhook(MARS, {
-		foot: p.footAlt, centre: p.comAlt, top: p.topAlt, receivingDeck: null,
-		outerDocks: lots[0].mass > 0 ? lots[0].home : null, releaseDeck: lots[1].mass > 0 ? lots[1].home : null,
-		stationMass: { outerDocks: lots[0].mass, releaseDeck: lots[1].mass }, extraStations: extra,
-		strength: cableStrength(p), loadTop: p.topLoad, loadFoot: p.footLoad,
+		foot: p.footAlt, centre: p.comAlt, top: p.topAlt, receivingDeck: null, outerDocks: null, releaseDeck: null,
+		extraStations: extra, strength: cableStrength(p), loadTop: p.topLoad, loadFoot: p.footLoad,
 		distUpper: p.upperLoad, distLower: p.lowerLoad, comMass: p.anchorMass
 	});
-	// Take each lot of ballast out of the model's pieces.
-	var all = massPoints(MARS, t), fixed = [], total = 0, pending = lots.filter(function (b) { return b.mass > 0; });
-	for (var i = all.length - 1; i >= 0; i--) {
-		total += all[i].m;
-		var hit = -1;
-		for (var j = 0; j < pending.length && hit < 0; j++) {
-			if (all[i].r === pending[j].home + R && all[i].m === pending[j].mass) { hit = j; }
-		}
-		if (hit >= 0) { pending.splice(hit, 1); } else { fixed.push(all[i]); }
-	}
-	// How the orbit answers to each lot going toward the top, and toward the
-	// foot (core/ballast.js), the other lot staying at home. The foot may sink
-	// only as far as the air's edge.
-	lots.forEach(function (b, n) {
-		var other = lots[1 - n], rHome = b.home + R;
-		var rest = other.mass > 0 ? fixed.concat([{ r: other.home + R, m: other.mass }]) : fixed;
-		function response(rFar) {
-			if (!(t.balanced && b.mass > 0 && Math.abs(rFar - rHome) > 1e3)) { return null; }
-			var resp = ballastResponse(GM, rest, b.mass, rHome, rFar, 48, FLOOR - p.footAlt);
-			resp.which = b.which;
-			return resp;
-		}
-		b.up = response(R + p.topAlt); b.down = response(R + p.footAlt);
-	});
-	structureMemo = { key: key, value: { balanced: !!t.balanced, fixed: fixed, total: total, tetherMass: t.tetherMass,
-		lower: lots[0], upper: lots[1] } };
+	var points = massPoints(MARS, t);
+	structureMemo = { key: key, value: { balanced: !!t.balanced, points: points,
+		total: points.reduce(function (a, x) { return a + x.m; }, 0), tetherMass: t.tetherMass } };
 	return structureMemo.value;
 }
 
@@ -290,14 +248,10 @@ export function pointResonances(params) {
 //                        null where the two cannot meet: { lo, hi } (m), and
 //                        latLo, latHi, the least and greatest latitude (rad,
 //                        north or south alike) that tether has between them
-//   ballast              { speed, lower, upper, responses } — each lot as
-//                        { which, mass, home, up, down }; responses is every
-//                        ballast.js response either lot has
 //   total, tetherMass    kg
 export function hangingFigures(params, phobos, elevator) {
 	var p = Object.assign({}, HANGING_DEFAULTS, params || {}), vals = { footAlt: p.footAlt, comAlt: p.comAlt, topAlt: p.topAlt };
-	var nums = [p.footAlt, p.comAlt, p.topAlt, p.relAlt, p.tilt, p.anchorMass, p.ballastMass, p.ballastHome,
-	            p.upperBallastMass, p.upperBallastHome, p.ballastSpeed, p.footLoad, p.topLoad, p.upperLoad, p.lowerLoad];
+	var nums = [p.footAlt, p.comAlt, p.topAlt, p.relAlt, p.tilt, p.anchorMass, p.footLoad, p.topLoad, p.upperLoad, p.lowerLoad];
 	if (!nums.every(isFinite)) { return fail("bad-params", "The hanging skyhook needs a number in every field.", vals); }
 	if (!(p.footAlt >= FLOOR)) {
 		return fail("foot-range", "The foot must be at least " + kmText(FLOOR) + " up, clear of the air.", vals);
@@ -318,22 +272,13 @@ export function hangingFigures(params, phobos, elevator) {
 	if (!(p.upperLoad >= 0 && p.lowerLoad >= 0)) { return fail("load-range", "The loads along the tether need a mass of zero or more.", vals); }
 	var badStation = stationsOf(p).filter(function (x) { return !(x.alt >= p.footAlt && x.alt <= p.topAlt && x.m >= 0); })[0];
 	if (badStation) { return fail("station-range", "The " + badStation.name.toLowerCase() + " must lie on the tether, between the foot and the top, with a mass of zero or more.", vals); }
-	if (!(p.ballastMass >= 0 && p.upperBallastMass >= 0 && p.ballastSpeed > 0)) {
-		return fail("ballast-range", "The ballast needs a mass of zero or more and a speed above zero.", vals);
-	}
-	if (!(p.ballastHome >= p.footAlt && p.ballastHome <= p.topAlt)) {
-		return fail("ballast-home", "The ballast's home must lie on the tether, between the foot and the top.", vals);
-	}
-	if (!(p.upperBallastHome >= p.comAlt && p.upperBallastHome <= p.topAlt)) {
-		return fail("upper-ballast-home", "The upper ballast's home must lie between the balance point and the top.", vals);
-	}
+	if (!(p.footLoad >= 0 && p.topLoad >= 0)) { return fail("station-mass", "The foot and top stations need a mass of zero or more.", vals); }
 	var st = structure(p);
 	if (!st.balanced) {
 		return fail("unbalanced", "These altitudes do not balance: no place for the anchor station puts the balance point there. Make the anchor station heavier, lighten what the tether carries above the balance point, or move the balance point.", vals);
 	}
 	var rCom = R + p.comAlt, omega = Math.sqrt(GM / Math.pow(rCom, 3));
-	var all = st.fixed.concat([{ r: R + p.ballastHome, m: p.ballastMass }, { r: R + p.upperBallastHome, m: p.upperBallastMass }]);
-	var k = O.j2NodeCoefficient(GM, J2.value, J2.radius, omega, all);
+	var k = O.j2NodeCoefficient(GM, J2.value, J2.radius, omega, st.points);
 	var kPoint = O.j2NodeCoefficient(GM, J2.value, J2.radius, omega);
 	var sunSyncTilt = O.inclinationForNodeRate(k, N_SUN);
 	if (p.sunSync && !isFinite(sunSyncTilt)) {
@@ -396,10 +341,8 @@ export function hangingFigures(params, phobos, elevator) {
 		tilt: tilt, sunSync: !!p.sunSync, sunSyncTilt: sunSyncTilt, nodeRate: nodeRate, node0: node0,
 		ratio: omega / (N_PHOBOS - nodeRate), resonances: resonances, share: share, shareElevator: shareElevator,
 		dayRatio: omega / (N_MARS - nodeRate), dayResonances: dayResonances,
-		ballast: { speed: p.ballastSpeed, lower: st.lower, upper: st.upper,
-		           responses: [st.lower.up, st.lower.down, st.upper.up, st.upper.down].filter(Boolean) },
 		total: st.total, tetherMass: st.tetherMass, floor: FLOOR, topMax: TOP_MAX,
-		timing: p.timing || { a0: 0, sidesteps: [] }
+		timing: p.timing || { a0: 0 }
 	};
 }
 
@@ -428,20 +371,6 @@ export function resonantComAlt(params, phobos, ratio, opts) {
 
 // ---- where it is on the clock ---------------------------------------------------
 
-// The sidestep under way at jd, or the last one finished, as
-// { step, psi (rad slipped by all of them so far), rate, shift, travel }.
-export function timingAt(timing, jd) {
-	var list = timing.sidesteps, lo = 0, hi = list.length - 1, at = -1;
-	while (lo <= hi) {
-		var mid = (lo + hi) >> 1;
-		if (list[mid].jdStart <= jd) { at = mid; lo = mid + 1; } else { hi = mid - 1; }
-	}
-	if (at < 0) { return { step: null, psi: 0, rate: 0, shift: 0, travel: 0 }; }
-	var s = sidestepState(list[at], (jd - list[at].jdStart) * DAY);
-	return { step: list[at], psi: list[at].psiBefore + s.psi, rate: s.rate, shift: s.shift, travel: s.travel,
-	         active: (jd - list[at].jdStart) * DAY < list[at].duration };
-}
-
 // The orbit's axes at jd: { node N, quarter M, normal } unit vectors.
 export function planeAt(fig, jd) {
 	var e1 = ME.equinox, e2 = O.vCross(ME.pole, e1);
@@ -455,16 +384,15 @@ export function planeAt(fig, jd) {
 // Where the hanging skyhook is at jd:
 //   angle       round its orbit from the rising node, rad
 //   u, uDot     the tether's direction and its rate of turning (1/s)
-//   rCom        the BP's distance from Mars's centre then, m (a sidestep under way shifts it)
+//   rCom        the BP's distance from Mars's centre, m
 //   plane       planeAt's axes
-//   slip        timingAt's result
 export function hangingAt(fig, jd, timing) {
-	var tm = timing || fig.timing, slip = timingAt(tm, jd), pl = planeAt(fig, jd);
-	var a = tm.a0 + fig.omega * (jd - CLOCK_EPOCH) * DAY + slip.psi, c = Math.cos(a), s = Math.sin(a);
+	var tm = timing || fig.timing, pl = planeAt(fig, jd);
+	var a = tm.a0 + fig.omega * (jd - CLOCK_EPOCH) * DAY, c = Math.cos(a), s = Math.sin(a);
 	var u = O.vAdd(O.vScale(pl.node, c), O.vScale(pl.quarter, s));
 	var along = O.vAdd(O.vScale(pl.node, -s), O.vScale(pl.quarter, c));
-	var uDot = O.vAdd(O.vScale(along, fig.omega * (1 + slip.rate)), O.vScale(O.vCross(ME.pole, u), fig.nodeRate));
-	return { angle: a, u: u, uDot: uDot, rCom: fig.rCom + slip.shift, plane: pl, slip: slip };
+	var uDot = O.vAdd(O.vScale(along, fig.omega), O.vScale(O.vCross(ME.pole, u), fig.nodeRate));
+	return { angle: a, u: u, uDot: uDot, rCom: fig.rCom, plane: pl };
 }
 
 // State { r, v } of the point of the tether at distance s from the BP
@@ -475,16 +403,15 @@ export function hangingPointState(at, s) {
 // The skyhook's release phase at jd (rad, 0..2pi): its place round its orbit,
 // measured from the equator at the rising node, where the orbit crosses
 // Mars's equator heading north, the way the skyhook goes round. This is
-// hangingAt's angle, sidesteps included.
+// hangingAt's angle.
 export function hangingPhase(fig, jd, timing) {
 	var a = hangingAt(fig, jd, timing).angle % TWO_PI;
 	return a < 0 ? a + TWO_PI : a;
 }
 
 // The first Julian date at or after jd at which hangingPhase equals `phase`
-// (rad). The angle grows at very nearly omega (a sidestep changes the rate by
-// a fraction of a percent), so one estimate and a few corrections land on it;
-// it is always within a little over one orbit.
+// (rad). The angle grows at omega, so one estimate and a correction or two
+// land on it; it is always within one orbit.
 export function nextHangingPhase(fig, jd, phase, timing) {
 	function err(t) {
 		var e = (phase - hangingPhase(fig, t, timing)) % TWO_PI;

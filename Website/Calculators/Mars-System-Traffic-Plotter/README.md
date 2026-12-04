@@ -12,8 +12,9 @@ the Phobos skyhook and the hanging skyhook, with a release from any point of
 either tether flown to its end: down to the air, round an orbit, or out of
 Mars's sphere of influence; the space elevator, with the limit it puts on the
 Phobos skyhook's top and its dodges of Deimos marked on the date sliders; and
-the hanging skyhook's timing against the Phobos tether and the elevator's,
-with the sidesteps that keep them apart marked on the date sliders; and an
+the hanging skyhook's passes of the Phobos tether and the elevator's, checked
+over the date span, with an alert and the close passes marked on the date
+sliders when they can collide; and an
 arrival from another world, trimmed at the edge of Mars's sphere of influence
 and flown through an aerobrake pass. Each of the three facilities can be left
 out of the design. The mass driver is listed folded in
@@ -40,8 +41,8 @@ The page opens on a design for heavy traffic, all three facilities in it:
 
 The worked figures elsewhere in this README are for fixed **study designs**,
 the ones the Node tests pin (`core/tests/studies.js`): the Phobos skyhook's
-top at 10,000 km; the hanging skyhook on 4:1 with Phobos, top 2,400 km, 30 kt
-of upper ballast at the top; the elevator in early nanotube at 2.5, its
+top at 10,000 km; the hanging skyhook on 4:1 with Phobos, top 2,400 km,
+stations of 550 kt at the foot and 90 kt at the top; the elevator in early nanotube at 2.5, its
 counterweight at 47,610.5 km altitude, of the mass that holds it up three times over
 (151 kt), carrying 1 kg/s.
 
@@ -63,11 +64,11 @@ counterweight at 47,610.5 km altitude, of the mass that holds it up three times 
   the functions that read either skyhook the same way. Pure.
 - `core/hanging-skyhook.js` — the hanging skyhook: its figures, its masses,
   its resonances with Phobos, and where it is on the clock. Pure.
-- `core/ballast.js` — what moving ballast along a hanging skyhook does to its
-  orbit, and the sidestep built from it. Pure.
 - `core/clearance.js` — the passes of the hanging tether by the Phobos tether
-  and by the space elevator's, their clearance, and the working-out of the
-  sidesteps. Pure.
+  and by the space elevator's, their clearance, and the check over the span. Pure.
+- `core/collision-check.js` — that check for a whole design, with its alert in
+  words: what the card shows, and what the home page's workbench runs on its
+  own design. Pure.
 - `core/elevator.js` — the space elevator on this page's clock: Deimos's
   crossings and the dodges, added to its shape from
   `Shared/mars-elevator.js` (its figures, lean, how far a Phobos tether may
@@ -195,7 +196,7 @@ orbit's plane about Mars's spin axis:
 
 - `i` — the orbit's tilt to Mars's equator
 - `J2`, `Req` — the bulge's coefficient and its reference radius
-- `m`, `r` — every piece of the skyhook: stations, ballast, slices of tether
+- `m`, `r` — every piece of the skyhook: stations, loads, slices of tether
 
 **Sun-synchronous** is the tilt at which the plane turns once a Mars year
 (`cos(i) = -n_Sun / k`, about 93° for the default). At the clock's start the
@@ -208,10 +209,8 @@ a tether of constant stress in its cable material at its safety factor (best
 lunar silica at 2.5 until a design is imported), the loads spread along the
 upper and lower tether (20 and 10 kt), the optional stations ticked (receiving
 deck, outer docks, release deck: none until imported), an anchor station
-placed where it balances the two halves, and two lots of ballast: the **foot station** and the
-**top station**, at home at the foot and the top. They are the whole of each
-station, the workbench's Foot station and Top station, with nothing fixed
-beside them, and they are what a sidestep moves. A set of altitudes and masses the anchor
+placed where it balances the two halves, and the **foot station** and **top
+station** at its ends. A set of altitudes and masses the anchor
 station cannot balance is refused. The BP is set on the card with a number
 field and a slider under it that runs from the foot to the top. The card's
 subtitle gives the foot and top altitudes, as the Phobos skyhook's does.
@@ -220,14 +219,18 @@ While the card shows an alert, the scene still draws the skyhook: the last
 design of it that worked out, or, if none has, its default design at the tilt
 chosen.
 
-**Collision Prevention Timing** is a section of the card. It starts with the
-ballast configuration: the anchor, foot and top stations' masses. Under it
-is a **Coordinate with Phobos** button when the tether reaches Phobos (the
+The card's **Stations** are the anchor, foot and top stations' masses.
+
+**Collision Prevention Timing** is a section of the card. It has a
+**Coordinate with Phobos** button when the tether reaches Phobos (the
 Phobos skyhook's tether, when one is in the design), and a **Coordinate with
 space elevator** button when it can meet the elevator's tether. Pressing one
 shows that tether's resonances and greys the other; pressing it again lets
-go. Under them are the sidestep controls. The least clearance (200 km) and
-the ballast's speed (20 km/h) are kept at those values and not shown.
+go. Under them are the **least clearance** (200 km by default) and the check:
+the closest pass to each tether over the span, with its date, and an alert
+when any pass comes within the least clearance (below). Nothing re-times the
+skyhook once it is going, so a design either keeps clear by its period or
+can collide.
 
 The card can leave the hanging skyhook out of the design.
 
@@ -259,29 +262,8 @@ height by under 5 km, most near the foot at low tilts. Clicking one then sets
 the exact height where the design works out there, and the listed one where it
 does not. A
 resonance has to be held closely: 1 km off the 4:1 altitude is a drift of half
-a degree a day. Any other period is allowed.
-
-**Sidesteps.** While ballast moves along the tether nothing pushes on the
-skyhook from outside, so two things hold:
-
-    L = w * sum( m r^2 )                          angular momentum, unchanged
-    w^2 = GM * sum( m / r^2 ) / sum( m r )        the rate at which it neither rises nor falls
-
-The whole skyhook settles higher or lower until both hold with the ballast in
-its new place, and the `w` that results is its new rate: ballast far from the
-BP makes it lower and faster, ballast near the BP higher and slower.
-The foot station, beside the BP, can therefore only speed the skyhook
-up; the top station, brought down toward the BP, slows it. A sidestep is
-one lot of ballast out, held, and home again, whichever lot and direction slips
-the skyhook soonest; the skyhook has then slipped
-round its orbit and the orbit is as it was, so thrusters owe nothing. The work
-the ballast's drive does is the difference in
-
-    E = w^2 * sum( m r^2 ) / 2  -  GM * sum( m / r )
-
-between the settled states, and comes back, sign reversed, on the way home.
-The ballast is not taken so far that the foot sinks below 115 km. The strain
-on the tether while the ballast is away from home is not checked.
+a degree a day. Any other period is allowed, and lets the passes creep round
+until one comes too near.
 
 ### Keeping clear of the space elevator
 
@@ -312,7 +294,7 @@ exactly: the least distance, over the minutes around their nearest, between
 the hanging tether and the elevator's stretch taken as 12 straight pieces
 (`elevatorDistance`), with the elevator's tether where its Deimos swing has
 it. For the study design at the default 200 km clearance about one pass in
-four is too near when the timing is left to chance.
+four is too near when its period is out of step with Mars's day.
 
 **In step with Mars's day.** With a whole number of orbits to one Mars day
 or two, the skyhook is at the same places round its orbit every time the
@@ -323,25 +305,24 @@ other period is allowed.
 
 No period is in step with both Phobos and Mars's day: 4:1 with Phobos is
 12.88 orbits a Mars day. With the hanging tether sharing heights with both
-others, one of the two needs sidesteps every few days. For the study design
-at the default 200 km clearance the ballast cannot keep up and some passes are left too near; at 50
-km it can, with a sidestep about every 12 days. Raising the Phobos skyhook's
-foot above the hanging tether's top, or leaving one of the three out of the
-design, lets one resonance hold the timing with no sidesteps.
+others, it can collide with one of them. Raising the Phobos skyhook's foot
+above the hanging tether's top, a tilt that keeps it nearer the equator than
+the elevator's tether stands, or leaving one of the three out of the design,
+lets one resonance keep it clear.
 
-### Working out the sidesteps
+### The check
 
-**Work out the sidesteps** goes through every pass of the date span, of
-either tether. At the
-first closer than the least clearance it puts a sidestep just before, trying
-every slip from 1/24 of an orbit to a whole one, ahead and behind, and keeping
-the one that puts off the next close pass longest. The sidesteps appear as
-amber marks on both date sliders and move the skyhook in the scene; spells
-of close passes that no sidestep puts off are red. The card gives, for the
-sidestep at or after the date shown, which tether it avoids, the ballast's
-move, the times, the energy and peak power, and the orbit meanwhile. Changing
-the design clears the working. It stops at 400 sidesteps, at 60 spells of
-passes it cannot avoid, or after 25 seconds, and says how far it got.
+The skyhook starts the clock at the place round its orbit, tried every
+10°, whose closest pass in the first month is the widest; a month covers
+every arrangement a resonance repeats. Every pass of the span, 2080 to 2085,
+of each tether it can meet is then measured. The card gives the closest pass
+to each and its date. Passes closer than the least clearance are **close
+passes**, those within a day and a half of each other one spell: they are
+marked in red on both date sliders, and the card's alert says which tether,
+how many spells, the first and the closest. A tilt refused for keeping the
+tether beside one it shares heights with is the same risk. The check runs a
+quarter of a second after the last change to the design, and takes about
+half a second.
 
 ## The space elevator
 
@@ -543,7 +524,7 @@ departure card's **release phase**. That is the skyhook's place round its
 orbit in degrees, measured from the equator where the orbit crosses it
 heading north (its rising node) and growing the way it goes round: for the
 Phobos skyhook, Phobos's own place on its orbit as it is that day, tilted
-1.08° to the equator; for the hanging skyhook, its BP's, sidesteps included.
+1.08° to the equator; for the hanging skyhook, its BP's.
 The release is the first moment, at or after the date, that the skyhook is
 there (`core/facilities.js`, `releasePhase` and `nextReleasePhase`). It then coasts under
 
@@ -735,8 +716,10 @@ space elevator's anchor latitude, cable, safety factor, counterweight, its
 mass and the cargo flow. Import reads the design as last saved there; export
 sends the card's settings to the live workbench, where they wait unsaved
 until Save design, and asks first if the saved design has no such facility.
-The release altitude and timing, the ballast's speed, the least clearance
-and the elevator anchor's longitude have no workbench card and stay here.
+The release altitude and timing, the least clearance and the elevator
+anchor's longitude have no workbench card and stay here. The workbench runs
+the same collision check on its own design (`core/collision-check.js`): the
+hanging skyhook's calculator at Mars shows its alert on its Basics card.
 
 Under the Flight card's From and To menus, **shuttle**, **capsule** and
 **freighter** buttons bring in one of the saved design's ship classes as the
@@ -760,9 +743,10 @@ Traffic Plotter: a named list kept in the browser, **Copy link** (a compressed
 A saved flight holds what was set, never what was worked out: the route, the
 date and release time, which facilities are in the design and all their
 settings, the least clearance, the ship, the Flight timeline, the view and
-the point of view (a flight saved without a ship flies the default one). The hanging skyhook's sidesteps are not stored: a flight saved after
-**Work out the sidesteps** works them out again when it is opened, and its
-starting place round its orbit follows from the design as it always does. Each
+the point of view (a flight saved without a ship flies the default one). The
+hanging skyhook's starting place round its orbit follows from the design, as
+it always does. A flight saved while the foot and top stations were lots of
+ballast opens with each station their sum. Each
 flight also records its release as an instant and as where the departure
 skyhook stands (`alignment`): the east longitude its centre is over and, bound
 for the other skyhook, the angle round Mars's pole from one centre to the

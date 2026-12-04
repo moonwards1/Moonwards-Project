@@ -1,5 +1,6 @@
-/* Mars-System-Traffic-Plotter/core/clearance — keeping the hanging skyhook's
- * tether clear of the Phobos skyhook's and of the space elevator's, by timing.
+/* Mars-System-Traffic-Plotter/core/clearance — how near the hanging
+ * skyhook's tether comes to the Phobos skyhook's and to the space
+ * elevator's, over the date span.
  *
  * THE PHOBOS TETHER. Both tethers lie along lines through Mars's centre, so they can only touch
  * where those lines point the same way. The Phobos tether stays in the plane
@@ -42,13 +43,13 @@
  * exactly: the least distance, over the minutes around their nearest, between
  * the hanging tether and the elevator's stretch as a chain of straight pieces.
  *
- * A SCHEDULE is worked out by going through the passes in order. At the first
- * whose clearance is under the limit, a sidestep (core/ballast.js) is put in
- * just before it: every slip from 1/24 of an orbit to a whole one, ahead and
- * behind, is tried, and the one that puts off the next close pass longest is
- * kept, so long as it buys at least a day. Close passes that no sidestep puts
- * off are listed as ones the ballast cannot avoid, those within a day and a
- * half of each other counted as one spell.
+ * THE CHECK. Nothing on the skyhook re-times it: its period and its place
+ * round its orbit at the start of the clock decide every pass. The place at
+ * the start is chosen to keep the closest pass of the whole span widest
+ * (bestStartAngle); spanClearance then gives, for each tether it can meet,
+ * the closest pass and the first that comes within the least clearance. A
+ * period on a resonance holds its passes where they start; any other lets
+ * them creep round until one comes too near.
  *
  * Pure (no DOM, no THREE): Node-tested in core/tests/.
  */
@@ -59,13 +60,10 @@ import { CLOCK_EPOCH, SPAN_DAYS } from "./clock.js";
 import { skyhookAt } from "./facilities.js";
 import { hangingAt, planeAt } from "./hanging-skyhook.js";
 import { elevatorAt, elevatorPoint } from "./elevator.js";
-import { planSidestep } from "./ballast.js";
 
 var O = OrbitalMath;
 var DAY = 86400, TWO_PI = 2 * Math.PI;
 export var DEFAULT_LIMIT = 200e3;      // least clearance allowed, m
-var SLIPS = 24;                        // sidestep sizes tried each way, as 24ths of an orbit
-var MAX_SIDESTEPS = 400, MAX_UNAVOIDED = 60;
 var CHAIN_PIECES = 12;                 // straight pieces the elevator's stretch is measured as
 var CHAIN_PAD = 50e3;                  // how far past the hanging tether's ends the stretch is taken, m
 
@@ -78,7 +76,7 @@ function phobosPole(jd) {
 
 // Distance (m) between the two tethers at jd, each from its foot to its top.
 //   h, p     the hanging and the Phobos skyhook's figures
-//   timing   the hanging skyhook's { a0, sidesteps }
+//   timing   the hanging skyhook's { a0 }
 export function tetherDistance(h, p, timing, jd) {
 	var a = hangingAt(h, jd, timing), b = skyhookAt(p, jd);
 	return O.segmentDistance(O.vScale(a.u, a.rCom + h.sFoot), O.vScale(a.u, a.rCom + h.sTop),
@@ -132,8 +130,7 @@ export function walkPasses(h, p, timing, jdFrom, jdTo, limit, visit) {
 			pass.against = "phobos";
 			if (visit(pass)) { return pass; }
 		}
-		// Half an orbit on, at the rate the skyhook is turning now.
-		jd = cross + half / (1 + hangingAt(h, cross, timing).slip.rate);
+		jd = cross + half;
 	}
 	return null;
 }
@@ -161,7 +158,7 @@ function elevatorChain(h, e) {
 // Distance (m) between the hanging tether, from its foot to its top, and the
 // space elevator's tether at jd.
 //   h, e     the hanging skyhook's and the elevator's figures
-//   timing   the hanging skyhook's { a0, sidesteps }
+//   timing   the hanging skyhook's { a0 }
 //   chain    elevatorChain's result, when the caller has one already
 export function elevatorDistance(h, e, timing, jd, chain) {
 	var ch = chain || elevatorChain(h, e);
@@ -209,7 +206,7 @@ function measureElevatorPass(h, e, timing, jdCross, limit, ch, off) {
 	var ahead = a.angle - Math.atan2(O.vDot(dir, pl.quarter), O.vDot(dir, pl.node));
 	ahead -= TWO_PI * Math.round(ahead / TWO_PI);
 	var dt = 30 / DAY, vp = Math.abs(off(jdCross + dt) - off(jdCross - dt)) / (2 * 30) * ch.r;
-	var w = h.omega * (1 + a.slip.rate), vh = w * ch.r, both = Math.sqrt(vh * vh + vp * vp);
+	var w = h.omega, vh = w * ch.r, both = Math.sqrt(vh * vh + vp * vp);
 	var estimate = Math.max(0, Math.abs(ahead) - ch.halfSpan) * ch.r * vp / both;
 	// What the guidance reads: how far apart the two are round the orbit at
 	// the crossing, and the angle within which that is closer than `limit`.
@@ -276,141 +273,50 @@ export function closestPass(h, others, timing, jdFrom, jdTo, limit) {
 }
 
 // Where round its orbit to start the skyhook at CLOCK_EPOCH: the angle (rad)
-// whose closest pass in the first five days is the widest.
-export function bestStartAngle(h, others, limit) {
-	var best = 0, bestD = -1, N = 72;
-	for (var j = 0; j < N; j++) {
-		var a0 = j * TWO_PI / N;
-		var c = closestPass(h, others, { a0: a0, sidesteps: [] }, CLOCK_EPOCH, CLOCK_EPOCH + 5, limit);
+// whose closest pass over the first `days` (30 by default) is the widest,
+// tried every 1/N of an orbit (36 by default). A month covers every
+// arrangement a resonance repeats, at a small part of the cost of the span.
+export function bestStartAngle(h, others, limit, days, N) {
+	var n = N || 36, to = CLOCK_EPOCH + (days || 30), best = 0, bestD = -1;
+	for (var j = 0; j < n; j++) {
+		var a0 = j * TWO_PI / n;
+		var c = closestPass(h, others, { a0: a0 }, CLOCK_EPOCH, to, limit);
 		if (c && c.distance > bestD) { bestD = c.distance; best = a0; }
 	}
 	return best;
 }
 
-// The quickest sidestep slipping psi rad, from whichever lot of ballast and
-// whichever way along the tether does it soonest.
-function quickest(h, psi) {
-	var best = null;
-	h.ballast.responses.forEach(function (resp) {
-		var s = planSidestep(resp, h.omega, psi, h.ballast.speed);
-		if (s && (!best || s.duration < best.duration)) { best = s; }
-	});
-	return best;
-}
-
-// Work out the sidesteps that keep every pass of either tether at least
-// `limit` clear, from CLOCK_EPOCH over the whole date span (or opts.days of it).
-//   h        the hanging skyhook's figures; h.timing.a0 is kept
-//   others   { phobos, elevator }: the figures of the tethers to keep clear of
-//   opts     { limit (m), days, budgetMs: stop after this long at work }
-// Returns
-//   { limit, a0, sidesteps, unavoided, complete, jdReached, closest }
-//   sidesteps   in order, each a ballast.js sidestep plus
-//               { jdStart, jdEnd, psiBefore, avoids: the close pass it puts off
-//               ({ jd, distance, against }), clearUntil: jd of the next close pass or null }
-//   unavoided   [{ jd, jdLast, passes, distance, against }] spells of close
-//               passes no sidestep put off: first and last pass, how many, the
-//               closest, and which tether the closest was
-//   complete    false when the count of either, or the time allowed, ran out
-//               before the span did; jdReached is how far the working got, and
-//               stopped says which ran out: "count" or "time".
-//   closest     the closest pass left standing: { jd, distance }, or null
-export function workOutSidesteps(h, others, opts) {
-	var o = opts || {}, limit = o.limit || DEFAULT_LIMIT;
-	var jdEnd = CLOCK_EPOCH + (o.days || SPAN_DAYS), half = Math.PI / h.omega / DAY;
-	var timing = { a0: h.timing.a0, sidesteps: [] }, unavoided = [];
-	var psiSum = 0, lastEnd = CLOCK_EPOCH, complete = true, jdReached = jdEnd, stopped = null;
-	var began = o.budgetMs ? Date.now() : 0;
-	var close = firstClosePass(h, others, timing, CLOCK_EPOCH, jdEnd, limit);
-	while (close) {
-		var late = o.budgetMs && Date.now() - began > o.budgetMs;
-		if (late || timing.sidesteps.length >= MAX_SIDESTEPS || unavoided.length >= MAX_UNAVOIDED) {
-			complete = false; jdReached = close.jd; stopped = late ? "time" : "count"; break;
-		}
-		var best = null;
-		for (var j = 1; j <= SLIPS; j++) {
-			for (var sign = -1; sign <= 1; sign += 2) {
-				var plan = quickest(h, sign * j * TWO_PI / SLIPS);
-				if (!plan) { continue; }
-				var jdStart = Math.max(lastEnd, close.jd - plan.duration / DAY - half);
-				var step = Object.assign({ jdStart: jdStart, jdEnd: jdStart + plan.duration / DAY, psiBefore: psiSum }, plan);
-				var trial = { a0: timing.a0, sidesteps: timing.sidesteps.concat([step]) };
-				var next = firstClosePass(h, others, trial, jdStart, jdEnd, limit);
-				var until = next ? next.jd : Infinity;
-				if (!best || until > best.until) { best = { step: step, next: next, until: until }; }
-				if (until === Infinity) { break; }
+// How near the hanging skyhook `h` (its timing as h.timing) comes to each
+// tether in `others` from jdFrom to jdTo (the whole span by default):
+//   { limit, phobos, elevator }, each null where the two cannot meet, else
+//   { closest: the closest pass { jd, distance, against }, first: the first
+//     pass closer than `limit`, or null, spells: [{ jd, jdLast, passes,
+//     distance }] the passes closer than `limit`, those within a day and a
+//     half of each other counted as one spell: first and last, how many, the
+//     closest }
+export function spanClearance(h, others, limit, jdFrom, jdTo) {
+	var o = others || {}, from = jdFrom || CLOCK_EPOCH, to = jdTo || CLOCK_EPOCH + SPAN_DAYS;
+	var lim = limit || DEFAULT_LIMIT, out = { limit: lim, phobos: null, elevator: null };
+	function sweep(walk) {
+		var r = { closest: null, first: null, spells: [] };
+		walk(function (pass) {
+			if (!r.closest || pass.distance < r.closest.distance) { r.closest = pass; }
+			if (pass.distance < lim) {
+				if (!r.first) { r.first = pass; }
+				var sp = r.spells[r.spells.length - 1];
+				if (sp && pass.jd - sp.jdLast < 1.5) {
+					sp.jdLast = pass.jd; sp.passes++; sp.distance = Math.min(sp.distance, pass.distance);
+				} else { r.spells.push({ jd: pass.jd, jdLast: pass.jd, passes: 1, distance: pass.distance }); }
 			}
-			if (best && best.until === Infinity) { break; }
-		}
-		if (best && best.until > close.jd + 1) {
-			best.step.avoids = { jd: close.jd, distance: close.distance, against: close.against };
-			best.step.clearUntil = best.next ? best.next.jd : null;
-			timing.sidesteps.push(best.step);
-			psiSum += best.step.psi; lastEnd = best.step.jdEnd;
-			close = best.next;
-		} else {
-			var spell = unavoided[unavoided.length - 1];
-			if (spell && close.jd - spell.jdLast < 1.5) {
-				spell.jdLast = close.jd; spell.passes++;
-				if (close.distance < spell.distance) { spell.distance = close.distance; spell.against = close.against; }
-			} else { unavoided.push({ jd: close.jd, jdLast: close.jd, passes: 1, distance: close.distance, against: close.against }); }
-			close = firstClosePass(h, others, timing, close.jd + half / 2, jdEnd, limit);
-		}
+			return false;
+		});
+		return r;
 	}
-	var closest = closestPass(h, others, timing, CLOCK_EPOCH, jdReached - half / 2, limit);
-	return { limit: limit, a0: timing.a0, sidesteps: timing.sidesteps, unavoided: unavoided,
-	         complete: complete, jdReached: jdReached, stopped: stopped, closest: closest };
+	if (o.phobos && o.phobos.ok && h.share) {
+		out.phobos = sweep(function (visit) { return walkPasses(h, o.phobos, h.timing, from, to, lim, visit); });
+	}
+	if (o.elevator && o.elevator.ok && h.shareElevator) {
+		out.elevator = sweep(function (visit) { return walkElevatorPasses(h, o.elevator, h.timing, from, to, lim, visit); });
+	}
+	return out;
 }
-
-// What the skyhook's period means for its timing against Phobos, before any
-// working out:
-//   near        the resonance (hanging-skyhook.js) its period is nearest: { p, q, ratio, gap }
-//   off         how far its turning rate is from that resonance, as a fraction
-//               (positive: turning too fast)
-//   danger      the angle round Mars within which a pass is closer than `limit`, rad
-//   interval    about how long a sidestep lasts before the next is due, s
-//               (Infinity on the resonance)
-//   needs       "faster" | "slower" | null: the way a sidestep must change the rate
-//   faster, slower   the most the ballast can change the rate each way, as fractions (0 if it cannot)
-//
-//     interval ~ ( 2 * gap - 2 * danger ) / ( |off| * n )
-//
-//     gap   the resonance's gap
-//     n     Phobos's rate round Mars against the skyhook's node line, rad/s
-export function timingGuidance(h, ratios, limit) {
-	var near = null;
-	ratios.forEach(function (r) { if (!near || Math.abs(h.ratio - r.ratio) < Math.abs(h.ratio - near.ratio)) { near = r; } });
-	var off = h.ratio / near.ratio - 1, n = h.omega / h.ratio;
-	var rLow = h.R + (h.share ? h.share.lo : h.footAlt);
-	var danger = Math.asin(Math.min(1, (limit || DEFAULT_LIMIT) / rLow)) / slantFactor(h);
-	var room = 2 * near.gap - 2 * danger, faster = 0, slower = 0;
-	h.ballast.responses.forEach(function (resp) {
-		resp.rate.forEach(function (x) { faster = Math.max(faster, x); slower = Math.max(slower, -x); });
-	});
-	return { near: near, off: off, danger: danger,
-	         interval: Math.abs(off) > 1e-9 && room > 0 ? room / (Math.abs(off) * n) : (room > 0 ? Infinity : 0),
-	         needs: Math.abs(off) < 2e-6 ? null : (off > 0 ? "slower" : "faster"), faster: faster, slower: slower };
-}
-
-// What the skyhook's period means for its timing against the space
-// elevator's tether, before any working out. `ratios` is hanging-skyhook.js's
-// DAY_RATIOS. Null where the two cannot meet.
-//   near     the resonance with Mars's turning its period is nearest: { p, q, ratio }
-//   off      how far its turning rate is from that resonance, as a fraction
-//   creep    how far round its orbit the skyhook's place at a pass moves from
-//            one turn of Mars to the next, rad: 2 pi * (dayRatio - near.ratio)
-//   chance   the share of passes that come within `limit` with the timing
-//            left to chance: danger / pi, danger being the angle round the
-//            orbit either side of the elevator's stretch that is too near
-//   held     true on the resonance, where the timing holds itself
-export function elevatorGuidance(h, e, ratios, limit) {
-	if (!(e && e.ok && h.shareElevator)) { return null; }
-	var near = null;
-	ratios.forEach(function (r) { if (!near || Math.abs(h.dayRatio - r.ratio) < Math.abs(h.dayRatio - near.ratio)) { near = r; } });
-	var off = h.dayRatio / near.ratio - 1, sum = 0, n = 0;
-	walkElevatorPasses(h, e, h.timing, CLOCK_EPOCH, CLOCK_EPOCH + 1.2, limit || DEFAULT_LIMIT, function (pass) {
-		sum += Math.min(1, pass.geo.danger / Math.PI); n++;
-	});
-	return { near: near, off: off, creep: TWO_PI * (h.dayRatio - near.ratio), chance: n ? sum / n : 0, held: Math.abs(off) < 2e-6 };
-}
-

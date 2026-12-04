@@ -19,6 +19,10 @@
 //   opts.state     settings from an earlier getState(), restored on mount
 //   opts.fleet     the design's ship classes (Shared/ships.js), and opts.instId this
 //                  installation: the Traffic card reads its ships from them
+//   opts.neighbourStates  optional function returning a Promise of the other
+//                  installations at this body with their settings as they stand
+//                  ([{ fam, v, fields }]): at Mars, the collision check reads the
+//                  Phobos skyhook's and the space elevator's from it
 //   opts.neighbours  function returning the other installations at this body
 //                  ([{ fam, v }]): the Traffic card offers their surface launchers
 //   opts.anchor    a moon the tether hangs from (Shared/body-profiles.js ANCHORS,
@@ -567,7 +571,8 @@ export function mountHangingSkyhook(root, opts) {
 		var place = { foot: footIn, top: topIn, centre: centreIn, anchor: comIn,
 			receivingDeck: recvSt.head.querySelector(".cs-opt-t"), outerDocks: outerSt.head.querySelector(".cs-opt-t"),
 			releaseDeck: releaseSt.head.querySelector(".cs-opt-t") };
-		shell.setAlerts(notes.concat(t.warnings.map(function (text, i) { return { at: place[t.warningAt[i]], text: text }; }), tr.warnings));
+		shell.setAlerts(notes.concat(t.warnings.map(function (text, i) { return { at: place[t.warningAt[i]], text: text }; }), tr.warnings,
+			collision.text ? [{ at: geoCard, text: collision.text }] : []));
 
 		// orbit & speeds, under the altitude fields
 		centreSp[0].set(num(t.time / 3600, 2)); centreSp[1].set(num(t.centreVel / 1e3, 2));
@@ -1115,13 +1120,48 @@ export function mountHangingSkyhook(root, opts) {
 	if (!anc) view.draggable(mCom, dragAlt(centreIn, function (a) { return Math.max(S.foot + 1, Math.min(a, S.top - 1)); }));
 	view.draggable(mTop, dragAlt(topIn, function (a) { var c = limits().top; return Math.min(c != null ? c : Infinity, Math.max(S.centre + 1, a)); }));
 
+	// At Mars: whether this tether can collide with the Phobos skyhook's or
+	// the space elevator's, as the design stands
+	// (Mars-System-Traffic-Plotter/core/collision-check.js). It is worked out
+	// a moment after the last change here or at one of those installations,
+	// and its alert joins the others on the Basics card.
+	var collision = { key: null, text: "" }, collisionTimer = null;
+	var CHECKED = { "skyhook/phobos": ["phobos-skyhook", "phobosSkyhook"], "elevator/offequator": ["mars-elevator", "spaceElevator"] };
+	function checkCollisions() {
+		clearTimeout(collisionTimer);
+		if (anc || bodyIn.value !== "Mars" || typeof o.neighbourStates !== "function") {
+			if (collision.text) { collision = { key: null, text: "" }; calc(); }
+			return;
+		}
+		collisionTimer = setTimeout(function () {
+			Promise.all([import("../../Shared/workbench-link.js"), import("../Mars-System-Traffic-Plotter/core/collision-check.js"), o.neighbourStates()])
+				.then(function (m) {
+					var link = m[0], check = m[1];
+					var params = { phobosSkyhook: null, spaceElevator: null,
+						hangingSkyhook: link.valuesFrom("hanging-skyhook", { state: shell.getState() }, "Mars") };
+					m[2].forEach(function (n) {
+						var k = CHECKED[n.fam + "/" + n.v];
+						if (k && !params[k[1]]) params[k[1]] = link.valuesFrom(k[0], { state: { fields: n.fields || {} } }, "Mars");
+					});
+					var key = JSON.stringify(params);
+					if (key === collision.key) return;
+					var r = check.designCollisions(params);
+					var text = r.ok ? check.collisionText(r.clearance) : (r.collides ? r.diagnostic.message : "");
+					var changed = text !== collision.text;
+					collision = { key: key, text: text };
+					if (changed) calc();
+				});
+		}, 400);
+	}
+
 	shell.onInput(calc);
+	shell.onInput(checkCollisions);
 	shell.onShown(function () { view.redraw(); });
 	shell.onFocus(function (target) { view.focus(target); });
 	view.onRender(draw);
 	bodyIn.addEventListener("change", function () {
 		rejected = { foot: null, top: null };   // a rejection belongs to the body it was made at
-		applyBody(); calc(); view.focus("tether");
+		applyBody(); calc(); view.focus("tether"); checkCollisions();
 	});
 
 	applyBody();
@@ -1129,11 +1169,13 @@ export function mountHangingSkyhook(root, opts) {
 	var lim0 = limits();
 	if (lim0.foot != null && field(footIn, 0) < lim0.foot) footIn.value = lim0.foot;
 	if (anc) mCom.setAttribute("fill", "#8A8178");
-	if (o.state) shell.setState(o.state);   // runs calc() through onInput
-	else calc();   // show results on load
+	if (o.state) shell.setState(o.state);   // runs calc() and checkCollisions() through onInput
+	else { calc(); checkCollisions(); }   // show results on load
 
 	return {
 		shell: shell,
+		// The design's other installations here have changed: check again.
+		neighboursChanged: checkCollisions,
 		getState: function () { return shell.getState(); },
 		tetherTop: function () {
 			if (!S) return null;

@@ -2065,7 +2065,13 @@ export function createEphemerisView(opts) {
 		});
 		state.marker = null;
 
+		// The destination list narrows with the origin, so it is rebuilt for the
+		// pasted origin before the destination is shown — otherwise a body the
+		// previous origin excluded (Earth, after a Moon origin) has no option to
+		// select and the sidebar shows none while the plan still targets it.
 		originSel.value = state.origin;
+		legStart = null;
+		rebuildDestinationOptions();
 		destSel.value = state.leg.destination;
 		rebuildWaypointRows();
 		refresh();
