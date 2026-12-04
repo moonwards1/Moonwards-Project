@@ -58,12 +58,12 @@ import { OrbitalMath } from "../../../Shared/math-utils.js";
 import { MarsEphemeris as ME } from "../../../Shared/mars-ephemeris.js";
 import { CLOCK_EPOCH, SPAN_DAYS } from "./clock.js";
 import { skyhookAt } from "./facilities.js";
-import { hangingAt, planeAt } from "./hanging-skyhook.js";
+import { hangingAt, planeAt, CLEARANCE_LIMIT } from "./hanging-skyhook.js";
 import { elevatorAt, elevatorPoint } from "./elevator.js";
 
 var O = OrbitalMath;
 var DAY = 86400, TWO_PI = 2 * Math.PI;
-export var DEFAULT_LIMIT = 200e3;      // least clearance allowed, m
+export var DEFAULT_LIMIT = CLEARANCE_LIMIT;   // least clearance allowed, m
 var CHAIN_PIECES = 12;                 // straight pieces the elevator's stretch is measured as
 var CHAIN_PAD = 50e3;                  // how far past the hanging tether's ends the stretch is taken, m
 

@@ -271,8 +271,19 @@ until one comes too near.
 
 The elevator's tether climbs through every height the hanging tether has,
 standing at latitudes that fall as it rises (3.9° to 13.2° N for the
-defaults). A tilt that keeps the hanging tether at least 3° nearer the
-equator than the lowest of those never meets it. Otherwise the tilt must be
+defaults). A tilt low enough that the hanging tether's orbit, which gets
+`r·sin(i)` from the equatorial plane at distance `r`, stays the least
+clearance (200 km) short of the elevator's tether at every shared height
+(that tether's dodge swing taken off) never meets it:
+
+    z_e(r) - swing(r) - r·sin(i)  >=  200 km
+
+    z_e(r)     the elevator's tether's height above the equatorial plane
+    swing(r)   its dodge swing's size there
+    i          the tilt, from the nearer side of the equator
+
+An equatorial orbit (0° or 180°) beside the default elevator qualifies.
+Otherwise the tilt must be
 at least 10° more than the highest (and as far short of 180°), or it is
 refused: nearer, the tether stays beside the elevator's for too much of each
 orbit.

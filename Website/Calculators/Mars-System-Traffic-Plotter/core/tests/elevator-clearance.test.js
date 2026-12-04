@@ -42,6 +42,19 @@ test("the hanging tether meets the elevator's unless its tilt keeps it nearer th
 	assert.equal(allFigures({ hangingSkyhook: HANGING_STUDY }).hangingSkyhook.shareElevator, null);
 });
 
+test("a flat orbit whose top comes within 3 degrees of the elevator's latitude still clears it by the distance", function () {
+	// At 5,000 km the elevator's tether stands about 2.1 deg off the equator,
+	// some 300 km from the equatorial plane: an equatorial orbit clears it.
+	var tall = { footAlt: 220e3, comAlt: 1120e3, topAlt: 5000e3, relAlt: 5000e3, sunSync: false };
+	var flat = design(null, Object.assign({ tilt: 0 }, tall));
+	assert.ok(flat.h.ok); assert.equal(flat.h.shareElevator, null);
+	var reversed = design(null, Object.assign({ tilt: 180 }, tall));
+	assert.ok(reversed.h.ok); assert.equal(reversed.h.shareElevator, null);
+	var d = design(null, Object.assign({ tilt: 2 }, tall)).h.diagnostic;
+	assert.equal(d.code, "tilt-elevator");
+	assert.match(d.message, /at most 0\.\d°/);
+});
+
 test("the passes found are the close approaches a plain search of every few seconds finds", function () {
 	var d = design(null), h = d.h, e = d.others.elevator, days = 16;
 	// Every dip of the distance under the limit, searched 6 s at a time.

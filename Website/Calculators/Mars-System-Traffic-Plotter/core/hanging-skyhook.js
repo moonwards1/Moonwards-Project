@@ -82,11 +82,15 @@ var TOP_MAX = topCeiling("Mars").km * 1e3;
 // With the two tethers sharing altitudes, the least tilt to the equator (and
 // the most, measured the same way from the other side).
 export var MIN_TILT = 20 * DEG;
-// Beside a space elevator, a tilt that takes the tether to within
-// ELEVATOR_BELOW of the lowest latitude the elevator's tether has at the
-// heights they share is one that meets it, and it must then be at least
-// ELEVATOR_ABOVE more than the highest.
-var ELEVATOR_BELOW = 3 * DEG, ELEVATOR_ABOVE = 10 * DEG;
+// The least clearance allowed between the hanging tether and another, m
+// (core/clearance.js checks every pass against it).
+export var CLEARANCE_LIMIT = 200e3;
+// Beside a space elevator, a tilt low enough that the orbit never comes
+// within CLEARANCE_LIMIT of the elevator's tether keeps the two apart for
+// good (see hangingFigures). Any higher tilt meets it, and must then be at
+// least ELEVATOR_ABOVE more than the highest latitude the elevator's tether
+// has at the heights they share.
+var ELEVATOR_ABOVE = 10 * DEG;
 
 // The workbench's optional stations (Calculators/Hanging-skyhooks): each
 // in the design while its tick is on, at its altitude, with its mass.
@@ -300,23 +304,35 @@ export function hangingFigures(params, phobos, elevator) {
 			+ "Raise the tilt, or shorten a tether until they share no altitude.", vals);
 	}
 	// The space elevator's tether climbs through every height this one has,
-	// at latitudes that fall as it rises. A tilt that never takes this tether
-	// to those latitudes keeps the two apart for good.
+	// at latitudes that fall as it rises. At distance r from Mars's centre the
+	// orbit gets no farther from the equatorial plane than r * sin(i), while
+	// the elevator's tether stands at z_e(r), less its dodge swing there. The
+	// tilt keeps the two apart for good when, at every height they share,
+	//
+	//     z_e(r) - swing(r) - r * sin(i)  >=  CLEARANCE_LIMIT
+	//
+	// which holds up to the tilt
+	//
+	//     i_max = min over r of asin( (z_e(r) - swing(r) - CLEARANCE_LIMIT) / r )
+	//
+	// (i measured from the nearer side of the equator, so 180 deg is as flat as 0).
 	var shareElevator = null;
 	if (elevator && elevator.ok) {
-		var c = elevator.curve, latLo = Infinity, latHi = -Infinity;
+		var c = elevator.curve, latLo = Infinity, latHi = -Infinity, under = Infinity;
 		for (var j = 0; j < c.r.length; j++) {
 			if (c.r[j] < R + p.footAlt || c.r[j] > R + p.topAlt) { continue; }
 			var lat = Math.atan2(c.z[j], c.x[j]);
 			latLo = Math.min(latLo, lat); latHi = Math.max(latHi, lat);
+			var free = (c.z[j] - Math.abs(c.eta ? c.eta[j] : 0) - CLEARANCE_LIMIT) / c.r[j];
+			under = Math.min(under, free >= 0 ? Math.asin(Math.min(1, free)) : -Infinity);
 		}
 		var reach = Math.min(tilt, Math.PI - tilt);
-		if (latHi >= latLo && reach > latLo - ELEVATOR_BELOW) {
+		if (latHi >= latLo && !(reach <= under)) {
 			if (reach < latHi + ELEVATOR_ABOVE) {
-				var least = Math.ceil((latHi + ELEVATOR_ABOVE) / DEG), under = (latLo - ELEVATOR_BELOW) / DEG;
+				var least = Math.ceil((latHi + ELEVATOR_ABOVE) / DEG), underDeg = Math.floor(under / DEG * 10) / 10;
 				return fail("tilt-elevator", "At these heights the space elevator's tether stands between " + (latLo / DEG).toFixed(1) + "° and "
 					+ (latHi / DEG).toFixed(1) + "° from the equator. A tilt this near those latitudes keeps this tether beside it for too much of each orbit for timing to keep them apart: set the tilt between "
-					+ least + "° and " + (180 - least) + "°" + (under >= 0.1 ? ", or under " + (Math.floor(under * 10) / 10) + "° so that it never comes that far from the equator" : "") + ".", vals);
+					+ least + "° and " + (180 - least) + "°" + (underDeg >= 0 ? ", or at most " + underDeg.toFixed(1) + "° (or at least " + (180 - underDeg).toFixed(1) + "°) so that it stays " + kmText(CLEARANCE_LIMIT) + " clear of it" : "") + ".", vals);
 			}
 			shareElevator = { lo: p.footAlt, hi: p.topAlt, latLo: latLo, latHi: latHi };
 		}
