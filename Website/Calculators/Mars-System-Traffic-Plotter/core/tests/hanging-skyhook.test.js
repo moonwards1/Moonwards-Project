@@ -9,13 +9,13 @@ import { resonanceGap, hangingAt, hangingPointState, timingAt, MIN_TILT, hanging
 	from "../hanging-skyhook.js";
 import { tetherDistance, closestPass, firstClosePass, bestStartAngle, workOutSidesteps, timingGuidance, slantFactor }
 	from "../clearance.js";
-import { RATIOS } from "../hanging-skyhook.js";
+import { RATIOS, HANGING_DEFAULTS, pointResonances, hangingFigures as hang0 } from "../hanging-skyhook.js";
 import { releaseState, facilityAt, pointState, centreRadius, releasePhase, nextReleasePhase, GM_MARS, R_MARS } from "../facilities.js";
 import { flightStateAt } from "../flight.js";
 import { CLOCK_EPOCH } from "../clock.js";
 import { MarsEphemeris as ME } from "../../../../Shared/mars-ephemeris.js";
 import { OrbitalMath as O } from "../../../../Shared/math-utils.js";
-import { moonSkyhookFigures, hangingFigures, resonantComAlt, allFigures, computeFlight } from "./studies.js";
+import { moonSkyhookFigures, hangingFigures, resonantComAlt, allFigures, computeFlight, HANGING_STUDY } from "./studies.js";
 
 var DAY = 86400, DEG = 180 / Math.PI, JD = CLOCK_EPOCH + 81.3, LIMIT = 200e3;
 var PHOBOS = moonSkyhookFigures("phobosSkyhook");
@@ -102,6 +102,37 @@ test("the resonances with Phobos and their gaps", function () {
 	// Set exactly on a resonance, the ratio is that resonance's.
 	var alt = resonantComAlt({}, PHOBOS, 4);
 	near(hanging({ comAlt: alt }).ratio, 4, 2e-7);
+});
+
+test("a failing design's resonances, worked for the BP alone, are within 5 km of the full figures'", function () {
+	var designs = [HANGING_STUDY, Object.assign({}, HANGING_DEFAULTS, { timing: null })], compared = 0;
+	designs.forEach(function (d) {
+		[{ sunSync: true }, { sunSync: false, tilt: 0 }, { sunSync: false, tilt: 20 }, { sunSync: false, tilt: 60 },
+		 { sunSync: false, tilt: 135 }, { sunSync: false, tilt: 180 }].forEach(function (t) {
+				[0.02, 0.1, 0.3, 0.5, 0.7, 0.9].forEach(function (f) {
+					var p = Object.assign({}, d, t, { comAlt: d.footAlt + f * (d.topAlt - d.footAlt) });
+					p.upperBallastHome = Math.max(p.upperBallastHome, p.comAlt);
+					var full = hang0(p, null, null);
+					if (!full.ok) { return; }
+					var pt = pointResonances(p);
+					[["resonances", "Phobos"], ["dayResonances", "day"]].forEach(function (kind) {
+						full[kind[0]].forEach(function (x) {
+							var y = pt[kind[0]].filter(function (z) { return z.p === x.p && z.q === x.q; })[0];
+							// One sitting within the 5 km at the foot or top may fall either side of the end.
+							if (!y) { assert.ok(x.comAlt - p.footAlt < 6e3 || p.topAlt - x.comAlt < 6e3, kind[1] + " " + x.p + ":" + x.q + " missing"); return; }
+							near(y.comAlt, x.comAlt, 5e3, kind[1] + " " + x.p + ":" + x.q + " BP (m)");
+						});
+					});
+					near(pt.ratio, full.ratio, 1e-4 * full.ratio, "ratio");
+					compared++;
+				});
+			});
+	});
+	assert.ok(compared >= 20, "only " + compared + " designs compared");
+	// With masses that do not balance, the list is still there.
+	var bad = Object.assign({}, HANGING_STUDY, { upperBallastMass: 80e6 });
+	assert.equal(hang0(bad, null, null).diagnostic.code, "unbalanced");
+	assert.ok(pointResonances(bad).resonances.length > 0);
 });
 
 test("fields out of range, and tilts too near the equator while the tethers share altitudes", function () {

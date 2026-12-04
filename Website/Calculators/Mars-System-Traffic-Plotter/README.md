@@ -233,7 +233,12 @@ in a fixed set of `D` directions as seen from the passing tether:
   the passes timed midway between those directions
 
 4:1 gives 22.5°, 3:1 gives 60°, 2:1 gives 45°. The card lists the resonant
-BP altitudes on the tether; clicking one sets the BP to it exactly. A
+BP altitudes on the tether; clicking one sets the BP to it exactly. While the
+design shows an alert, the list is still there, worked for the BP alone (the
+skyhook's masses, which may not balance, left out) and marked ≈. That moves a
+height by under 5 km, most near the foot at low tilts. Clicking one then sets
+the exact height where the design works out there, and the listed one where it
+does not. A
 resonance has to be held closely: 1 km off the 4:1 altitude is a drift of half
 a degree a day. Any other period is allowed, and the card says how far it is
 from the nearest resonance, how often a sidestep is then needed and which way
@@ -497,7 +502,13 @@ flow cause, and how the swing changes the tension.
 
 ## A flight
 
-The **Flight** card at the top of the sidebar sets the flight: **From** one of
+The sidebar, headed **Mars System**, is a column of cards that each fold on
+their head: Saved flights, Flight, The system (the Mars system's figures,
+folded to begin with), the facility cards, and Display (what the view shows,
+and the colour key). The flight's outcome is read in the key figures under the
+view, not on the Flight card.
+
+The **Flight** card near the top of the sidebar sets the flight: **From** one of
 the skyhooks in the design, **To** the surface or the other skyhook. The
 departure's card shows the release point's controls and the destination's card
 the arrival's readouts. The skyhook cards are laid out as the Mission
@@ -712,7 +723,9 @@ elevator anchor's longitude have no workbench card and stay here.
 Under the Flight card's From and To menus, **shuttle**, **capsule** and
 **freighter** buttons bring in one of the saved design's ship classes as the
 ship the flight flies, as in the Earth–Moon Traffic Plotter: a menu where the
-role has several classes, greyed with the reason where the design has none. The
+role has several classes, greyed where the design has none. The button of the
+ship being flown is lit, and hovering any of them shows its classes and their
+figures in the menu's form, the flown ship first, or why there are none. The
 ship is a copy, saved with the flight; until one is brought in it is the saved
 design's standard freighter, or the workbench's starting freighter. Only an
 offworld arrival's aerobrake pass depends on it today, and a ship with no heat

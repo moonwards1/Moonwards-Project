@@ -77,16 +77,20 @@
 			</div>
 
 			<div id="mst-panel">
-				<h1>Mars System Traffic Plotter</h1>
+				<h1>Mars System</h1>
 
+				<!-- The fixed cards fold on their heads (data-fold: open or closed to begin with) -->
 				<!-- Saved flights: Shared/sim/save-panel.js builds the card's contents -->
-				<section class="mst-card mst-card-plain mst-card-save">
-					<h2>Saved flights</h2>
-					<div id="mst-save"></div>
+				<section class="mst-card mst-card-save" data-fold="open">
+					<button type="button" class="mst-card-head"><span class="mst-card-title">Saved flights</span></button>
+					<div class="mst-card-body">
+						<div id="mst-save"></div>
+					</div>
 				</section>
 
-				<section class="mst-card mst-card-plain mst-card-flight">
-					<h2>Flight</h2>
+				<section class="mst-card mst-card-flight" data-fold="open">
+					<button type="button" class="mst-card-head"><span class="mst-card-title">Flight</span></button>
+					<div class="mst-card-body">
 					<div class="mst-fieldpair">
 						<div class="mst-field">
 							<label for="mst-from">From</label>
@@ -97,24 +101,27 @@
 							<select id="mst-to"></select>
 						</div>
 					</div>
-					<!-- The ship the flight flies, brought in from the workbench (Shared/sim/workbench-buttons.js addShipButtons) -->
+					<!-- The ship the flight flies, brought in from the workbench (Shared/sim/workbench-buttons.js addShipButtons):
+					     the one flown is lit, and each button shows its ship's figures on hover -->
 					<div class="mst-ship-row">
 						<span class="mst-ship-label">Ship from the workbench</span>
 						<span id="mst-ship-buttons"></span>
 					</div>
-					<div class="mst-muted mst-ship" id="mst-ship"></div>
-					<div class="mst-guide" id="mst-flight-note" aria-live="polite"></div>
-					<div class="mst-muted">Every facility follows the clock: the date and the release time decide where the departure skyhook's release point is, and how it is moving, when it lets the ship go. A ship bound for the other skyhook can be caught anywhere along that tether, by a catcher that moves along it and absorbs up to 800 m/s of relative motion: the catch trim.</div>
+					</div>
 				</section>
 
-				<section class="mst-card mst-card-plain">
-					<h2>The system</h2>
-					<div class="mst-readouts" id="mst-system"></div>
+				<section class="mst-card" data-fold="closed">
+					<button type="button" class="mst-card-head"><span class="mst-card-title">The system</span></button>
+					<div class="mst-card-body">
+						<div class="mst-readouts" id="mst-system"></div>
+					</div>
 				</section>
 
 				<div id="mst-cards"></div>
 
-				<section class="mst-card mst-card-plain">
+				<section class="mst-card" data-fold="open">
+					<button type="button" class="mst-card-head"><span class="mst-card-title">Display</span></button>
+					<div class="mst-card-body">
 					<div class="mst-row">
 						<label class="mst-check"><input type="checkbox" id="mst-show-soi" checked> Sphere of influence</label>
 						<label class="mst-check"><input type="checkbox" id="mst-show-orbits" checked> Orbits</label>
@@ -154,6 +161,7 @@
 						<span class="mst-swatch" style="background:#3f8f86"></span> areostationary
 						<span class="mst-swatch" style="background:#ffffff"></span> prime meridian
 						<span class="mst-swatch" style="background:#c9a24a"></span> Mars's orbit round the Sun
+					</div>
 					</div>
 				</section>
 

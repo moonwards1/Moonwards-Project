@@ -164,7 +164,6 @@ html, body {
 #mst-panel h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; color: #c7cedd; text-transform: uppercase; letter-spacing: 0.04em; }
 
 .mst-card { background: #10141f; border: 1px solid #1f2637; border-radius: 8px; margin-bottom: 10px; }
-.mst-card-plain { padding: 12px 14px; }
 
 .mst-card-head {
 	display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px 14px;
@@ -306,13 +305,13 @@ select:disabled { color: #8b94a7; }
 .mst-ship-row { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
 .mst-ship-label { font-size: 11px; color: #8b94a7; text-transform: uppercase; letter-spacing: 0.03em; }
 #mst-ship-buttons { margin-left: auto; }
-.mst-ship { margin-bottom: 8px; }
 .mst-import-wrap { position: relative; flex: none; margin-left: auto; display: inline-flex; gap: 4px; }
 .mst-import {
 	background: transparent; border: 1px solid #2c5a44; color: #58c48a;
 	border-radius: 7px; padding: 1px 8px; font: inherit; font-size: 11px; cursor: pointer;
 }
 .mst-import:hover { background: #58c48a; color: #101613; }
+.mst-import.mst-on { background: #1d4a35; border-color: #58c48a; color: #e6fff0; }
 .mst-import.mst-off, .mst-import.mst-off:hover { background: transparent; border-color: #2a3142; color: #5d6578; cursor: default; }
 .mst-import-menu {
 	position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 230px;
@@ -327,6 +326,10 @@ select:disabled { color: #8b94a7; }
 }
 .mst-import-item:hover { background: #1a2740; }
 .mst-import-item .mst-muted { font-size: 11px; }
+.mst-ship-card { pointer-events: none; min-width: 260px; }
+.mst-ship-card .mst-import-item { cursor: default; }
+.mst-ship-card .mst-import-item.mst-on { background: #16271f; }
+.mst-ship-card .mst-import-item.mst-on > span:first-child { color: #8fe3b4; }
 .mst-dialog-wrap {
 	position: fixed; inset: 0; background: rgba(5, 8, 14, 0.6);
 	display: none; align-items: center; justify-content: center; z-index: 50;

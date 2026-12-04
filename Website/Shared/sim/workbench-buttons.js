@@ -32,7 +32,7 @@
  */
 
 import { WORKBENCH_STORE_KEY, WORKBENCH_INBOX_KEY, readWorkbenchDesign, importOffers, exportTargets,
-         exportEntry, readInbox, kindLabel, shipOffers } from "../workbench-link.js";
+         exportEntry, readInbox, kindLabel, shipOffers, describeShip } from "../workbench-link.js";
 import { SHIP_ROLES, ROLE_ORDER } from "../ships.js";
 
 function val(x) { return typeof x === "function" ? x() : x; }
@@ -193,15 +193,20 @@ export function addWorkbenchButtons(host, opts) {
 // shipOffers) for the flight to fly.
 //
 //   var sb = addShipButtons(host, {
-//       prefix: "emt",                      // the classes addWorkbenchButtons uses
-//       apply: function (ship) { … }        // fly this ship (workbench-link's flight ship)
+//       prefix: "emt",                      // the classes addWorkbenchButtons uses, and <p>-on, <p>-ship-card
+//       apply: function (ship) { … },       // fly this ship (workbench-link's flight ship)
+//       current: function () { return ship; }   // optional: the ship flown now
 //   });
 //   sb.refresh();
+//   sb.mark();                              // re-light the flown ship's button after it changes
 //
 // A button is green when the saved design has a class of its role, greyed
-// with the reason in its tooltip when not; a role with several classes opens
-// a menu. Read again when the saved design changes in another window and
-// when this one regains focus.
+// when not; a role with several classes opens a menu. Read again when the
+// saved design changes in another window and when this one regains focus.
+// Without `current`, each button's tooltip says what it brings in. With it,
+// the button of the flown ship's role is lit (<p>-on), and hovering any
+// button shows a card in the menu's form instead: the role's classes with
+// their figures, the flown ship first and lit, or why there are none.
 export function addShipButtons(host, opts) {
 	var p = opts.prefix;
 	var wrap = host.appendChild(node("span", p + "-import-wrap"));
@@ -213,6 +218,44 @@ export function addShipButtons(host, opts) {
 	});
 	var choices = choiceMenu(wrap, p);
 	var offers = {};
+	var current = opts.current || null;
+	var card = null;
+	if (current) {
+		card = wrap.appendChild(node("div", p + "-import-menu " + p + "-ship-card"));
+		card.hidden = true;
+		card.setAttribute("aria-hidden", "true");
+		ROLE_ORDER.forEach(function (role) {
+			buttons[role].addEventListener("pointerenter", function (e) { if (e.pointerType !== "touch") { showCard(role); } });
+			buttons[role].addEventListener("pointerleave", function () { card.hidden = true; });
+		});
+	}
+	// The flown ship's name as the menu gives it, without the workbench's possessive.
+	function shipName(ship) {
+		var n = String(ship.label || SHIP_ROLES[ship.role].label).replace(/^the workbench's /, "");
+		return n.charAt(0).toUpperCase() + n.slice(1);
+	}
+	function cardItem(label, detail, on) {
+		var it = card.appendChild(node("div", p + "-import-item" + (on ? " " + p + "-on" : "")));
+		it.appendChild(node("span", null, on ? "Flying: " + label : label));
+		if (detail) { it.appendChild(node("span", p + "-muted", detail)); }
+	}
+	function showCard(role) {
+		if (!choices.el.hidden) { return; }
+		var ship = current(), o = offers[role] || { configs: [], why: null };
+		card.innerHTML = "";
+		var flying = ship && ship.role === role;
+		if (flying) { cardItem(shipName(ship), describeShip(ship), true); }
+		o.configs.forEach(function (c) {
+			if (!(flying && c.ship.label === ship.label)) { cardItem(c.label, c.detail, false); }
+		});
+		if (!flying && !o.configs.length) { cardItem(o.why, null, false); }
+		card.hidden = false;
+	}
+	function mark() {
+		if (!current) { return; }
+		var ship = current();
+		ROLE_ORDER.forEach(function (role) { buttons[role].classList.toggle(p + "-on", !!ship && ship.role === role); });
+	}
 
 	function refresh() {
 		var design = storedDesign();
@@ -220,14 +263,17 @@ export function addShipButtons(host, opts) {
 			var o = offers[role] = shipOffers(design, role), n = o.configs.length, b = buttons[role];
 			b.classList.toggle(p + "-off", n === 0);
 			b.setAttribute("aria-disabled", n === 0 ? "true" : "false");
+			if (current) { return; }
 			b.title = n === 0 ? o.why
 				: n === 1 ? "Fly the workbench's " + o.configs[0].label + ": " + o.configs[0].detail + "."
 				: "Choose which of the workbench's " + n + " " + SHIP_ROLES[role].label.toLowerCase() + "s to fly.";
 		});
+		mark();
 	}
 	function pick(role) {
 		var wasOpen = !choices.el.hidden;
 		choices.close();
+		if (card) { card.hidden = true; }
 		refresh();
 		var list = offers[role].configs;
 		if (list.length === 1) { opts.apply(list[0].ship); return; }
@@ -240,5 +286,5 @@ export function addShipButtons(host, opts) {
 	window.addEventListener("storage", function (e) { if (e.key === null || e.key === WORKBENCH_STORE_KEY) { refresh(); } });
 	window.addEventListener("focus", refresh);
 	refresh();
-	return { el: wrap, refresh: refresh };
+	return { el: wrap, refresh: refresh, mark: mark };
 }

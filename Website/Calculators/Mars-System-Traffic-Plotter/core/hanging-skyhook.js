@@ -210,6 +210,37 @@ function resonantRadius(ratio, nodeRate, rate) {
 	return Math.cbrt(GM / (w * w));
 }
 
+// The resonances whose BP lies on the tether from footAlt to topAlt, the
+// node turning at nodeRate(w): { resonances, dayResonances }.
+function resonanceLists(footAlt, topAlt, nodeRate) {
+	function on(x) { return x.comAlt > footAlt + 1e3 && x.comAlt < topAlt - 1e3; }
+	return {
+		resonances: RATIOS.map(function (x) { return Object.assign({ comAlt: resonantRadius(x.ratio, nodeRate) - R }, x); }).filter(on),
+		dayResonances: DAY_RATIOS.map(function (x) { return Object.assign({ comAlt: resonantRadius(x.ratio, nodeRate, N_MARS) - R }, x); }).filter(on)
+	};
+}
+
+// The resonances for a design whose figures fail, the bulge turning the
+// plane as it would a point at the BP: the skyhook's masses, which may not
+// balance, are left out. That shifts a BP altitude by under 5 km: most near
+// the foot at low tilts, where the bulge pulls hardest, and a kilometre or
+// less above about 1,000 km. Returns { resonances, dayResonances,
+// ratio, dayRatio } as hangingFigures gives them, or null where the foot,
+// top, BP or tilt leave no orbit to work from.
+export function pointResonances(params) {
+	var p = Object.assign({}, HANGING_DEFAULTS, params || {});
+	if (!([p.footAlt, p.comAlt, p.topAlt].every(isFinite) && p.topAlt > p.footAlt && p.comAlt > -R)) { return null; }
+	function k(w) { return O.j2NodeCoefficient(GM, J2.value, J2.radius, w); }
+	var omega = Math.sqrt(GM / Math.pow(R + p.comAlt, 3));
+	var tilt = p.sunSync ? O.inclinationForNodeRate(k(omega), N_SUN) : p.tilt * DEG;
+	if (!(tilt >= 0 && tilt <= Math.PI)) { return null; }
+	function nodeRateAt(w) { return -k(w) * Math.cos(tilt); }
+	var lists = resonanceLists(p.footAlt, p.topAlt, nodeRateAt);
+	lists.ratio = omega / (N_PHOBOS - nodeRateAt(omega));
+	lists.dayRatio = omega / (N_MARS - nodeRateAt(omega));
+	return lists;
+}
+
 // ---- figures -------------------------------------------------------------------
 
 // The hanging skyhook's fixed figures for one param set. `phobos` is the
@@ -312,12 +343,7 @@ export function hangingFigures(params, phobos, elevator) {
 	var nodeRate = -k * Math.cos(tilt);
 	// The node's rate at another turning rate, the masses spread as they are now.
 	function nodeRateAt(w) { return -(k / kPoint) * O.j2NodeCoefficient(GM, J2.value, J2.radius, w) * Math.cos(tilt); }
-	var resonances = RATIOS.map(function (x) {
-		return Object.assign({ comAlt: resonantRadius(x.ratio, nodeRateAt) - R }, x);
-	}).filter(function (x) { return x.comAlt > p.footAlt + 1e3 && x.comAlt < p.topAlt - 1e3; });
-	var dayResonances = DAY_RATIOS.map(function (x) {
-		return Object.assign({ comAlt: resonantRadius(x.ratio, nodeRateAt, N_MARS) - R }, x);
-	}).filter(function (x) { return x.comAlt > p.footAlt + 1e3 && x.comAlt < p.topAlt - 1e3; });
+	var lists = resonanceLists(p.footAlt, p.topAlt, nodeRateAt), resonances = lists.resonances, dayResonances = lists.dayResonances;
 
 	// Where the plane starts: its rising node at SKYHOOK_NODE_HOURS local
 	// solar time at CLOCK_EPOCH.

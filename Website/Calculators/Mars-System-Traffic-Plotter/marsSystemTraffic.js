@@ -49,7 +49,7 @@ import { VIEW_FRAMES, viewBasis, toView } from "./core/view-frames.js";
 import { FACILITIES, SKYHOOKS, allFigures, facilityAt, pointState, centreRadius, altitudeOf, moonSkyhookLimits, releaseState,
          releasePhase, nextReleasePhase, R_MARS, ENTRY_ALT }
 	from "./core/facilities.js";
-import { HANGING_DEFAULTS, RATIOS, DAY_RATIOS, resonantComAlt } from "./core/hanging-skyhook.js";
+import { HANGING_DEFAULTS, RATIOS, DAY_RATIOS, resonantComAlt, pointResonances } from "./core/hanging-skyhook.js";
 import { DEFAULT_LIMIT, bestStartAngle, needsTiming, workOutSidesteps,
          timingGuidance, elevatorGuidance } from "./core/clearance.js";
 import { ELEVATOR_DEFAULTS, ELEVATOR_MATERIALS, KEEP_CLEAR, DODGE, TRAFFIC, elevatorAt } from "./core/elevator.js";
@@ -66,7 +66,7 @@ import { buildMarsScene, R_STATIONARY, SOI_MARS, U } from "./scene.js";
 import { buildOverlay } from "./overlay.js";
 import { createSavePanel } from "../../Shared/sim/save-panel.js";
 import { addWorkbenchButtons, addShipButtons, storedDesign } from "../../Shared/sim/workbench-buttons.js";
-import { defaultShip, readShip, describeShip } from "../../Shared/workbench-link.js";
+import { defaultShip, readShip } from "../../Shared/workbench-link.js";
 import { initLore } from "../../Shared/lore.js";
 
 // The info tiers: marked words, tooltips and Lore dialogs (Shared/lore.js).
@@ -162,10 +162,6 @@ function designParams() {
 	var a = state.params[OFFWORLD];
 	p[OFFWORLD] = a.r ? Object.assign({}, a, { ship: state.ship }) : null;
 	return p;
-}
-// The Flight card's ship line: which ship the flight flies, and its hardware.
-function fillShip() {
-	$("mst-ship").textContent = "Flying " + state.ship.label + ": " + describeShip(state.ship) + ".";
 }
 // Whether an arrival from another world has been received and can be flown.
 function haveArrival() { return !!(state.arrivalIn && state.arrivalIn.ok && state.params[OFFWORLD].r); }
@@ -590,10 +586,10 @@ function fillSkyhookCard(opts) {
 var hangCard = null;
 function buildHangingCard() {
 	var c = cardShell(FACILITIES[HANGING].label, "On its own tilted orbit, timed to stay clear of the Phobos tether and the space elevator's"), r = {};
-	var P = state.params[HANGING];
 	c.head.addEventListener("click", function () { state.open[HANGING] = !state.open[HANGING]; syncCards(); });
+	// Handlers look the params up when they run: loading a saved flight replaces the object.
 	function set(key, scale) {
-		return function (v) { if (isFinite(v)) { P[key] = v * scale; refresh(); } };
+		return function (v) { if (isFinite(v)) { state.params[HANGING][key] = v * scale; refresh(); } };
 	}
 	var inRow = c.body.appendChild(el("div", "mst-row"));
 	r.included = checkBox(inRow, "mst-hang-in", "In the design", function (on) { state.included[HANGING] = on; refresh(); });
@@ -616,7 +612,7 @@ function buildHangingCard() {
 	r.tilt = numberRow(c.body, { prefix: "mst", label: "tilt to the equator", id: "mst-hang-tilt", unit: "°", spinStep: 1,
 		onInput: set("tilt", 1) }).input;
 	var ssRow = c.body.appendChild(el("div", "mst-row mst-tech-check"));
-	r.sunSync = checkBox(ssRow, "mst-hang-sunsync", "Sun-synchronous", function (on) { P.sunSync = on; refresh(); });
+	r.sunSync = checkBox(ssRow, "mst-hang-sunsync", "Sun-synchronous", function (on) { state.params[HANGING].sunSync = on; refresh(); });
 
 	c.body.appendChild(el("div", "mst-subhead", "Timing against the Phobos skyhook"));
 	c.body.appendChild(el("div", "mst-muted mst-res-head", "Resonant centres of mass on this tether (click to use one). The gap is how far round Mars the Phobos tether stays from every pass:"));
@@ -627,6 +623,7 @@ function buildHangingCard() {
 	c.body.appendChild(el("div", "mst-muted mst-res-head", "Centres of mass on this tether in step with Mars's day (click to use one). In step, the elevator's tether comes through the orbit's plane at the same places round it every time:"));
 	r.dayList = c.body.appendChild(el("div", "mst-res-list"));
 	r.evGuide = c.body.appendChild(el("div", "mst-guide"));
+	r.resNote = c.body.appendChild(el("div", "mst-muted"));
 
 	c.body.appendChild(el("div", "mst-subhead", "Ballast and sidesteps"));
 	var b1 = c.body.appendChild(el("div", "mst-fieldpair"));
@@ -771,48 +768,45 @@ function fillHangingCard(opts) {
 	if (P.sunSync) { r.tilt.value = ok ? (fig.tilt * DEG).toFixed(2) : ""; } else { show(r.tilt, String(P.tilt)); }
 	r.work.disabled = !(ok && needsTiming(fig, others()));
 	r.prev.disabled = r.next.disabled = !(ok && schedule && schedule.sidesteps.length);
+	// The resonances on this tether. With an alert standing they are worked for
+	// the BP alone (core/hanging-skyhook.js's pointResonances), marked ≈.
+	var lists = ok ? fig : pointResonances(P);
+	fillResList(r.resList, "resKey", lists && lists.resonances, lists && lists.ratio, false, function (x) {
+		return x.p + ":" + x.q + " · " + (ok ? "" : "≈") + num(x.comAlt / 1e3) + " km · gap " + num(x.gap * DEG, 1) + "°";
+	});
+	fillResList(r.dayList, "dayKey", lists && lists.dayResonances, lists && lists.dayRatio, true, function (x) {
+		return (x.q === 1 ? x.p + " a day" : x.p + " in " + x.q + " days") + " · " + (ok ? "" : "≈") + num(x.comAlt / 1e3) + " km";
+	});
+	r.resNote.textContent = ok || !lists ? "" : "≈ While the alert stands, these heights leave out how the skyhook's masses spread along it, which moves them by up to a few km.";
 	if (!ok) {
-		r.guide.textContent = ""; r.status.textContent = ""; r.resList.textContent = ""; hangCard.resKey = null;
-		r.evGuide.textContent = ""; r.dayList.textContent = ""; hangCard.dayKey = null;
+		r.guide.textContent = ""; r.status.textContent = ""; r.evGuide.textContent = "";
 		return;
 	}
 	var ph = figs[PHOBOS] || { ok: false };
-
-	// The resonances on this tether, rebuilt only when they change.
-	var resKey = fig.resonances.map(function (x) { return x.p + ":" + x.q + "@" + Math.round(x.comAlt); }).join(",") + "|" + Math.round(fig.comAlt);
-	if (resKey !== hangCard.resKey) {
-		hangCard.resKey = resKey;
-		r.resList.textContent = "";
-		fig.resonances.forEach(function (x) {
-			var b = r.resList.appendChild(el("button", "mst-res", x.p + ":" + x.q + " · " + num(x.comAlt / 1e3) + " km · gap " + num(x.gap * DEG, 1) + "°"));
-			b.type = "button";
-			b.setAttribute("aria-pressed", String(Math.abs(fig.ratio / x.ratio - 1) < 2e-6));
-			b.addEventListener("click", function () {
-				var alt = resonantComAlt(state.params[HANGING], figs[PHOBOS] || null, x.ratio, { elevator: figs[ELEVATOR] || null });
-				if (alt != null) { state.params[HANGING].comAlt = alt; refresh(); }
-			});
-		});
-		if (!fig.resonances.length) { r.resList.appendChild(el("span", "mst-muted", "none between this foot and top")); }
-	}
 	r.guide.textContent = ph.ok ? guidanceText(fig) : "The Phobos skyhook is not in the design.";
-
-	var dayKey = fig.dayResonances.map(function (x) { return x.p + "/" + x.q + "@" + Math.round(x.comAlt); }).join(",") + "|" + Math.round(fig.comAlt);
-	if (dayKey !== hangCard.dayKey) {
-		hangCard.dayKey = dayKey;
-		r.dayList.textContent = "";
-		fig.dayResonances.forEach(function (x) {
-			var b = r.dayList.appendChild(el("button", "mst-res", (x.q === 1 ? x.p + " a day" : x.p + " in " + x.q + " days") + " · " + num(x.comAlt / 1e3) + " km"));
-			b.type = "button";
-			b.setAttribute("aria-pressed", String(Math.abs(fig.dayRatio / x.ratio - 1) < 2e-6));
-			b.addEventListener("click", function () {
-				var alt = resonantComAlt(state.params[HANGING], figs[PHOBOS] || null, x.ratio, { elevator: figs[ELEVATOR] || null, mars: true });
-				if (alt != null) { state.params[HANGING].comAlt = alt; refresh(); }
-			});
-		});
-		if (!fig.dayResonances.length) { r.dayList.appendChild(el("span", "mst-muted", "none between this foot and top")); }
-	}
 	r.evGuide.textContent = elevatorGuidanceText(fig);
 	r.status.textContent = scheduleText(fig);
+}
+// One list of resonance buttons on the hanging skyhook's card, rebuilt only
+// when it changes. A click puts the BP on that resonance: exactly, where the
+// design works out there (resonantComAlt), otherwise at the listed height.
+function fillResList(host, keyName, list, ratio, mars, label) {
+	var key = list ? list.map(function (x) { return label(x); }).join(",") + "|" + ratio : "none";
+	if (key === hangCard[keyName]) { return; }
+	hangCard[keyName] = key;
+	host.textContent = "";
+	if (!list) { host.appendChild(el("span", "mst-muted", "none until the foot, top and tilt make an orbit")); return; }
+	list.forEach(function (x) {
+		var b = host.appendChild(el("button", "mst-res", label(x)));
+		b.type = "button";
+		b.setAttribute("aria-pressed", String(Math.abs(ratio / x.ratio - 1) < 2e-6));
+		b.addEventListener("click", function () {
+			var alt = resonantComAlt(state.params[HANGING], figs[PHOBOS] || null, x.ratio, { elevator: figs[ELEVATOR] || null, mars: mars });
+			state.params[HANGING].comAlt = alt != null ? alt : x.comAlt;
+			refresh();
+		});
+	});
+	if (!list.length) { host.appendChild(el("span", "mst-muted", "none between this foot and top")); }
 }
 
 // ---- marks on the date sliders ------------------------------------------------------------
@@ -1058,10 +1052,11 @@ function tonnes(kg) { return kg >= 1e6 ? num(kg / 1e6, kg < 1e7 ? 1 : 0) + " kt"
 function meganewtons(n) { return num(n / 1e6, 1) + " MN"; }
 function buildElevatorCard() {
 	var c = cardShell(FACILITIES[ELEVATOR].label, "One tether from an anchor off the equator, passing above Phobos and dodging Deimos"), r = {};
-	var P = state.params[ELEVATOR];
 	c.head.addEventListener("click", function () { state.open[ELEVATOR] = !state.open[ELEVATOR]; syncCards(); });
+	// Handlers look the params up when they run: loading a saved flight replaces the object.
+	function P() { return state.params[ELEVATOR]; }
 	function set(key, scale) {
-		return function (v) { if (isFinite(v)) { P[key] = v * scale; refresh(); } };
+		return function (v) { if (isFinite(v)) { P()[key] = v * scale; refresh(); } };
 	}
 	var inRow = c.body.appendChild(el("div", "mst-row"));
 	r.included = checkBox(inRow, "mst-elev-in", "In the design", function (on) { state.included[ELEVATOR] = on; refresh(); });
@@ -1079,16 +1074,17 @@ function buildElevatorCard() {
 	// A change of cable keeps the safety factor where the new cable allows it.
 	r.material.addEventListener("change", function () {
 		var range = ELEVATOR_MATERIALS[r.material.value].safety;
-		P.material = r.material.value;
-		if (isFinite(P.safety)) { P.safety = Math.max(range[0], Math.min(range[1], P.safety)); }
+		var p = P();
+		p.material = r.material.value;
+		if (isFinite(p.safety)) { p.safety = Math.max(range[0], Math.min(range[1], p.safety)); }
 		refresh();
 	});
 	r.safety = numberField(a2, "mst-elev-safety", "Safety factor", set("safety", 1));
 	r.safety.step = "0.1";
 	r.safetyLabel = r.safety.previousSibling;
 	var a3 = c.body.appendChild(el("div", "mst-fieldpair"));
-	r.cwAlt = numberField(a3, "mst-elev-cwalt", "Counterweight altitude (km)", function (v) { if (isFinite(v)) { P.rCW = R_MARS + v * 1e3; refresh(); } });
-	r.mass = numberField(a3, "mst-elev-mass", "Its mass (kt)", function (v) { P.cwMass = isFinite(v) && v > 0 ? v * 1e6 : null; refresh(); });
+	r.cwAlt = numberField(a3, "mst-elev-cwalt", "Counterweight altitude (km)", function (v) { if (isFinite(v)) { P().rCW = R_MARS + v * 1e3; refresh(); } });
+	r.mass = numberField(a3, "mst-elev-mass", "Its mass (kt)", function (v) { P().cwMass =isFinite(v) && v > 0 ? v * 1e6 : null; refresh(); });
 	var a4 = c.body.appendChild(el("div", "mst-fieldpair mst-tilt-line"));
 	r.flowIn = numberField(a4, "mst-elev-flow", "Cargo flow up (kg/s)", set("cargoFlow", 1));
 	r.flowIn.min = 0;
@@ -1439,7 +1435,6 @@ function refresh(opts) {
 		marksFor = { schedule: schedule, dodges: dodges, hanging: !!state.included[HANGING] };
 		drawMarks($("mst-marks-coarse"), 0, SPAN_DAYS);
 	}
-	fillFlightNote();
 	overlay.placeShip(flight, t, state.view, showTraj.checked);
 	fillKeys();
 	fillSystemCard(jd);
@@ -1448,7 +1443,7 @@ function refresh(opts) {
 	fillElevatorCard();
 	fillArrivalCard();
 	fillAerobrakeCard(opts);
-	fillShip();
+	if (shipButtons) { shipButtons.mark(); }
 	var half = parseFloat($("mst-date-fine").max);
 	drawMarks($("mst-marks-fine"), state.baseDays - half, state.baseDays + half);
 
@@ -1488,38 +1483,6 @@ function syncFlightCard() {
 	fillList(toSelect, [[SURFACE, "The surface"]].concat(have.filter(function (id) { return id !== state.from; })
 		.map(function (id) { return [id, FACILITIES[id].label]; })), state.to);
 }
-// The flight in a sentence, under the lists.
-function fillFlightNote() {
-	var note = $("mst-flight-note"), a = flight && flight.ok ? flight.arrival : null;
-	if (!flight || !flight.ok) { note.textContent = flight ? flight.diagnostic.message : ""; return; }
-	var s = flight.summary;
-	if (flight.from === OFFWORLD && (state.to === SURFACE || !a)) { note.textContent = arrivalNote(); return; }
-	if (state.to === SURFACE) {
-		note.textContent = s.outcome === "entry"
-			? "Reaches the air after " + span(s.duration) + ", at " + speed(s.entryAirSpeed) + " against the air and " + num(s.entryAirAngle * DEG, 1) + "° below level."
-			: "Let go here, the ship does not come down: it " + (s.outcome === "orbit" ? "stays in orbit, no lower than " + km(s.periAlt) : "leaves Mars")
-				+ ". Lower the release point, or change the release time.";
-		return;
-	}
-	var name = FACILITIES[state.to].label;
-	note.textContent = a.caught ? "Caught by the " + name + " after " + span(a.t) + ", " + km(a.altitude) + " up its tether, at a catch trim of " + speed(a.catchTrim) + "."
-		: "Closest pass to the " + name + " after " + span(a.t) + ": " + (a.met ? "it meets the tether " : distText(a.miss) + " from the tether, ")
-			+ km(a.altitude) + " up" + (a.blocked ? ", with Mars between them" : "") + ", at a catch trim of " + speed(a.catchTrim) + ". Not caught. "
-			+ (flight.from === OFFWORLD ? "The trim sets where the loop goes, and so where it meets the tether."
-				: "Move the release time, the release point or the date to bring them together.");
-}
-// An arrival from another world in a sentence: its pass and the loop it leaves on.
-function arrivalNote() {
-	var ab = flight.aerobrake, s = flight.summary;
-	if (!ab) { return "The pass is " + passText(flight.pass.height) + ", above the air: the ship flies past Mars and leaves it. Trim it down into the corridor."; }
-	if (ab.outcome === "falls") { return "The pass, " + precise(ab.height) + " up, is too deep: the ship falls into the atmosphere. Trim it higher."; }
-	if (ab.outcome === "escapes") { return "The pass, " + precise(ab.height) + " up, takes off " + speed(ab.shed) + ", too little to hold the ship: it leaves Mars. Trim it lower."; }
-	return "The pass, " + precise(ab.height) + " up, takes off " + speed(ab.shed) + " and leaves the ship on a loop out to "
-		+ (ab.loop.apo !== null ? km(ab.loop.apo) : "—") + " from Mars's centre"
-		+ (s.backInAir ? ", whose next periapsis comes back into the air." : (ab.loop.peri !== null ? ", its next periapsis " + km(ab.loop.peri - R_MARS) + " up." : "."))
-		+ (ab.inCorridor ? "" : " That loop is outside the corridor.");
-}
-
 // ---- saved flights (Shared/sim/save-panel.js) -----------------------------------------
 // The flight's format in a saved flight, a link or a file. Raise it when a
 // change means an older page would misread what a newer one writes.
@@ -1652,8 +1615,26 @@ var dateBar = createDateBar(state, {
 	jd0: CLOCK_EPOCH, spanDays: SPAN_DAYS, shortDate: shortDate, slowDrag: SLOW_DRAG, jdDecimals: 3
 });
 
+// The ship buttons on the Flight card (set up in init).
+var shipButtons = null;
+// The sidebar's fixed cards, written in the page: each folds on its head, and
+// starts as its data-fold says.
+function foldFixedCards() {
+	panelEl.querySelectorAll(".mst-card[data-fold]").forEach(function (card) {
+		var head = card.querySelector(".mst-card-head");
+		head.insertAdjacentHTML("afterbegin", CHEVRON_SVG);
+		card.classList.toggle("mst-open", card.dataset.fold === "open");
+		head.addEventListener("click", function () { card.classList.toggle("mst-open"); });
+	});
+}
+
 function init() {
-	addShipButtons($("mst-ship-buttons"), { prefix: "mst", apply: function (ship) { state.ship = ship; aimNote = ""; refresh(); } });
+	shipButtons = addShipButtons($("mst-ship-buttons"), {
+		prefix: "mst",
+		apply: function (ship) { state.ship = ship; aimNote = ""; refresh(); },
+		current: function () { return state.ship; }
+	});
+	foldFixedCards();
 	buildSystemCard();
 	buildSkyhookCard();
 	buildHangingCard();
