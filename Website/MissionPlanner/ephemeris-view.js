@@ -174,7 +174,7 @@ import { computeLeg, stateAtElapsed as legStateAtElapsed, defaultParams as legDe
 import { adoptMissionWorld, defaultMissionTitle } from "./core/adopt.js";
 import {
 	estimateDeparture, estimateArrival, moonElongationDeg, moonProgradeSpeed,
-	originSoiRadius, originLowOrbitRadius, asymptoticVInf, edgeVInf, MIN_VINF
+	originSoiRadius, originLowOrbitRadius, asymptoticVInf, MIN_VINF
 } from "./core/departure-phase-estimate.js";
 import { releaseArc, releaseArcStateAt } from "./core/ephemeris-release-arc.js";
 import {
@@ -245,24 +245,6 @@ function isoDay(jd) {
 	var d = OrbitalMath.dateFromJulian(jd);
 	return d.Y + "-" + String(d.Mo).padStart(2, "0") + "-" + String(d.D).padStart(2, "0");
 }
-
-// Why a lunar release produced no departure, in the planner's terms rather
-// than the solver's (core/ephemeris-lunar-departure.js's own reason codes).
-var LUNAR_FAILURES = {
-	"no-card": "No departure yet — give the ship a speed to leave Earth's SOI with.",
-	"card-toward-Earth": "This departure points back at Earth from the Moon.",
-	"no-pass-route": "The ship can't escape Earth with this heading: no coasting "
-	           + "path from the Moon leaves on it with this release, even "
-	           + "swinging past Earth. Try another date in the month or a "
-	           + "different speed.",
-	"pass-hits-Earth": "The only coasting path to this heading dips into Earth's "
-	           + "atmosphere on the way past.",
-	"no-coast": "This departure escapes, but its coast out to Earth's SOI cannot "
-	           + "be timed.",
-	"card-below-escape": "Below 929 m/s the ship's own share does not escape Earth "
-	           + "at all, so it cannot be stated separately from the Moon's. Give "
-	           + "the ship more to supply."
-};
 
 // =======================================================================
 //  opts: {
@@ -761,7 +743,6 @@ export function createEphemerisView(opts) {
 	buildVectorEditor(depBurnHost, state.leg.burn, function (axis, mps) {
 		state.leg.burn[axis] = mps; refresh();
 	}, { unitLabel: "km/s" });
-	var depReadout = muted(depHost, "");
 
 	// ==== Waypoints card: up to MAX_WAYPOINTS, each with snap-to + burn -------
 	var wpAddBtn = document.createElement("button");
@@ -2937,58 +2918,6 @@ export function createEphemerisView(opts) {
 			destInfo.textContent = "No destination selected.";
 		}
 
-		var vDep = hand.v;
-		var elDep = O.elementsFromState(GM_SUN, hand.r, vDep);
-		var depKind = elDep.e < 1 ? ("ellipse, a = " + (elDep.a / AU).toFixed(2) + " AU")
-		                          : ("hyperbola, e = " + elDep.e.toFixed(2));
-		// Both figures at Earth's SOI edge, which is what the card states and
-		// what a hand-off means: the speed the ship leaves the boundary with,
-		// and the excess left of it once the primary's well is fully paid.
-		depReadout.textContent = "Leaves the SOI at " + fmtKmS(hand.vInf) + " km/s, "
-			+ fmtKmS(O.vMag(O.vSub(vDep, dep.v))) + " km/s of that asymptotic. "
-			+ "Resulting arc: " + depKind + ".";
-		// For a Moon origin the card is the SHIP's share and the Moon's motion
-		// is a bonus on top of it — reach the ship did not have to pay for, and
-		// on the wrong phase a penalty instead. Both stated at the boundary.
-		if (state.origin === "Moon") {
-			var lun = hand.lunar;
-			if (lun.ok) {
-				var shipEdge = O.vMag(lun.cardVec), gain = hand.vInf - shipEdge;
-				// The card's direction IS the heading flown (core/ephemeris-lunar-departure.js,
-				// "how the card is read"), so the readout says so — and where the
-				// ship falls toward Earth first, how close it swings.
-				var route = lun.perigee !== null
-					? "Swings past Earth at " + Math.round(lun.perigee / 1e3).toLocaleString()
-					  + " km and leaves along the card's heading. "
-					: "Leaves along the card's heading. ";
-				depReadout.textContent = route
-					+ "The release supplies " + fmtKmS(shipEdge) + " km/s at Earth's SOI; the Moon's motion "
-					+ (gain >= 0 ? "adds " : "costs ") + fmtKmS(Math.abs(gain))
-					+ " km/s, leaving " + fmtKmS(hand.vInf) + " km/s there. "
-					+ "Resulting arc: " + depKind + ".";
-				if (hand.lunarLeg) {
-					depReadout.textContent += " Released from a low lunar orbit "
-						+ fmtKm(hand.lunarLeg.moonArc ? hand.lunarLeg.moonArc.rLow - systems.get("Moon").radius.equator : 0)
-						+ " up, " + fmtDhm(hand.lunarLeg.coast) + " before the SOI exit.";
-				}
-			} else {
-				depReadout.textContent = LUNAR_FAILURES[lun.reason]
-					|| "This departure from the Moon cannot be drawn.";
-			}
-		} else if (!hand.escapes) {
-			var escSpeed = edgeVInf(0, state.origin);
-			depReadout.textContent = hand.vInf < MIN_VINF
-				? "No departure yet — give the ship a speed to leave " + Frames.escapeReferenceFor(state.origin)
-				  + "'s SOI with."
-				: "This card does not escape " + Frames.escapeReferenceFor(state.origin) + ": at the SOI edge "
-				  + "it still needs " + Math.round(escSpeed) + " m/s to get away, and has "
-				  + Math.round(hand.vInf) + ".";
-		} else if (hand.release) {
-			var relAlt = hand.release.rLow - systems.get(state.origin).radius.equator;
-			depReadout.textContent += " Released from a low orbit " + fmtKm(relAlt) + " up, "
-				+ fmtDhm(hand.release.tExit) + " before the SOI exit.";
-		}
-
 		// The waypoint chain (apsis/node availability, snap resolution)
 		// propagates from the hand-off itself — the same state the trajectory
 		// draws from — so a waypoint's "snap to apoapsis" option, say, matches
@@ -3024,8 +2953,7 @@ export function createEphemerisView(opts) {
 		// A lunar departure core/ephemeris-lunar-departure.js does not model has no
 		// flight, so there is no path to draw: `hand` there is the Moon's own
 		// state with no v∞, and propagating it would draw a plausible-looking
-		// arc that is just the Moon coasting on around the Sun. The readout
-		// above says why instead.
+		// arc that is just the Moon coasting on around the Sun.
 		if (!leg.ok || noFlight) {
 			trajLeg = null; trajSegs = []; trajTotalT = 0; trajSampleCount = 0; trajSamples = [];   // marker + rings hide until it recovers
 			clearApproachMarks();

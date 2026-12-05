@@ -800,6 +800,9 @@ body {
 	margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line2);
 	font-size: 12px; color: var(--bright);
 }
+/* The Ephemeris waypoint card's head tops the card itself, so it takes no
+   rule or spacing above it. */
+.mp-eph-waypoints .mp-wp-head { margin-top: 0; padding-top: 0; border-top: none; }
 .mp-btn {
 	background: #1c2540; border: 1px solid #31406a; color: #aecdf3;
 	border-radius: 7px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer;
