@@ -204,8 +204,8 @@
  *             for a range that depends on the body or on another control
  *             (the equatorial elevator's release altitude, up to its
  *             counterweight). A "nudge" holds its drag inside them.
- *   holdTyped optional, on a "nudge": a typed value is held inside min and
- *             max too, rather than left for a diagnostic to refuse.
+ *   holdTyped optional, on a "slider" or "nudge": a typed value is held inside
+ *             min and max too.
  *   roles     which roles show this control, e.g. ["release"]. Default both.
  *   labelFor  per-role label override, e.g. { catch: "catch altitude" }.
  *   showWhen  optional fn(params) -> bool: the control shows only while it

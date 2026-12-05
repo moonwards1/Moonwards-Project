@@ -281,7 +281,7 @@ export var PHOBOS_SKYHOOK = {
 		  min: LIMITS.topMin / 1e3, max: LIMITS.topMax / 1e3 },
 		{ name: "relAlt", label: "release altitude", unit: "km", scale: 1e3, kind: "slider",
 		  min: Math.ceil(LIMITS.topMin / 1e6) * 1e3, max: function (p) { return p.topAlt / 1e3; },
-		  step: 10, spinStep: 100, roles: ["release"] },
+		  step: 10, spinStep: 100, roles: ["release"], holdTyped: true },
 		{ name: "releaseHours", label: "release time", unit: "h", kind: "slider",
 		  min: -HALF_ORBIT_H, max: HALF_ORBIT_H, step: 0.01, spinStep: 0.1, decimals: 2, roles: ["release"] }
 	],

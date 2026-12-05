@@ -605,6 +605,8 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 				var v = parseFloat(num.value);
 				if (!isFinite(v)) { return; }
 				slider.value = v;
+				// holdTyped: the range control has held it inside min and max.
+				if (p.holdTyped) { v = parseFloat(slider.value); num.value = v; }
 				setParam(p.name, paramFromDisplay(p, v, fullParams()));
 			});
 

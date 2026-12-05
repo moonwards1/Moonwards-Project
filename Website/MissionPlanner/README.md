@@ -580,8 +580,8 @@ never when it started.
   tooltip; several matches open a menu. **export** sends them to the live
   workbench, unsaved there until Save design; with no matching installation
   in the saved design it asks first whether to add one. What crosses
-  (`core/workbench-import.js`): a skyhook's balance point and its orbit plane, on a release or a catch (a release also takes the top: its release altitude starts halfway from the balance point to the top and is held at or below the top; the top is not exported) (the workbench's Sun-synchronous tick, or its tilt to the
-  equator: 0° is equatorial, any other a tilted plane); the Phobos skyhook's foot and top; an L1/L2 elevator's
+  (`core/workbench-import.js`): a skyhook's balance point and its orbit plane, on a release or a catch (an import also takes the top, which is not exported: the release or catch altitude starts halfway from the balance point to the top and is held at or below the top) (the workbench's Sun-synchronous tick, or its tilt to the
+  equator: 0° is equatorial, any other a tilted plane); the Phobos skyhook's foot and top (a release then starts halfway from Phobos to the top); an L1/L2 elevator's
   counterweight; the Mars elevator's anchor latitude, cable, safety factor,
   counterweight, its mass and the cargo flow; a standard elevator's
   counterweight. Release and catch altitudes, phases and times are the

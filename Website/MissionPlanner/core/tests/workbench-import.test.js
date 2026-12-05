@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { workbenchLink } from "../workbench-import.js";
+import { moonSkyhookLimits } from "../../../Shared/moon-skyhook.js";
 import { readWorkbenchDesign, importOffers, fieldsFrom } from "../../../Shared/workbench-link.js";
 
 function saved(bodies) { return JSON.stringify({ kind: "moonwards-design", version: 1, name: "t", bodies: bodies }); }
@@ -20,11 +21,11 @@ test("only the platforms the workbench has a calculator for link", function () {
 	assert.equal(workbenchLink("moon-platform", "release"), null);
 });
 
-test("skyhook: a release takes the BP and top, and starts halfway up the upper tether; a catch takes the BP", function () {
+test("skyhook: a release and a catch take the BP and top, and start halfway up the upper tether", function () {
 	var L = workbenchLink("skyhook", "release"), c = offer(L, "Earth", HOOK, ["skyhook", "hanging"]);
 	assert.deepEqual(L.toParams(c.values), { comAlt: 2000e3, topAlt: 3000e3, relAlt: 2500e3, orbitPlane: "equatorial" });
 	var catchL = workbenchLink("skyhook", "catch");
-	assert.deepEqual(catchL.toParams(offer(catchL, "Earth", HOOK, ["skyhook", "hanging"]).values), { comAlt: 2000e3, orbitPlane: "equatorial" });
+	assert.deepEqual(catchL.toParams(offer(catchL, "Earth", HOOK, ["skyhook", "hanging"]).values), { comAlt: 2000e3, topAlt: 3000e3, relAlt: 2500e3, orbitPlane: "equatorial" });
 });
 
 test("skyhook: no top above the BP clears the ceiling and leaves the release altitude alone", function () {
@@ -42,7 +43,7 @@ test("skyhook: Sun-synchronous crosses; any other tilt crosses as a tilted plane
 	assert.match(tilted.detail, /tilt 25\.19°/);
 	var catchL = workbenchLink("skyhook", "catch");
 	assert.deepEqual(catchL.toParams(offer(catchL, "Mars", Object.assign({}, HOOK, { "np/Tilt to the equator": "40" }), ["skyhook", "hanging"]).values),
-		{ comAlt: 2000e3, orbitPlane: "tilted", tiltDeg: 40 }, "a catch takes the plane too");
+		{ comAlt: 2000e3, topAlt: 3000e3, relAlt: 2500e3, orbitPlane: "tilted", tiltDeg: 40 }, "a catch takes the plane too");
 });
 
 test("skyhook export: the plane as the workbench's tick and tilt", function () {
@@ -53,6 +54,12 @@ test("skyhook export: the plane as the workbench's tick and tilt", function () {
 	assert.deepEqual(L.toValues({ comAlt: 1500e3, orbitPlane: "tilted", tiltDeg: 40 }), { comAlt: 1500e3, sunSync: false, tilt: 40 });
 	assert.deepEqual(fieldsFrom(L.kind, L.toValues({ comAlt: 1500e3, orbitPlane: "tilted", tiltDeg: 40 }), "Mars", L.uses),
 		{ "geo/Centre of mass altitude": "1500", "np/Sun-synchronous": "0", "np/Tilt to the equator": "40", "np/Ecliptic alignment": "0" });
+});
+
+test("Phobos skyhook: a release starts halfway from Phobos to the top; a catch has no altitude to set", function () {
+	var top = 9200e3, mid = (moonSkyhookLimits("Phobos").centre + top) / 2;
+	assert.deepEqual(workbenchLink("phobos-skyhook", "release").toParams({ footAlt: 260e3, topAlt: top }), { footAlt: 260e3, topAlt: top, relAlt: mid });
+	assert.deepEqual(workbenchLink("phobos-skyhook", "catch").toParams({ footAlt: 260e3, topAlt: top }), { footAlt: 260e3, topAlt: top });
 });
 
 test("Phobos skyhook and the elevators carry their design params only", function () {
