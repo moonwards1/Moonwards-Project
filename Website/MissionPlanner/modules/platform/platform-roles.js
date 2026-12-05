@@ -239,15 +239,16 @@ export function makeCarrier(spec, opts) {
 		// dropdown offers nothing beside it.
 		alone: !!spec.alone,
 
-		// What a shifted duplicate counts its gap in (the spec's release.period):
-		// { seconds, noun } — one hour, noun "hour", for hardware with no
-		// cadence — or null when the params don't compute a period.
+		// How long this hardware takes for the same release to come round
+		// again (the spec's release.period): { seconds, noun } — one hour,
+		// noun "hour", for hardware with no cadence — or null when the params
+		// don't compute a period.
 		releaseCadence: function (params) {
 			return cadenceOf(spec.release, resolvePlatformParams(spec, params), "orbit");
 		},
 
-		// Params holding an absolute date, moved with the release by a shifted
-		// duplicate (the spec's release.datedParams).
+		// Params holding an absolute date rather than a setting (the spec's
+		// release.datedParams).
 		datedParams: (spec.release.datedParams || []).slice()
 	};
 	if (!isBaseOnly && rides === "*") { desc.inputOptional = true; }

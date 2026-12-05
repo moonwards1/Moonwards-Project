@@ -1,0 +1,67 @@
+/*
+ * core/ephemeris-store.js — what the Ephemeris tab keeps across a reload
+ * (pure, no DOM; ephemeris-view.js does the localStorage reads and writes).
+ *
+ * The tab is a scratchpad, not a mission, so what is kept is its own state as
+ * the user left it, never a World:
+ *
+ *   { v, origin, destination, jd, burn, waypoints, marker, pov, window }
+ *
+ *   jd         the date bar's date
+ *   burn       the departure card { pro, rad, nrm } (m/s)
+ *   waypoints  [{ days, burn, snap, snapOffset }] — snap requests are kept
+ *              as requests, resolved again on load
+ *   marker     null, or { f0, angle, mode, dvBudget, holdMode, targetArrJd,
+ *              baseBurn } — Target's held arrival and the manual burn it
+ *              restores on leaving Target
+ *   pov        null | "origin" | "dest"
+ *   window     the Flight window: { open, slots } (core/flight-window.js)
+ *
+ * Anything malformed reads as null (start fresh) or is dropped field by field.
+ */
+
+import { readSlots } from "./flight-window.js";
+
+export var EPHEMERIS_KEY = "mp-ephemeris-v1";
+export var EPHEMERIS_VERSION = 1;
+
+function num(x) { return typeof x === "number" && isFinite(x); }
+function vec(b) {
+	b = b || {};
+	return { pro: num(b.pro) ? b.pro : 0, rad: num(b.rad) ? b.rad : 0, nrm: num(b.nrm) ? b.nrm : 0 };
+}
+
+function readMarker(m) {
+	if (!m || typeof m !== "object" || !num(m.f0)) { return null; }
+	var target = m.mode === "target" && num(m.targetArrJd);
+	return {
+		f0: Math.max(0, Math.min(1, m.f0)),
+		angle: num(m.angle) ? m.angle : 0,
+		mode: target ? "target" : "free",
+		dvBudget: num(m.dvBudget) ? m.dvBudget : 10000,
+		holdMode: m.holdMode === "tof" ? "tof" : "deg",
+		targetArrJd: target ? m.targetArrJd : null,
+		baseBurn: target && m.baseBurn ? vec(m.baseBurn) : null
+	};
+}
+
+// A stored snapshot, normalized, or null to start fresh.
+export function readEphemeris(s) {
+	if (!s || typeof s !== "object" || s.v !== EPHEMERIS_VERSION) { return null; }
+	if (typeof s.origin !== "string" || !s.origin || !num(s.jd)) { return null; }
+	return {
+		origin: s.origin,
+		destination: typeof s.destination === "string" ? s.destination : "",
+		jd: s.jd,
+		burn: vec(s.burn),
+		waypoints: (Array.isArray(s.waypoints) ? s.waypoints : []).filter(function (w) {
+			return w && num(w.days);
+		}).map(function (w) {
+			return { days: w.days, burn: vec(w.burn), snap: typeof w.snap === "string" ? w.snap : null,
+			         snapOffset: num(w.snapOffset) ? w.snapOffset : 0 };
+		}),
+		marker: readMarker(s.marker),
+		pov: s.pov === "origin" || s.pov === "dest" ? s.pov : null,
+		window: { open: !!(s.window && s.window.open), slots: readSlots(s.window && s.window.slots) }
+	};
+}

@@ -116,6 +116,16 @@
  * serialized World to planner.js's onStartMission, which registers it as a new
  * mission tab and switches to it.
  *
+ * "FLIGHT WINDOW…" on the marker card opens the Flight window
+ * (ui/flight-window.js), a second floating card that records up to three
+ * setups — points 1, 2 and 3 of a launch window — each exactly what Start
+ * Mission Plan would send at that moment, and opens them together as a flight
+ * group (planner.js's onStartGroup).
+ *
+ * THE TAB SURVIVES A RELOAD: its state and the Flight window's points are
+ * saved to localStorage (core/ephemeris-store.js) a moment after each change
+ * and at pagehide, and put back at start-up (restoreSaved).
+ *
  * "PASTE MISSION LINK…" decodes a shared link
  * (ui/share-link.js parses URL/fragment/blob) and loads the plan's
  * origin/burn/waypoints/destination back into THIS tab's own scratchpad state
@@ -147,7 +157,7 @@ import { systems } from "../Shared/orbit.js";
 import { OrbitalMath } from "../Shared/math-utils.js";
 import { updateCamera, bindCameraControls, raycastPickPoint } from "../Shared/sim/camera-controller.js";
 import { createDateBar } from "../Shared/sim/date-bar.js";
-import { dateYM } from "../Shared/date-format.js";
+import { dateYM, dateYMDHM } from "../Shared/date-format.js";
 import {
 	updateLabels as brUpdateLabels, updateScales as brUpdateScales, worldSizeAtPointForPx, pickBodyName,
 	soiRadiusAU, projectedRadiusPx
@@ -195,6 +205,9 @@ import { equatorNormal, arrivalMark } from "./modules/arrival-approach.js";
 import { createPovScenes, drawPov as drawPovScene, setPovChevron, scalePovOverlays } from "./ephemeris-pov.js";
 import { createEphemerisGuide, setAttention } from "./ui/ephemeris-guide.js";
 import { makeScreenLine } from "../Shared/sim/screen-line.js";
+import { buildFlightWindow } from "./ui/flight-window.js";
+import { emptySlots } from "./core/flight-window.js";
+import { readEphemeris, EPHEMERIS_KEY, EPHEMERIS_VERSION } from "./core/ephemeris-store.js";
 
 var O = OrbitalMath;
 var SUN = systems.get("Sun");
@@ -257,7 +270,12 @@ function isoDay(jd) {
 //                          plan a pasted link carries when the mission has
 //                          been updated since it was adopted
 //    hasMissionTab(missionId) — is that mission tab open in this window?
+//    onStartGroup(entries, title) — open a flight group from the Flight
+//                          window: entries [{ slot, worldData }] in slot
+//                          order; returns { ok } or { ok: false, reason }
 //  }
+//  The tab's own state, the Flight window's points included, is kept in
+//  localStorage across reloads (core/ephemeris-store.js; saveSoon below).
 //  "Paste mission link…" loads a link's plan into this tab's own scratchpad
 //  (loadPlanParamsIntoState). A link from a mission still open in this window
 //  stops there; otherwise a later commit opens as its own mission tab through
@@ -1888,6 +1906,15 @@ export function createEphemerisView(opts) {
 			}
 		});
 		mk.el.appendChild(mk.pasteBtn);
+
+		// "Flight window…": opens the Flight window card (see its block below).
+		mk.windowBtn = document.createElement("button");
+		mk.windowBtn.type = "button";
+		mk.windowBtn.className = "mp-btn mp-ghost mp-fw-open";
+		mk.windowBtn.textContent = "Flight window…";
+		mk.windowBtn.title = "Record setups as points of a launch window, and open them together as a flight group.";
+		mk.windowBtn.addEventListener("click", function () { if (flightWindow) { flightWindow.open(); } });
+		mk.el.appendChild(mk.windowBtn);
 	}
 
 	// Everything core/adopt.js's spec wants, read off the CURRENT authored
@@ -1943,6 +1970,61 @@ export function createEphemerisView(opts) {
 					: undefined
 			}
 		};
+	}
+
+	// ---- the Flight window (ui/flight-window.js) -----------------------------
+	// Its points are recorded from buildadoptSpec, so a point holds exactly
+	// what Start Mission Plan would send, and is refused for the same reason
+	// Start would be. Built at start-up (below), once the marker card exists.
+	var flightWindow = null;
+
+	function recordPoint() {
+		var f = buildadoptSpec();
+		if (!f.ok) {
+			return { ok: false, reason: "Can't record this setup: " +
+				(mk && mk.startBtn && mk.startBtn.disabled && mk.startNote.textContent ? mk.startNote.textContent : f.reason) };
+		}
+		var sp = f.spec;
+		var ref = Frames.bodyHelioState(Frames.escapeReferenceFor(sp.origin), sp.jd);
+		return { ok: true, record: {
+			world: adoptMissionWorld(sp),
+			origin: sp.origin,
+			destination: sp.destination,
+			jd: dateState.jd,
+			arrivalJd: sp.arrivalJd,
+			vInfOut: O.vMag(O.vSub(sp.handoff.v, ref.v)),
+			vInfIn: sp.arrivalVInf
+		} };
+	}
+
+	function loadPoint(k, rec) {
+		confirmDialog({
+			title: "Load point " + k + " into the Ephemeris tab?",
+			message: "This replaces what is set up here now. The point itself is kept.",
+			okLabel: "Load point " + k
+		}).then(function (ok) {
+			if (!ok) { return; }
+			var res = deserializeWorld(structuredClone(rec.world));
+			if (res.ok) { loadadoptedPlanIntoState(res.world); }
+		});
+	}
+
+	function createGroup(slotList, slots) {
+		var first = slots[slotList[0]];
+		var title0 = defaultMissionTitle(first.origin, first.destination, first.jd);
+		openDialog({
+			title: "Name this flight group",
+			value: title0,
+			okLabel: "Create " + slotList.length + " mission tabs",
+			onOk: function (name) {
+				var title = (name || "").trim() || title0;
+				var r = opts.onStartGroup(slotList.map(function (k) {
+					return { slot: k, worldData: structuredClone(slots[k].world) };
+				}), title);
+				if (r && r.ok) { flightWindow.setSlots(emptySlots()); }
+				return r;
+			}
+		});
 	}
 
 	// The inverse of buildadoptSpec/core/adopt.js: reconstructs this tab's
@@ -2354,6 +2436,7 @@ export function createEphemerisView(opts) {
 	// permanent home of Start/Paste — but collapses to its empty state
 	// (.mp-empty hides the marker controls and shows the hint).
 	function updateMarker() {
+		saveSoon();
 		if (!state.marker) {
 			if (markerSprite) { markerSprite.visible = false; }
 			if (destSprite) { destSprite.visible = false; }
@@ -3392,9 +3475,90 @@ export function createEphemerisView(opts) {
 		}
 	});
 
+	// ---- kept across a reload (core/ephemeris-store.js) ------------------------
+	// Saved a moment after anything changes (every change ends in
+	// updateMarker) and at pagehide; nothing is saved until start-up has put
+	// the saved state back.
+	var restoring = true, saveTimer = null;
+	function snapshotNow() {
+		var m = state.marker;
+		return {
+			v: EPHEMERIS_VERSION,
+			origin: state.origin,
+			destination: state.leg.destination,
+			jd: dateState.jd,
+			burn: { pro: state.leg.burn.pro || 0, rad: state.leg.burn.rad || 0, nrm: state.leg.burn.nrm || 0 },
+			waypoints: state.leg.waypoints.map(function (w) {
+				return { days: w.days, burn: { pro: w.burn.pro || 0, rad: w.burn.rad || 0, nrm: w.burn.nrm || 0 },
+				         snap: w.snap || null, snapOffset: w.snapOffset || 0 };
+			}),
+			marker: m ? { f0: m.f0, angle: m.angle, mode: m.mode, dvBudget: m.dvBudget, holdMode: m.holdMode,
+			              targetArrJd: m.targetArrJd, baseBurn: m._baseBurn || null } : null,
+			pov: state.pov,
+			window: flightWindow ? { open: flightWindow.isOpen(), slots: flightWindow.slots() } : null
+		};
+	}
+	function saveNow() {
+		if (restoring) { return; }
+		clearTimeout(saveTimer); saveTimer = null;
+		try { localStorage.setItem(EPHEMERIS_KEY, JSON.stringify(snapshotNow())); } catch (_) { /* full or blocked: not kept */ }
+	}
+	function saveSoon() {
+		if (restoring || saveTimer) { return; }
+		saveTimer = setTimeout(saveNow, 400);
+	}
+	function loadSaved() {
+		try { return readEphemeris(JSON.parse(localStorage.getItem(EPHEMERIS_KEY))); } catch (_) { return null; }
+	}
+	// Puts a saved state back, through the same controls a user would move.
+	function restoreSaved(s) {
+		if (ORIGIN_BODIES.indexOf(s.origin) >= 0) { state.origin = s.origin; }
+		originSel.value = state.origin;
+		legStart = null;
+		state.leg.destination = s.destination;
+		rebuildDestinationOptions();
+		destSel.value = state.leg.destination;
+		state.leg.burn.pro = s.burn.pro; state.leg.burn.rad = s.burn.rad; state.leg.burn.nrm = s.burn.nrm;
+		state.leg.waypoints = s.waypoints.slice(0, MAX_WAYPOINTS);
+		rebuildWaypointRows();
+		dateBar.setJd(s.jd);
+		frame.place(dateState.jd);
+		refresh();
+		if (s.marker && trajTotalT > 0) {
+			var m = { f0: s.marker.f0, angle: s.marker.angle, mode: "free",
+			          dvBudget: s.marker.dvBudget, holdMode: s.marker.holdMode };
+			if (s.marker.mode === "target") {
+				m.mode = "target";
+				m.targetArrJd = s.marker.targetArrJd;
+				m._baseBurn = s.marker.baseBurn;
+				m._released = false;
+				m._scrubbed = true;   // the marker stays where it was left
+			}
+			state.marker = m;
+			updateModeButtons();
+			refresh();
+		}
+		if (s.pov) { setPov(s.pov); }
+	}
+	window.addEventListener("pagehide", saveNow);
+
+	var saved = loadSaved();
+	flightWindow = buildFlightWindow({
+		hostEl: markerHost,
+		slots: saved ? saved.window.slots : emptySlots(),
+		open: saved ? saved.window.open : false,
+		fmtDate: dateYMDHM,
+		onRecord: recordPoint,
+		onLoad: loadPoint,
+		onCreate: createGroup,
+		onChange: saveSoon
+	});
+
 	dateBar.setBaseDays(0);
 	frame.place(dateState.jd);
 	refresh();
+	if (saved) { restoreSaved(saved); }
+	restoring = false;
 
 	return { show: show, hide: hide, render: render, resize: resize };
 }

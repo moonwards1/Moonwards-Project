@@ -298,11 +298,9 @@ body {
 .mp-compare-table th.mp-compare-pick:hover { text-decoration: underline; }
 .mp-compare-table td.mp-compare-section { text-align: left; padding-top: 6px; }
 .mp-compare-table td.mp-compare-unit { text-align: left; color: #4c5568; }
-.mp-compare-seed { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
-.mp-compare-seed .mp-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-/* A flight group's tab: the other flights as offset buttons beside the
-   original's name; the flight shown is marked (its button, or the name). */
+/* A flight group's tab: the group's title, then a button per point (1, 2, 3);
+   the flight shown has its button marked. */
 .mp-tab[hidden] { display: none; }
 .mp-tab-flights { display: flex; gap: 4px; }
 .mp-tab-flights:empty { display: none; }
@@ -312,7 +310,6 @@ body {
 }
 .mp-tab-flight:hover { color: var(--bright); border-color: var(--acc); }
 .mp-tab-flight.mp-tab-shown { color: var(--bright); border-color: var(--acc); background: rgba(120, 160, 255, 0.18); }
-.mp-tab-name.mp-tab-shown { color: var(--acc); }
 
 
 /* ---------- phase sliders (ui/phase-slider.js) ---------- */
@@ -728,12 +725,6 @@ body {
    the way .mp-inrow's space-between layout would push them. */
 .mp-wp-at-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
 .mp-wp-at-row label { color: var(--dim); }
-/* The Duplicate dialog's "Shifted in time" field (ui/duplicate-dialog.js):
-   count and unit kept together on the right, the gap in hours/days on its
-   own line beneath. */
-.mp-shift-ctl { display: flex; align-items: center; gap: 6px; }
-.mp-inrow input.mp-shift-n { width: 56px; }
-.mp-shift-line { margin-top: 2px; }
 .mp-wp-at-row input[type=number] {
 	background: #0f1424; border: 1px solid var(--line2); color: var(--text);
 	border-radius: 6px; padding: 4px 7px; font: inherit; font-size: 12.5px;
@@ -969,12 +960,44 @@ body {
 #mp-marker-card.mp-empty .mp-marker-budget { display: none; }
 #mp-marker-card:not(.mp-empty) .mp-marker-hint { display: none; }
 .mp-paste-btn { display: block; width: 100%; margin-top: 9px; }
+.mp-fw-open { display: block; width: 100%; margin-top: 6px; }
+
+/* ---------- Ephemeris tab: Flight window card (ui/flight-window.js) ----------
+   A second floating card in the marker card's overlay (.mp-eph-marker), dragged
+   by its title bar like the marker card, starting at the pane's top right. One
+   row per point: its number, its date with v∞ out → in beneath, then Use this
+   setup / Load / ×. */
+.mp-eph-marker .mp-card.mp-flight-window { left: auto; right: 12px; width: 330px; }
+.mp-flight-window[hidden] { display: none; }
+.mp-fw-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.mp-fw-title { font-size: 17px; letter-spacing: 1px; color: var(--bright); }
+.mp-fw-x {
+	padding: 1px 8px; font-size: 13px; border-radius: 4px; color: var(--dim);
+	background: #141a28; border: 1px solid var(--line2); cursor: pointer;
+}
+.mp-fw-x:hover { color: var(--bright); border-color: var(--acc); }
+.mp-eph-marker .mp-card .mp-muted.mp-fw-lead { margin: 0 0 8px; }
+.mp-fw-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line2); }
+.mp-fw-num {
+	flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line2);
+	display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--dim);
+}
+.mp-fw-info { flex: 1; min-width: 0; font-size: 12px; color: var(--dim); white-space: nowrap; }
+.mp-fw-info.mp-fw-set { color: var(--bright); }
+.mp-fw-sub { display: block; font-size: 10.5px; color: var(--dim); }
+.mp-fw-acts { flex: none; display: flex; gap: 4px; }
+.mp-fw-acts .mp-btn { padding: 3px 7px; font-size: 11px; }
+.mp-fw-acts .mp-btn:disabled { opacity: 0.35; cursor: default; }
+.mp-flight-window .mp-btn.mp-fw-create { display: block; width: 100%; margin-top: 8px; }
+.mp-flight-window .mp-btn.mp-fw-create:disabled { opacity: 0.4; cursor: not-allowed; }
+.mp-eph-marker .mp-card .mp-muted.mp-fw-note { margin-top: 6px; }
+.mp-fw-note[hidden] { display: none; }
 
 /* ---------- modal dialogs ----------
-   Class names are mp- prefixed and mapped onto the shell's palette vars. Three
-   instances share this chrome, each appended to <body>: name-your-mission +
-   paste-a-link (ephemeris-view.js), the yes/no question
-   (ui/confirm-dialog.js), and the Duplicate dialog (ui/duplicate-dialog.js). */
+   Class names are mp- prefixed and mapped onto the shell's palette vars. Two
+   instances share this chrome, each appended to <body>: the text dialog for
+   naming a mission or group and pasting a link (ephemeris-view.js), and the
+   yes/no question (ui/confirm-dialog.js). */
 .mp-dialog-wrap {
 	position: fixed; inset: 0; background: rgba(5, 8, 14, 0.6);
 	display: none; align-items: center; justify-content: center; z-index: 20;
@@ -1003,21 +1026,6 @@ body {
 /* A destructive OK: the same red as the tab's close cross. */
 .mp-dialog-btnrow .mp-btn.mp-danger { background: #4a2420; border-color: #6b3226; color: #f3c0b8; }
 .mp-dialog-btnrow .mp-btn.mp-danger:hover:not(:disabled) { background: #5e2c26; }
-
-/* The Duplicate dialog (ui/duplicate-dialog.js): two stacked choices, the
-   second folding open a "Shifted in time" submenu with the gap field. */
-.mp-dup-dialog { width: 380px; }
-.mp-dialog .mp-btn.mp-dup-choice {
-	display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 8px 10px;
-}
-.mp-dup-choice-name { display: block; color: var(--bright); font-size: 13px; }
-.mp-dup-choice-sub { display: block; color: var(--dim); font-size: 11.5px; line-height: 1.35; margin-top: 2px; }
-.mp-dup-chev { display: inline-block; width: 1em; color: var(--dim); }
-.mp-dup-sub-toggle.mp-on { border-color: var(--acc); }
-.mp-dup-sub { margin: -4px 0 12px; padding: 10px 10px 8px; border: 1px solid var(--line2); border-top: none; border-radius: 0 0 6px 6px; }
-.mp-dup-sub[hidden], .mp-dup-sub .mp-inrow[hidden] { display: none; }
-.mp-dup-sub .mp-shift-line { margin: 4px 0 8px; font-size: 11.5px; }
-.mp-dialog .mp-dup-sub .mp-btn.mp-dup-go { display: block; width: 100%; margin-top: 0; }
 
 /* ---------- "Moon phase at launch" widget (Ephemeris tab) ----------
    Phase glyph left, two tan-outlined pill bars right (teal fill) — the Moon's

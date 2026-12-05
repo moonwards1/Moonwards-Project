@@ -18,7 +18,9 @@
  *   - the tab bar: the Ephemeris tab (its own view, ephemeris-view.js's
  *     createEphemerisView()) + one tab per mission, active highlight,
  *     confirm-then-dispose close, a duplicate button and the example-
- *     mission dropdown (presets/examples-catalog.js),
+ *     mission dropdown (presets/examples-catalog.js), and flight groups
+ *     (core/flight-group.js) — the missions the Ephemeris tab's Flight
+ *     window opens together, shown as one tab with a button per point,
  *   - the render loop, which drives whichever tab is currently active.
  *
  * Layout/camera view state ("workspace") lives in the views and
@@ -36,10 +38,8 @@ import { EXAMPLE_SECTIONS, EXAMPLE_MISSIONS } from "./presets/examples-catalog.j
 import { decodeFragmentAny } from "../Shared/exchange.js";
 import { unpackMissionLink } from "./ui/share-link.js";
 import { confirmDialog } from "./ui/confirm-dialog.js";
-import { duplicateDialog } from "./ui/duplicate-dialog.js";
 import { readHistory, readSets } from "./core/revisions.js";
-import { readGroup, membersOf, joinShifted, loneMembers, seedTargets, anchorOf, offsetFromAnchor, offsetLabel }
-	from "./core/flight-group.js";
+import { readGroup, membersOf, newGroup, loneMembers, anchorOf } from "./core/flight-group.js";
 import { createMissionView, deleteWorkspaceSlot } from "./mission-view.js";
 import { createEphemerisView } from "./ephemeris-view.js";
 import { initLore } from "../Shared/lore.js";
@@ -248,34 +248,17 @@ function titleFor(missionId) {
 // The one place a mission view is built (initial load, E2 spawn, paste
 // import). getTitle looks the title up live so the share link always
 // carries the current name.
-function makeMissionView(world, missionId, defaultMainId, plan, report, retargetOnOpen) {
+function makeMissionView(world, missionId, defaultMainId, plan, report) {
 	return createMissionView({
 		world: world,
 		plan: plan || null,
 		report: report || null,
-		retargetOnOpen: !!retargetOnOpen,
 		onPlanRecorded: saveMissionsStore,
 		onRestore: function (worldData, reportLines) {
 			restoreMission(missionId, worldData, reportLines);
 		},
-		// "Duplicate shifted" (core/flight-shift.js): the same flight released
-		// later. Its plan is a different commitment: the copy's view re-solves
-		// the departure requirement for the destination at the new date
-		// (retargetOnOpen) and starts its own plan history from that, rather
-		// than inheriting this mission's. It joins this mission's flight
-		// group, which forms here if there is none yet.
-		onDuplicateShifted: function (worldData, title, shift) {
-			var res = deserializeWorld(worldData);
-			if (!res.ok) { return; }
-			var src = missions.find(function (m) { return m.id === missionId; });
-			var j = src ? joinShifted(missions, missionId, shift.n, shift.noun) : { copy: null };
-			if (src) { src.group = j.source; }
-			spawnMissionTab(res.world, nextUniqueTitle(title), null, null, j.copy, true);
-			refreshGroups();
-		},
 		flightGroup: function () { return flightGroupFor(missionId); },
 		onSelectFlight: function (id) { selectTab(id); },
-		onSeedFlights: function () { seedFlights(missionId); },
 		registry: registry,
 		renderer: renderer,
 		container: viewsEl,
@@ -313,53 +296,48 @@ function rebuildMission(entry, world, reportLines) {
 	if (wasActive) { entry.view.show(); }
 }
 
-// ---- flight groups (core/flight-group.js): missions that are the same
-// flight released whole periods apart, compared side by side --------------
+// ---- flight groups (core/flight-group.js): one flight set up at points 1,
+// 2 and 3 of a launch window in the Ephemeris tab's Flight window, opened
+// together and compared side by side ---------------------------------------
 
-// What a member's Compare flights popup shows: every member in release
-// order, with its live figures. null outside a group.
+// What a member's Compare flights popup shows: every member in slot order,
+// with its live figures. null outside a group.
 function flightGroupFor(missionId) {
 	var e = missions.find(function (m) { return m.id === missionId; });
 	if (!e || !e.group) { return null; }
 	var ms = membersOf(missions, e.group.id);
 	if (ms.length < 2) { return null; }
 	return {
-		noun: e.group.noun,
 		members: ms.map(function (m) {
-			var dn = offsetFromAnchor(missions, m);
-			return { id: m.id, dn: dn, label: offsetLabel(dn), title: m.title,
+			return { id: m.id, label: String(m.group.slot), title: m.title,
 			         self: m.id === missionId, figures: m.view.compareFigures() };
 		})
 	};
 }
-
-// A flight's name in its group: its offset from the group's tab.
-function flightLabel(m) { return offsetLabel(offsetFromAnchor(missions, m)); }
 
 // The mission whose tab shows `m`: its group's anchor, or itself.
 function tabHolder(m) {
 	return m.group ? (anchorOf(missions, m.group.id) || m) : m;
 }
 
-// The tab bar's grouped state: a group's members other than its anchor have
-// no tab of their own; they are offset buttons on the anchor's tab, which is
-// highlighted while any of them is shown, with the shown one's button (or the
-// anchor's own name) marked.
+// The tab bar's grouped state: a group has one tab, its anchor's, showing the
+// group's title and a button per member labelled with its slot; the tab is
+// highlighted while any member is shown, with the shown one's button marked.
+// The other members have no tab of their own.
 function paintTabs() {
 	missions.forEach(function (m) {
 		var holder = tabHolder(m);
 		m.tabEl.hidden = holder !== m;
 		m.flightsEl.innerHTML = "";
+		m.labelEl.textContent = holder === m && m.group ? m.group.title : m.title;
 		var shown = missions.find(function (x) { return x.id === activeTabId; });
 		var showingThis = !!shown && tabHolder(shown) === m;
 		m.tabEl.classList.toggle("active", showingThis);
-		m.labelEl.classList.toggle("mp-tab-shown", showingThis && !!m.group && shown === m);
 		if (holder !== m || !m.group) { return; }
 		membersOf(missions, m.group.id).forEach(function (f) {
-			if (f === m) { return; }
 			var b = document.createElement("span");
 			b.className = "mp-tab-flight" + (f.id === activeTabId ? " mp-tab-shown" : "");
-			b.textContent = flightLabel(f);
+			b.textContent = String(f.group.slot);
 			b.title = f.title;
 			b.addEventListener("click", function (e) { e.stopPropagation(); selectTab(f.id); });
 			m.flightsEl.appendChild(b);
@@ -378,47 +356,14 @@ function refreshGroups() {
 	saveMissionsStore();
 }
 
-// Seeds the group from one flight: every other member is rebuilt as this
-// flight shifted by its own offset from it, counted in this flight's
-// departure carrier's period now. Asks first, since it replaces their
-// settings; their tabs, titles, plan histories and report lines stay, so an
-// Update row in a seeded flight's Mission data still restores what it was.
-async function seedFlights(missionId) {
-	var src = missions.find(function (m) { return m.id === missionId; });
-	if (!src || !src.group) { return; }
-	var targets = seedTargets(missions, missionId);
-	var cad = src.view.releaseCadence();
-	if (!targets.length || !cad || cad.noun !== src.group.noun) { return; }
-	var names = targets.map(function (t) {
-		return "Flight " + flightLabel(missions.find(function (m) { return m.id === t.id; }));
-	});
-	var srcName = "Flight " + flightLabel(src);
-	var ok = await confirmDialog({
-		title: "Seed " + names.join(", ") + " from " + srcName + "?",
-		message: (names.length > 1 ? "Each" : names[0]) + " becomes " + srcName +
-			" released its own gap earlier or later: every technology setting, waypoint and the plan" +
-			" are copied, and only the dates move. Current settings are replaced; this session's" +
-			" Update rows in Mission data can still restore earlier ones.",
-		okLabel: "Seed flights"
-	});
-	if (!ok) { return; }
-	targets.forEach(function (t) {
-		var e = missions.find(function (m) { return m.id === t.id; });
-		var data = e ? src.view.shiftedWorldBy(t.dn) : null;
-		var res = data ? deserializeWorld(data) : { ok: false };
-		if (res.ok) { rebuildMission(e, res.world, e.view.reportLines()); }
-	});
-	refreshGroups();
-}
-
 // Register a freshly built World as a new mission tab and switch to it — the
 // shared back half of every way a mission tab comes into being ("Start Mission
-// Plan" on the Ephemeris tab's marker card, the duplicate button, the
+// Plan" and the Flight window on the Ephemeris tab, the duplicate button, the
 // example-mission dropdown). defaultMainId picks the pane/phase the tab opens
 // on; `group` its place in a flight group, if any.
-function spawnMissionTab(world, title, defaultMainId, plan, group, retargetOnOpen) {
+function spawnMissionTab(world, title, defaultMainId, plan, group) {
 	var id = nextMissionId(missions);
-	addMissionTab(makeMissionView(world, id, defaultMainId, plan, null, retargetOnOpen), title, group);
+	addMissionTab(makeMissionView(world, id, defaultMainId, plan), title, group);
 	selectTab(id);
 	saveMissionsStore();   // capture the new activeId, not just the new mission
 	return id;
@@ -450,6 +395,25 @@ var ephView = createEphemerisView({
 	// window's id and a live tab needs no second tab.
 	hasMissionTab: function (missionId) {
 		return missions.some(function (m) { return m.id === missionId; });
+	},
+
+	// The Flight window's "Create flight group…": one mission tab per point,
+	// in slot order, as one flight group titled `title`. Each mission is
+	// titled "<title> <slot>". Opens on point 1.
+	onStartGroup: function (entries, title) {
+		var worlds = [];
+		for (var i = 0; i < entries.length; i++) {
+			var res = deserializeWorld(entries[i].worldData);
+			if (!res.ok) { return { ok: false, reason: "Point " + entries[i].slot + ": " + res.reason }; }
+			worlds.push(res.world);
+		}
+		var recs = newGroup(missions, entries.map(function (e) { return e.slot; }), title);
+		var ids = entries.map(function (e, k) {
+			return spawnMissionTab(worlds[k], nextUniqueTitle(title + " " + e.slot), "helio", null, recs[k]);
+		});
+		selectTab(ids[0]);
+		refreshGroups();
+		return { ok: true };
 	},
 
 	onOpenPastedMission: function (worldData, title, planSets) {
@@ -487,7 +451,7 @@ function updatePlusTab() {
 	var has = activeTabId !== "eph" && !!activeMission();
 	tabPlusEl.classList.toggle("mp-disabled", !has);
 	tabPlusEl.title = has
-		? "Duplicate this mission…"
+		? "Duplicate this mission"
 		: "New missions are started from the Ephemeris tab";
 }
 
@@ -532,27 +496,7 @@ function duplicateActiveMission() {
 	// lineage, so its report still compares against the plan first adopted.
 	spawnMissionTab(res.world, nextCopyTitle(src.title), null, src.view.planHistory());
 }
-// The duplicate button opens the Duplicate dialog (ui/duplicate-dialog.js):
-// an exact copy, or — in its "Shifted in time" submenu — the same flight
-// released N periods of its departure carrier later (the mission view's
-// shiftPreview/duplicateShifted, landing in onDuplicateShifted above). The
-// shift field reopens on the last gap used this session.
-var lastShiftN = 1;
-tabPlusEl.addEventListener("click", function () {
-	var src = activeMission();
-	if (!src) { return; }
-	duplicateDialog({
-		title: src.title,
-		n: lastShiftN,
-		preview: function (n) { return src.view.shiftPreview(n); },
-		onCopy: duplicateActiveMission,
-		onShifted: function (n) {
-			var made = src.view.duplicateShifted(n);
-			if (made) { lastShiftN = n; }
-			return made;
-		}
-	});
-});
+tabPlusEl.addEventListener("click", duplicateActiveMission);
 
 // ---- example missions: a second, independent front door next to the
 // duplicate button. Each pick deserializes a FRESH World from the catalog's
@@ -620,9 +564,10 @@ async function closeMissionTab(missionId) {
 	refreshGroups();   // saves the store
 }
 
-// A mission's tab: its title, then (while it anchors a flight group) the
-// other flights' offset buttons, which paintTabs() fills, then ×. A group's
-// tab closes whichever of its flights is shown, or its own when none is.
+// A mission's tab: its title — or, while it anchors a flight group, the
+// group's title and a button per member, which paintTabs() fills — then ×.
+// A group's tab closes whichever of its flights is shown, or its own when
+// none is.
 function addMissionTab(view, title, group) {
 	var tabEl = document.createElement("div");
 	tabEl.className = "mp-tab";

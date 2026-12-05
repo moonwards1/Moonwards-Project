@@ -306,7 +306,7 @@ export function bindAbsoluteDragSlider(sliderEl, onChange) {
 // (checked via closest, not a class list, so it survives if that button's
 // own class ever changes) -- otherwise dragging would eat the click meant
 // to remove the marker.
-function makeCardDraggable(card, handle) {
+export function makeCardDraggable(card, handle) {
 	var dragging = false, startX = 0, startY = 0, startLeft = 0, startTop = 0;
 	handle.style.cursor = "move";
 	handle.addEventListener("pointerdown", function (e) {

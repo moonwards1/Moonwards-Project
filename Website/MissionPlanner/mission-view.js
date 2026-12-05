@@ -61,8 +61,7 @@ import {
 } from "./scene-frames.js";
 import { renderReadoutBoxes, positionReadoutBoxes } from "../Shared/sim/readout-panes.js";
 import { solveDepartureTarget, rebaseWaypoints } from "./core/retarget.js";
-import { shiftWorld, gapDays, gapText, catchTurnsText, shiftedTitle } from "./core/flight-shift.js";
-import { gapLabel, matchAltitude } from "./core/flight-group.js";
+import { matchAltitude } from "./core/flight-group.js";
 import { deliveredFlight, signatureOf } from "./core/delivered-flight.js";
 import { checkPassAltitude, passAltitudeReason, checkCatch, arrivalDvBudget, MAX_CATCH_SPEED } from "./core/proximity.js";
 import { VINF_TOL, AIM_TOL_DEG } from "./modules/adopted-plan/adopted-plan.js";
@@ -218,29 +217,15 @@ export function deleteWorkspaceSlot(missionId) {
 //                 restore an Update's state
 //    onRestore  — optional (worldData, reportLines) called when a report line
 //                 is clicked; the shell rebuilds the mission from worldData
-//    onDuplicateShifted — optional (worldData, title, { n, noun }) called by
-//                 duplicateShifted() (the shell's Duplicate dialog) with
-//                 the copy (core/flight-shift.js) and its shift in
-//                 periods of the releasing carrier; the shell opens it as a
-//                 new member of this mission's flight group
-//    retargetOnOpen — optional boolean: before the plan history starts,
-//                 re-solve the plan's departure requirement at the exit point
-//                 the technology delivers at this World's own dates, and
-//                 commit it (a shifted duplicate; retargetForShift below)
 //    flightGroup — optional () -> null, or this mission's flight group
 //                 (core/flight-group.js) for the Compare flights popup:
-//                 { noun, members: [{ id, dn, label, title, self, figures }] }
-//                 in release order, `dn` being the offset from the group's
-//                 tab and `label` its button text, `figures` each member
-//                 view's compareFigures()
+//                 { members: [{ id, label, title, self, figures }] } in
+//                 slot order, `label` its slot ("1", "2", "3") and
+//                 `figures` each member view's compareFigures()
 //    onSelectFlight — optional (missionId) switches to another member
-//    onSeedFlights — optional () rebuilds every other member of the group
-//                 as this flight shifted by its own offset (the shell asks
-//                 first)
 //
 //  Returns { world, engine, root, missionId, planHistory, reportLines,
-//  releaseCadence, shiftedWorldBy, shiftPreview, duplicateShifted, compareFigures, groupChanged, show, hide,
-//  render, resize, dispose }. Only the active (shown) view should have render()/resize()
+//  compareFigures, groupChanged, show, hide, render, resize, dispose }. Only the active (shown) view should have render()/resize()
 //  called; the shell must show() another view (or park the canvas) before
 //  disposing the one that holds it.
 // =======================================================================
@@ -256,10 +241,8 @@ export function createMissionView(opts) {
 	// from the catalog, a pre-history save, a v1 link — takes the World it opens with as
 	// its original, which is the honest reading: that IS the earliest plan this
 	// build can account for. The shell persists it and puts two of its sets in
-	// a share link; nothing here recomputes from it. Without one it is created
-	// at the end of construction ("go", below), after a retargetOnOpen re-solve
-	// has been committed, so the copy's original is the re-solved plan.
-	var planHistory = opts.plan || null;
+	// a share link; nothing here recomputes from it.
+	var planHistory = opts.plan || createHistory(world.serialize());
 
 	// ---- DOM: clone the per-mission chrome from the template ----------------
 	var root = opts.template.content.firstElementChild.cloneNode(true);
@@ -1447,85 +1430,6 @@ export function createMissionView(opts) {
 		applyPhaseToCards();
 	}
 
-	// ---- duplicate shifted: the same flight, N carrier periods later --------
-	// The gap is counted in the periods of the carrier that lets go (the last
-	// in the chain): an anchor's orbit, a ground-fixed tether's sidereal
-	// rotation, or hours for hardware with no cadence (the Lagrange
-	// elevators). core/flight-shift.js moves the copy's dates; the shell opens
-	// it as a new tab with retargetOnOpen, so the copy's view re-solves the
-	// departure requirement for the destination at the new date and starts
-	// its plan history from that (retargetForShift). The
-	// control itself is the shell's Duplicate dialog (ui/duplicate-dialog.js),
-	// which reads shiftPreview() and calls duplicateShifted().
-
-	// The releasing carrier's period now ({ seconds, noun }), or null with no
-	// carrier or one whose settings don't compute.
-	function releaseCadenceNow() {
-		var carriers = carrierStages();
-		var carrier = carriers[carriers.length - 1];
-		var desc = carrier ? registry.get(carrier.moduleId) : null;
-		return (desc && typeof desc.releaseCadence === "function") ? desc.releaseCadence(carrier.params) : null;
-	}
-	// This mission as a serialized World released `n` periods of its carrier
-	// later, or null with no period to count in.
-	function shiftedWorldBy(n) {
-		var cad = releaseCadenceNow();
-		if (!cad || !isFinite(n)) { return null; }
-		return shiftWorld(world.serialize(), gapDays(n, cad), function (s) {
-			var d = registry.get(s.moduleId);
-			return (d && d.datedParams) || [];
-		});
-	}
-
-	// What a shift of `n` periods would be, for the dialog to show:
-	//   { available, ok, n, cadence, unit, step, note }
-	// `available` is false with no releasing carrier (nothing to repeat);
-	// `n` is the count actually used — whole periods, except for hours; `note`
-	// is the gap in days (and the catch's turns between the flights) or the
-	// reason the shift can't be made.
-	function shiftPreview(n) {
-		var carriers = carrierStages();
-		var carrier = carriers[carriers.length - 1] || null;
-		var desc = carrier ? registry.get(carrier.moduleId) : null;
-		if (!desc || typeof desc.releaseCadence !== "function" || !opts.onDuplicateShifted) {
-			return { available: false, ok: false,
-				note: "Add a departure technology first — the gap is counted in its orbits." };
-		}
-		var cad = desc.releaseCadence(carrier.params);
-		if (!cad) {
-			return { available: true, ok: false, cadence: null, unit: "", step: "1",
-				note: "The " + stageTitle(carrier) + " has no period until its settings compute." };
-		}
-		var hours = cad.noun === "hour";
-		var k = isFinite(n) ? (hours ? n : Math.round(n)) : NaN;
-		var ok = isFinite(k) && k !== 0;
-		var out = { available: true, ok: ok, n: k, cadence: cad,
-			unit: hours ? "h" : cad.noun + "s", step: hours ? "0.5" : "1" };
-		if (!ok) {
-			out.note = "Set a gap other than zero.";
-		} else {
-			var days = gapDays(k, cad);
-			var at = arrivalTechStage();
-			var ad = at ? registry.get(at.moduleId) : null;
-			var cc = (ad && typeof ad.catchCadence === "function") ? ad.catchCadence(at.params) : null;
-			var caught = cc ? catchTurnsText(days, cc, at.params.body) : "";
-			out.note = gapText(k, cad) + (caught ? " · " + caught : "");
-		}
-		return out;
-	}
-
-	// Opens this mission shifted by `n` periods as a new tab (via the shell's
-	// onDuplicateShifted). Returns whether a copy was made.
-	function duplicateShifted(n) {
-		var p = shiftPreview(n);
-		if (!p.ok) { return false; }
-		var data = shiftedWorldBy(p.n);
-		if (!data) { return false; }
-		opts.onDuplicateShifted(data, shiftedTitle(opts.getTitle ? opts.getTitle() : "Mission", p.n, p.cadence),
-			{ n: p.n, noun: p.cadence.noun });
-		return true;
-	}
-
 	refreshDepartureTechControl();
 
 	// ---- arrival technology: add/remove the catch -------------------------
@@ -2078,50 +1982,6 @@ export function createMissionView(opts) {
 		refreshViews();
 	}
 
-	// ---- a shifted duplicate's departure, re-solved on open -----------------
-	// core/flight-shift.js moves the copy's dates and keeps its Departure card,
-	// which aims where the destination was Δt ago. Before the copy's plan
-	// history starts, this runs the Update solve once (retargetSolveNow: the
-	// real exit point the technology delivers at the new date, re-aimed at the
-	// destination over the coast's own duration) and commits it the way Update
-	// does, with no report line: the copy's original plan IS this requirement.
-	// The technology dials are not touched, so Current against Needed shows
-	// how far they are from it. A solve that fails or misses the pass bound
-	// writes nothing; the copy keeps the shifted card and the message says why.
-	function retargetForShift() {
-		var planStage = adoptedPlanStage();
-		if (!planStage) { return; }
-		var dest = (planStage.params.arrival || {}).body || "the destination";
-		var sol = retargetSolveNow();
-		if (!sol.ok || !sol.withinTolerance) {
-			showMessage("Departure not re-solved for the new date", function (wrap) {
-				msgPara(wrap, '<span class="warn">' + escapeText(sol.reason || "No solution.") + "</span>");
-				msgPara(wrap, "This copy keeps the original's Departure card, moved to the new date.");
-			});
-			return;
-		}
-		autoRefine.suspended = true;
-		applyRetarget(planStage.id, sol);   // recomputes and redraws
-		checked = null;
-		autoRefine.suspended = false;
-		autoRefine.wasOnCourse = onCourseNow();
-		saveWorkspace();
-		showMessage("Departure re-solved for the new date", function (wrap) {
-			if (isFinite(sol.passBefore)) {
-				msgPara(wrap, "With the original's Departure card the flight would pass <b>" +
-					cbarKm(sol.passBefore) + "</b> above " + escapeText(dest) + ".");
-			}
-			msgPara(wrap, "Re-solved at the point the technology leaves from at the new date: v∞ <b>" +
-				cbarKms(sol.vInf) + "</b>, a " + sol.turnDeg.toFixed(2) + "° turn and " +
-				(sol.dSpeed >= 0 ? "+" : "−") + Math.abs(Math.round(sol.dSpeed)) +
-				" m/s from what the technology now delivers, passing <b class='ok'>" +
-				cbarKm(sol.passAfter) + "</b> above. This is the copy's starting plan; the " +
-				"technology settings are unchanged, so the Departure card's Current column " +
-				"shows how far they are from it.");
-		});
-		refreshViews();
-	}
-
 	// ---- the mission report ------------------------------------------------
 	// Preliminary: the figures the bar shows, per iteration, so the improvement
 	// each Update bought is visible as a column of numbers rather than a
@@ -2343,11 +2203,10 @@ export function createMissionView(opts) {
 	}
 
 	// ---- Compare flights: this mission beside the rest of its flight group --
-	// One column per flight (core/flight-group.js), in release order, each
+	// One column per flight (core/flight-group.js), in slot order, each
 	// read live from that flight's own mission (compareFigures). The button
 	// shows only while the mission is in a group. Clicking another flight's
-	// column header switches to its tab. Below the table, the seed button
-	// rebuilds every other flight as this one shifted by its own offset.
+	// column header switches to its tab.
 	var comparePopupEl = q(".mp-compare-popup");
 	var compareBtn = q(".mp-compare");
 
@@ -2399,7 +2258,10 @@ export function createMissionView(opts) {
 	function compareRows(members) {
 		return [
 			{ section: "Flight" },
-			["Gap", "", function (m, noun) { return gapLabel(m.dn, noun); }],
+			["After 1", "d", function (m) {
+				var d = m.figures.releaseJd - members[0].figures.releaseJd;
+				return isFinite(d) ? (d === 0 ? "0" : d.toFixed(2)) : "—";
+			}],
 			["Release", "UTC", function (m) { return isFinite(m.figures.releaseJd) ? dateYMDHM(m.figures.releaseJd) : "—"; }],
 			{ section: "Departure" },
 			["Tech Δv", "km/s", function (m) { return reportKms(m.figures.metrics.depTech); }],
@@ -2476,35 +2338,13 @@ export function createMissionView(opts) {
 			tr.appendChild(lab); tr.appendChild(unit);
 			members.forEach(function (m) {
 				var td = document.createElement("td");
-				td.textContent = row[2](m, g.noun);
+				td.textContent = row[2](m);
 				if (m.self) { td.className = "self"; }
 				tr.appendChild(td);
 			});
 			t.appendChild(tr);
 		});
 		wrap.appendChild(t);
-
-		var self = members.find(function (m) { return m.self; });
-		var cad = releaseCadenceNow();
-		var why = !opts.onSeedFlights ? "" :
-			!cad ? "Seeding needs this flight's departure technology, to count the gaps in its periods." :
-			cad.noun !== g.noun ? "This flight's departure technology counts in " + cad.noun + "s; the group counts in " +
-				g.noun + "s, so it can't seed them." : "";
-		if (opts.onSeedFlights) {
-			var seed = document.createElement("div"); seed.className = "mp-compare-seed";
-			var btn = document.createElement("button");
-			btn.className = "mp-btn"; btn.type = "button";
-			btn.textContent = "Seed the other flights from " + (self ? "Flight " + self.label : "this one");
-			btn.title = "Rebuild every other flight as this one, released its own gap later or earlier";
-			btn.disabled = !!why;
-			btn.addEventListener("click", function () { opts.onSeedFlights(); });
-			seed.appendChild(btn);
-			if (why) {
-				var note = document.createElement("span"); note.className = "mp-muted"; note.textContent = why;
-				seed.appendChild(note);
-			}
-			wrap.appendChild(seed);
-		}
 
 		comparePopupEl.appendChild(wrap);
 		comparePopupEl.classList.add("open");
@@ -3595,8 +3435,6 @@ export function createMissionView(opts) {
 	world.set({ jd: clampJd(world.jd) });
 	placeAll();
 	updateShipCard();   // a no-op jd set skips the recompute that would fill it
-	if (opts.retargetOnOpen) { retargetForShift(); }
-	if (!planHistory) { planHistory = createHistory(world.serialize()); }
 
 	return {
 		world: world,
@@ -3611,10 +3449,6 @@ export function createMissionView(opts) {
 		// The mission report's Update lines, for the shell to carry over when it
 		// rebuilds this view.
 		reportLines: function () { return history.slice(); },
-		releaseCadence: releaseCadenceNow,
-		shiftedWorldBy: shiftedWorldBy,
-		shiftPreview: shiftPreview,
-		duplicateShifted: duplicateShifted,
 		compareFigures: compareFigures,
 		groupChanged: groupChanged,
 		show: show,

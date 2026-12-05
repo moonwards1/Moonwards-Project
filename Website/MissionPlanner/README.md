@@ -52,8 +52,9 @@ Pure ES modules, named exports, no DOM. One responsibility per file:
 | `ephemeris-pov-window.js`         | `originWindow`, `destinationWindow`, `soiEntryBefore`                                          | Which stretch of the flight an Ephemeris-tab POV shows, as times along the drawn leg (0 is the SOI exit): at the origin, from the release arc's start (before 0) to `POV_MIN_DAYS` (10 d) after the exit; at a destination, from SOI entry to `POV_AFTER_CA_DAYS` (1 d) past closest approach, never shorter than 10 d — so a giant planet's months-long approach is shown whole. Pure.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `workbench-import.js`   | `workbenchLink` | A technology card's link to the home page's workbench: which workbench installation the platform is (`Shared/workbench-link.js`'s kinds), which of its params cross, and the conversion between its params and the shared settings both ways (the skyhook's orbit plane as the workbench's Sun-synchronous tick and tilt). Only design settings cross, never a release or catch. Pure. |
 | `revisions.js`          | `createHistory`, `recordUpdate`, `markFinished`, `packSets`, `planSummaryOf`, `changesBetween` | The mission's PLAN HISTORY: the plan as `adopt.js` first wrote it, plus a whole serialized World per commit (never a diff — a World already is the complete description of a mission). Locally the full run of commits is kept; a share LINK carries exactly two sets, the original and the latest, because intermediate commits are the author's working record and a link has to fit in a chat message. `markFinished` compacts to those same two — the control that calls it belongs to the unbuilt arrival phase. `planSummaryOf` reads a plan's STORED values off a serialized World with no physics involved (the adopted-plan commitment, the coast horizon, the release epoch, and every technology stage's own dials, keyed by module and occurrence rather than chain position); `changesBetween` merges two summaries by key, which is what the mission report's "as adopted / now" table draws. Pure.                                                                                                                                                                                                                                                                         |
-| `flight-shift.js`       | `shiftWorld`, `shiftHandoff`, `gapDays`, `gapText`, `catchTurnsText`, `shiftedTitle`           | "Duplicate shifted": a serialized World released N periods of its departure carrier later (an anchor's orbit, a ground-fixed elevator's sidereal rotation, or hours for the Lagrange elevators). Every absolute date moves by the gap — the clock, the release, a carrier's declared dated params, the plan's hand-off — and everything counted from a moving zero is kept. The hand-off keeps its Departure card, re-laid on the escape body's own prograde/normal/radial axes at the new date. It does not re-target; the copy's mission view does that when it opens. Pure. |
-| `flight-group.js`       | `letterAt`, `readGroup`, `membersOf`, `joinShifted`, `loneMembers`, `anchorOf`, `offsetFromAnchor`, `offsetLabel`, `gapLabel`, `seedTargets`, `matchAltitude` | Flight groups: missions that are the same flight released whole periods apart, compared side by side. Each member carries `{ id, letter, n, noun }` — its group, its creation order (never shown), its offset in carrier periods and that period's noun. A shifted duplicate joins its source's group (forming one, source as Flight A, if there is none); a group left with one member dissolves; the group shares its anchor's tab (the original, or the oldest flight left), every other member shown there as its bare offset from the anchor; seeding rebuilds every other member at its own offset from the source. `matchAltitude` is the speed-match height on a tether turning with its body, $r^* = r_c + \Delta v_\text{pro}/\omega$. Pure. |
+| `flight-group.js`       | `SLOTS`, `readGroup`, `membersOf`, `newGroup`, `loneMembers`, `anchorOf`, `matchAltitude` | Flight groups: the missions the Ephemeris tab's Flight window opens together, one per point (1, 2, 3) of a launch window. Each member carries `{ id, slot, title }` — its group, its point, and the group's title. A group shares one tab, its lowest point's: the group's title, then a button per point. A group left with one member dissolves. `matchAltitude` is the speed-match height on a tether turning with its body, $r^* = r_c + \Delta v_\text{pro}/\omega$. Pure. |
+| `flight-window.js`      | `SLOTS`, `emptySlots`, `readRecord`, `readSlots`, `recordProblem`, `groupPlan` | The Flight window's points: each holds what "Start Mission Plan" would send when it was recorded (the adopted World, origin, destination, the clock's date, the rendezvous, v∞ out and in). Every point is the same origin and destination; a group needs points 1 and 3, in date order, with point 2 between them. Pure. |
+| `ephemeris-store.js`    | `readEphemeris`, `EPHEMERIS_KEY`, `EPHEMERIS_VERSION` | What the Ephemeris tab keeps across a reload: origin, destination, date, departure card, waypoints (snap requests kept as requests), the marker (Target's held arrival included), the POV, and the Flight window's points and open state. Reading normalizes field by field; anything unusable starts fresh. Pure. |
 
 Engine-generated diagnostic codes: `unknown-module`, `missing-input`,
 `input-type-mismatch`, `module-error` (an `update()` that threw),
@@ -150,12 +151,11 @@ View at `http://localhost:8000/MissionPlanner/planner.html` via `serve.bat`
   and an empty start opens on the Ephemeris tab) with its failure banner — ASYNC, because a share link is compressed and there is no
   synchronous inflate — the per-mission plan history it persists alongside
   each World, the tab bar (the Ephemeris tab + one tab per mission, active
-  highlight, confirm-then-close, a duplicate button that opens the Duplicate
-  dialog (`ui/duplicate-dialog.js`), and the
-  example-mission dropdown), the flight groups (`core/flight-group.js`: each
-  member's place is stored with its mission, the whole group shares the
-  original's tab with the other flights as offset buttons, and seeding
-  rebuilds the other members), and the render loop.
+  highlight, confirm-then-close, a duplicate button that makes an exact copy
+  of the mission shown, and the example-mission dropdown), the flight groups
+  (`core/flight-group.js`: opened together from the Ephemeris tab's Flight
+  window, each member's point stored with its mission, the whole group on one
+  tab with a button per point), and the render loop.
 - **`mission-view.js`** exports `createMissionView({ world, registry,
   renderer, container, template, missionId, defaultMain, plan })` — everything
   that belongs to one mission: its World + engine, frames, panes, sidebar cards,
@@ -163,8 +163,8 @@ View at `http://localhost:8000/MissionPlanner/planner.html` via `serve.bat`
   plan history (`core/revisions.js`: appended on Update, two of its sets put in
   a share link, and drawn as the mission report's "as adopted / now" table), and
   its slice of workspace persistence. Returns `{ world, engine, root,
-  planHistory, reportLines, releaseCadence, shiftedWorldBy, compareFigures,
-  groupChanged, show, hide, render, resize, dispose }`; N instances coexist, one per mission tab. Its
+  planHistory, reportLines, compareFigures, groupChanged, show, hide, render,
+  resize, dispose }`; N instances coexist, one per mission tab. Its
   DOM is cloned from `planner.html`'s `<template id="mp-mission-template">`,
   addressed by class, never id (ids can't repeat across instances).
 - **`ephemeris-view.js`** — the Ephemeris tab: a scratchpad for authoring a
@@ -172,7 +172,10 @@ View at `http://localhost:8000/MissionPlanner/planner.html` via `serve.bat`
   World). Hosts the Solar-System-Trajectory-Plotter's marker/target machinery,
   snap-to and Lambert targeting, and the Moon-phase-at-launch widget; "Start
   Mission Plan" hands the authored leg to `core/adopt.js` to become a new
-  mission tab. **The Departure card IS the hand-off:** its prograde/radial/
+  mission tab, and the **Flight window** (`ui/flight-window.js`) records the
+  same thing at up to three points of a launch window and opens them as a
+  flight group. The tab's state and the Flight window's points survive a
+  reload (`core/ephemeris-store.js`). **The Departure card IS the hand-off:** its prograde/radial/
   normal vector is the ship's v-infinity where it leaves the origin's SOI,
   the date bar is that hand-off's epoch, and the drawn flight starts there —
   the same state, verbatim, that the adopt commits as the mission's
@@ -335,30 +338,20 @@ mission. Clicking an Update line rebuilds the mission from its stored World
 The mission link is a separate button. Update and Mission report write into
 the **message area** beside the flight timeline.
 
-**Duplicate shifted** (the **Shifted in time** submenu of the Duplicate dialog,
-opened by the duplicate button beside the mission tabs) opens a copy of
-the mission released N periods of its departure carrier later
-(`core/flight-shift.js`), and puts both in a **flight group**. When the copy
-opens, its departure requirement is re-solved for the destination at the new
-date (the Update solve, from the exit point the technology delivers then) and
-committed as the copy's starting plan; the technology settings are unchanged,
-so the Departure card's Current column shows how far they are from it. If no
-solution is found, the copy keeps the original's Departure card at the new
-date and the message area says why. A group has one
-tab, the original's: beside its name, each other flight is a button showing
-its offset from the original as a bare number of periods (`+2`, `−1`, or hours
-for a carrier counted in hours), which switches to that flight; the flight
-shown is marked, and the tab's × closes the flight shown. While a mission
-is in a group, **Compare flights** opens a table with one column per flight, in
-release order: the gap and release time; the Departure tech and fuel Δv; the
-Coast and Arrival waypoint Δv; v∞ in; and the catch — contact or nearest pass,
-its time, height and miss distance, the ship's velocity relative to the tether
-point (prograde, normal, radial, net), and, for a tether turning with its body,
-the height where the tether's own speed matches the ship's prograde speed.
-Each column is read live from that flight's own mission; clicking another
-flight's number switches to it. **Seed the other flights from this one**
-rebuilds every other member as this flight shifted by its own offset (after a
-confirm), keeping each one's tab, title and plan history.
+A **flight group** is made in the Ephemeris tab's **Flight window**: the same
+flight set up at points 1, 2 and 3 of a launch window (its beginning, a point
+inside it, its end; point 2 optional), each recorded with **Use this setup**
+while the tab is used as normal, then opened together with **Create flight
+group…**. A group has one tab: its title, then a button per point (`1`, `2`,
+`3`) that switches to that flight; the flight shown is marked, and the tab's
+× closes the flight shown. While a mission is in a group, **Compare flights**
+opens a table with one column per point: the release, and days after point 1;
+the Departure tech and fuel Δv; the Coast and Arrival waypoint Δv; v∞ in; and
+the catch — contact or nearest pass, its time, height and miss distance, the
+ship's velocity relative to the tether point (prograde, normal, radial, net),
+and, for a tether turning with its body, the height where the tether's own
+speed matches the ship's prograde speed. Each column is read live from that
+flight's own mission; clicking another point's number switches to it.
 
 The Coast→Arrival seam has no such boundary and no commit step: a waypoint
 edit moves the coast, the arrival window and the Arrival phase in the same
@@ -599,7 +592,7 @@ never when it started.
 | File                | Named exports (partial)                                                                                    | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `confirm-dialog.js` | `confirmDialog`                                                                                            | An in-page yes/no question returning a promise of the answer, in the shared `.mp-dialog` chrome. Used instead of `window.confirm`, which an embedded browser may suppress (answering "Cancel" unseen) and which can't be styled. Cancel takes focus, so Enter never confirms a destructive action. Asks before a mission tab closes.                                                                                                                                                                                                                                                                                                                                            |
-| `duplicate-dialog.js` | `duplicateDialog` | The tab bar's Duplicate dialog, in the shared `.mp-dialog` chrome: an exact copy of the active mission, or — in a **Shifted in time** submenu that folds open — the same flight released N periods of its departure carrier later. The gap field and its preview line (days between releases, and the catch's turns) read the mission view's `shiftPreview`; the shifted copy is made by its `duplicateShifted`. |
+| `flight-window.js` | `buildFlightWindow` | The Ephemeris tab's Flight window: a floating card, dragged by its title bar, with points 1, 2 and 3 (`core/flight-window.js`). Each point has **Use this setup** (records the setup as it is now, refused for the same reason Start Mission Plan would be), **Load** (puts it back into the tab, after a confirm) and **×**; a set point shows its date and v∞ out → in. **Create flight group…** names the group and opens a mission tab per point. |
 | `ephemeris-guide.js` | `createEphemerisGuide`, `guideStep`, `GUIDE_MESSAGES`, `setAttention` | The Ephemeris tab's getting-started tips, in the date bar beside the POV buttons. The message shown is derived from the tab's state on every refresh (`guideStep`: destination, impulse, marker, then two used-it flags — all three sliders, the Target button — that the marker card's Reset clears), so skipping ahead or going back lands on the right tip by itself. Each tip outlines the section it means (`.mp-attn`: a few flashes, then a steady outline); the marker tip flashes the trajectory yellow and wide instead (`Shared/sim/screen-line.js`). ‹ › browse the tips by hand until the page moves on; ✕ closes the guide to a "Tutorial" button, remembered per browser. `setAttention` also outlines the marker card's Δv budget while a Target solve needs more than it allows. |
 | `phase-slider.js`   | `createSegmentedSlider`, `coastSliderState`, `departureSliderState`, `arrivalSliderState`, …               | The segmented-timeline widget behind each phase's slider: a DOM primitive (a track of flex-sized segments plus a playhead, `.mp-` classes styled in `planner.css`) plus three pure state functions (segments + playhead fraction + pinned flag + marks from a span, a jd, a tick count and a formatter) that `mission-view.js`'s `departureSpan`/`coastSpan`/`arrivalSpan` feed.                                                                                                                                                                                                                                                                                                |
 | `ship-card.js`      | `createShipCard`, `SHIP_COLORS`, `vInfComponents`, `speedModel`, `bearingPoint`, …                         | The floating card that reports on the ship the chevron marks: a scissored three.js gizmo off the shared renderer, a numeric summary, a speed bar, and — only where a phase fills it — a B-plane square. Phase-agnostic: every section renders nothing until its setter is called, so Departure takes the plan-vs-delivered comparison gizmo and on-course state, Coast takes the speed bar and B-plane square with the gizmo hidden, and Arrival takes the contact gizmo (the catching tether's axes at the point the ship meets it, and the ship's trajectory into it), one Incoming row (a Nearest row instead when the ship misses the tether by 50 km or less: its velocity relative to the tether point it passes closest to), and a speed bar ticked at the speed the ship must match: the tether's at the contact, else at the point it passes closest to, else the hardware's top (an elevator's counterweight, a skyhook's tip). The pure model functions are Node-tested. |
