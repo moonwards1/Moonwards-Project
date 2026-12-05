@@ -1,4 +1,5 @@
-/* Mars-System-Traffic-Plotter/core/arrival — how a flight meets a skyhook.
+/* Mars-System-Traffic-Plotter/core/arrival — how a flight meets a skyhook or
+ * the space elevator.
  *
  * The destination's tether is a straight line from its foot to its top,
  * moving with the clock. A ship is taken hold of by a catcher that is moved
@@ -16,6 +17,12 @@
  *     r_point, v_point  that point of the tether's position and velocity
  *                       (core/facilities.js's pointState)
  *
+ * The space elevator's tether is not straight: it bows toward the equator
+ * and leans west under its cargo. The point a ship is judged against is the
+ * point of it nearest the ship (core/elevator.js's nearestElevatorPoint),
+ * whose velocity is Mars's turning, w x r; the rest is as for a skyhook,
+ * with the anchor as its foot and the counterweight as its top.
+ *
  * The closest pass is the least `miss` of the whole flight. For a ship that
  * never comes near the tether it can fall while Mars lies between the two (a
  * ship rounding the far side is "closest" to the foot straight through the
@@ -28,6 +35,7 @@
 import { OrbitalMath } from "../../../Shared/math-utils.js";
 import { stateAtLegTime } from "../../../Shared/body-leg.js";
 import { facilityAt, pointState, centreRadius } from "./facilities.js";
+import { nearestElevatorPoint } from "./elevator.js";
 
 var O = OrbitalMath;
 var DAY = 86400;
@@ -40,6 +48,7 @@ export var CATCH_SPEED_LIMIT = 800;
 
 // The ship against the tether t seconds into the leg.
 function probe(leg, fig, t) {
+	if (fig.kind === "spaceElevator") { return elevatorProbe(leg, fig, t); }
 	var st = stateAtLegTime(leg, t), at = facilityAt(fig, st.jde), c = centreRadius(fig, at);
 	var x = O.vDot(st.r, at.u), s = Math.max(fig.sFoot, Math.min(fig.sTop, x - c));
 	var pt = pointState(fig, at, s), gapV = O.vSub(pt.r, st.r), g2 = O.vDot(gapV, gapV);
@@ -49,7 +58,19 @@ function probe(leg, fig, t) {
 	         clear: O.vMag(O.vAdd(st.r, O.vScale(gapV, k))) >= fig.R };
 }
 
-// Judge the leg's arrival at the skyhook `fig`, from tFrom seconds into the
+// Whether the straight line from the ship at r to the tether's point at p
+// stays outside Mars.
+function clearOfMars(r, p, R) {
+	var g = O.vSub(p, r), g2 = O.vDot(g, g);
+	var k = g2 > 0 ? Math.max(0, Math.min(1, -O.vDot(r, g) / g2)) : 0;
+	return O.vMag(O.vAdd(r, O.vScale(g, k))) >= R;
+}
+function elevatorProbe(leg, fig, t) {
+	var st = stateAtLegTime(leg, t), at = facilityAt(fig, st.jde), n = nearestElevatorPoint(fig, at, st.r);
+	return { t: t, st: st, pt: { r: n.r, v: n.v }, dist: n.dist, gap: n.gap, clear: clearOfMars(st.r, n.r, fig.R) };
+}
+
+// Judge the leg's arrival at the facility `fig`, from tFrom seconds into the
 // leg (0 when not given) to its end. Returns
 //   { found: true, met, caught, reason, blocked, t, jd, r, pointR, altitude, gap, miss, catchTrim, shipSpeed, pointSpeed }
 //   blocked   Mars lies between the ship and the tether at the closest pass
@@ -84,8 +105,11 @@ export function evaluateArrival(leg, fig, tFrom) {
 	}
 	var tc = (lo + hi) / 2;
 	if (!(dist(tc) <= best.d)) { tc = best.t; }
-	var p = probe(leg, fig, tc), along = p.x - p.c;
-	var gap = along > fig.sTop ? along - fig.sTop : (along < fig.sFoot ? along - fig.sFoot : 0);
+	var p = probe(leg, fig, tc), gap = p.gap;
+	if (gap === undefined) {
+		var along = p.x - p.c;
+		gap = along > fig.sTop ? along - fig.sTop : (along < fig.sFoot ? along - fig.sFoot : 0);
+	}
 	var catchTrim = O.vMag(O.vSub(p.st.v, p.pt.v)), met = p.dist <= CATCH_REACH;
 	var reason = met ? (catchTrim <= CATCH_SPEED_LIMIT ? null : "too-fast")
 		: (gap > 0 ? "above-top" : (gap < 0 ? "below-foot" : "off-arm"));

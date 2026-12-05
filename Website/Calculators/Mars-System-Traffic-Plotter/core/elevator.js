@@ -33,17 +33,32 @@
  * The dodges are planned over the plotter's span (core/clock.js), with a
  * margin either side so a spell straddling an end is whole.
  *
+ * A SHIP is let go from any point of the tether between the top of the air
+ * and the counterweight, and caught at whichever point it passes nearest:
+ * the points of the tether, as drawn and swung, are at the end of this file.
+ *
  * Pure (no DOM, no THREE): Node-tested in core/tests/.
  */
 
 import { OrbitalMath } from "../../../Shared/math-utils.js";
 import { MarsEphemeris as EPH } from "../../../Shared/mars-ephemeris.js";
 import { MarsElevator as MEL } from "../../Mars-Elevator/marsElevatorModel.js";
-import { ELEVATOR_DEFAULTS, ELEVATOR_MATERIALS, LAT_MAX, CW_MAX, KEEP_CLEAR, DODGE, TRAFFIC,
+import { systems } from "../../../Shared/orbit.js";
+import { BODY_PROFILES } from "../../../Shared/body-profiles.js";
+import { ELEVATOR_DEFAULTS as SHAPE_DEFAULTS, ELEVATOR_MATERIALS, LAT_MAX, CW_MAX, KEEP_CLEAR, DODGE, TRAFFIC,
          alongPath, elevatorShape, elevatorAt as shapeAt, elevatorPoint } from "../../../Shared/mars-elevator.js";
 import { CLOCK_EPOCH, SPAN_DAYS } from "./clock.js";
 
-export { ELEVATOR_DEFAULTS, ELEVATOR_MATERIALS, LAT_MAX, CW_MAX, KEEP_CLEAR, DODGE, TRAFFIC, elevatorPoint };
+export { ELEVATOR_MATERIALS, LAT_MAX, CW_MAX, KEEP_CLEAR, DODGE, TRAFFIC, elevatorPoint };
+
+var R_MARS = +systems.get("Mars").radius;
+// The elevator's design (Shared/mars-elevator.js's defaults) and, on this
+// plotter, where a ship is let go from it: relAlt, m above Mars's mean
+// radius, at the counterweight by default.
+export var ELEVATOR_DEFAULTS = Object.assign({}, SHAPE_DEFAULTS, { relAlt: SHAPE_DEFAULTS.rCW - R_MARS });
+// The lowest a ship is let go from the tether, m above Mars's mean radius:
+// above the top of the air, where a ship coasts.
+export var RELEASE_FLOOR = BODY_PROFILES.Mars.entryInterface * 1e3 + 25e3;
 
 var O = OrbitalMath;
 var DAY = 86400, TWO_PI = 2 * Math.PI;
@@ -189,11 +204,25 @@ var memo = { key: null, value: null };
 // on top): Shared/mars-elevator.js's elevatorShape — see its list — plus
 //   dodges    planDodges's result over the clock's span, or null where the
 //             tether ends short of Deimos
+//   R         Mars's mean radius, m
+//   period    one turn of Mars against the stars, s: the elevator comes back
+//             to the same place among the stars once in it
+//   relLow, relHigh   the lowest and highest release altitudes, m above the
+//             mean radius: RELEASE_FLOOR (or the anchor, if higher) and the
+//             counterweight
+//   relAlt, rRel   the release point, held between them: its altitude, and
+//             its distance from Mars's centre, m
 export function elevatorFigures(params) {
-	var shape = elevatorShape(params);
+	var p = Object.assign({}, ELEVATOR_DEFAULTS, params || {}), shape = elevatorShape(p);
 	if (!shape.ok) { return shape; }
-	if (memo.key !== shape) { memo = { key: shape, value: withDodges(shape) }; }
-	return memo.value;
+	if (memo.key !== shape) { memo = { key: shape, value: withDodges(shape), rel: null, out: null }; }
+	if (memo.rel !== p.relAlt) {
+		var f = memo.value, lo = Math.max(RELEASE_FLOOR, f.rA - R_MARS), hi = f.rCW - R_MARS;
+		var alt = Math.max(lo, Math.min(hi, isFinite(p.relAlt) ? p.relAlt : hi));
+		memo.rel = p.relAlt;
+		memo.out = Object.assign({}, f, { R: R_MARS, period: EPH.SIDEREAL_DAY, relLow: lo, relHigh: hi, relAlt: alt, rRel: R_MARS + alt });
+	}
+	return memo.out;
 }
 
 function withDodges(shape) {
@@ -220,4 +249,79 @@ export function spellAt(fig, jd) {
 	var list = fig.dodges ? fig.dodges.spells : [];
 	for (var i = 0; i < list.length; i++) { if (list[i].jdEnd >= jd) { return list[i]; } }
 	return list.length ? list[list.length - 1] : null;
+}
+
+// ---- points of the tether, swung by the dodges ----------------------------------------
+//
+// The tether as drawn is the curve's points, each swung by the dodge and
+// turned west by the lean (elevatorPoint). In the elevator's own axes at an
+// instant — `out` toward the anchor's meridian, `east`, and `pole` — point k
+// stands at
+//
+//     ( X cos(w),  -X sin(w),  side * Z )
+//
+//     X, Z   its distance from the spin axis and height off the plane, each
+//            moved by the swing: X = x + e nx, Z = z + e nz, e = q eta
+//     w      how far west of the anchor's meridian it stands (the lean)
+//
+// and between two points the tether is taken as straight. Every point moves
+// with Mars's turning,
+//
+//     v = w_spin x r
+//
+// the swing's own motion (a few m/s at most) left out.
+
+var trig = new WeakMap();
+function westTrig(c) {
+	var t = trig.get(c);
+	if (!t) {
+		t = { cos: Float64Array.from(c.west, Math.cos), sin: Float64Array.from(c.west, Math.sin) };
+		trig.set(c, t);
+	}
+	return t;
+}
+// Point k in the elevator's own axes, swung by q (elevatorAt's).
+function localPoint(fig, q, k, tw) {
+	var c = fig.curve, e = q * c.eta[k], X = c.x[k] + e * c.nx[k];
+	return [X * tw.cos[k], -X * tw.sin[k], fig.side * (c.z[k] + e * c.nz[k])];
+}
+function toWorld(at, p) {
+	return O.vAdd(O.vAdd(O.vScale(at.out, p[0]), O.vScale(at.east, p[1])), O.vScale(at.pole, p[2]));
+}
+function lerp3(a, b, f) { return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])]; }
+
+// The point of the tether at distance R from Mars's centre, where the
+// elevator is as elevatorAt gave it: { r, v } from Mars's centre. R is held
+// to the tether, anchor to counterweight.
+export function elevatorPointState(fig, at, R) {
+	var cr = fig.curve.r, n = cr.length, tw = westTrig(fig.curve), lo = 0, hi = n - 1;
+	R = Math.max(cr[0], Math.min(cr[hi], R));
+	while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (cr[mid] <= R) { lo = mid; } else { hi = mid; } }
+	var f = cr[hi] > cr[lo] ? (R - cr[lo]) / (cr[hi] - cr[lo]) : 0;
+	var r = toWorld(at, lerp3(localPoint(fig, at.q, lo, tw), localPoint(fig, at.q, hi, tw), f));
+	return { r: r, v: O.vCross(at.spin, r) };
+}
+
+// The point of the tether nearest r (m, from Mars's centre), where the
+// elevator is as elevatorAt gave it: { r, v } of that point, `dist` to it,
+// and `gap`, how far the ship is past an end along the tether: its distance
+// from Mars's centre less the counterweight's when the nearest point is the
+// counterweight (+), less the anchor's when it is the anchor (-), else 0.
+export function nearestElevatorPoint(fig, at, r) {
+	var n = fig.curve.r.length, tw = westTrig(fig.curve);
+	var s = [O.vDot(r, at.out), O.vDot(r, at.east), O.vDot(r, at.pole)];
+	var best = { d2: Infinity, k: 0, f: 0 }, a = localPoint(fig, at.q, 0, tw);
+	for (var k = 1; k < n; k++) {
+		var b = localPoint(fig, at.q, k, tw);
+		var ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], as = [s[0] - a[0], s[1] - a[1], s[2] - a[2]];
+		var L2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+		var f = L2 > 0 ? Math.max(0, Math.min(1, (as[0] * ab[0] + as[1] * ab[1] + as[2] * ab[2]) / L2)) : 0;
+		var dx = as[0] - f * ab[0], dy = as[1] - f * ab[1], dz = as[2] - f * ab[2], d2 = dx * dx + dy * dy + dz * dz;
+		if (d2 < best.d2) { best = { d2: d2, k: k - 1, f: f, a: a, b: b }; }
+		a = b;
+	}
+	var p = toWorld(at, lerp3(best.a, best.b, best.f)), R = O.vMag(r);
+	var gap = best.k === n - 2 && best.f >= 1 && R > fig.rCW ? R - fig.rCW
+		: (best.k === 0 && best.f <= 0 && R < fig.rA ? R - fig.rA : 0);
+	return { r: p, v: O.vCross(at.spin, p), dist: Math.sqrt(best.d2), gap: gap };
 }

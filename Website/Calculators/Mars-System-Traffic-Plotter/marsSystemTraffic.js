@@ -7,13 +7,15 @@
  *
  * Built so far: the scene and its clock, the three views (held toward the Sun,
  * turning with Mars, turning with Phobos), the POV buttons and click-to-follow;
- * the Phobos skyhook and the hanging skyhook, with a release from any point of
- * either tether flown to its end — down to the air, round an orbit, or out of
- * Mars's sphere of influence; the hanging skyhook's passes of the Phobos
+ * the Phobos skyhook, the hanging skyhook and the space elevator, with a
+ * release from any point of any of their tethers flown to its end — down to
+ * the air, round an orbit, or out of Mars's sphere of influence — and judged
+ * at its closest pass to any other of them; the hanging skyhook's passes of the Phobos
  * tether and the elevator's, checked over the date span, with the close ones
  * marked on the date sliders; and the space elevator, with the limit it puts on the Phobos
  * skyhook's top and its dodges of Deimos. The mass
- * driver is listed in the sidebar and comes next. A ship arriving from
+ * driver is listed in the sidebar, and on the Flight card as the surface to
+ * launch from, but is not built yet. A ship arriving from
  * another world, sent by the Mission Planner, is flown in from Mars's sphere of
  * influence: trimmed there, through the air on its aerobrake pass, and out on
  * the loop that leaves it (core/offworld.js, core/aerobrake.js,
@@ -46,13 +48,13 @@ import { CLOCK_EPOCH, SPAN_DAYS } from "./core/clock.js";
 import { numberRow, listedRow, sliderUnder, nudgeUnder } from "../../Shared/sim/tech-card-controls.js";
 import { renderReadoutBoxes, positionReadoutBoxes } from "../../Shared/sim/readout-panes.js";
 import { VIEW_FRAMES, viewBasis, toView } from "./core/view-frames.js";
-import { FACILITIES, SKYHOOKS, allFigures, facilityAt, pointState, centreRadius, altitudeOf, releaseState,
+import { FACILITIES, SKYHOOKS, RELEASERS, allFigures, facilityAt, pointState, centreRadius, altitudeOf, releaseState,
          releasePhase, nextReleasePhase, R_MARS, ENTRY_ALT }
 	from "./core/facilities.js";
 import { HANGING_DEFAULTS, OPTIONAL_STATIONS, resonantComAlt, pointResonances } from "./core/hanging-skyhook.js";
 import { DEFAULT_LIMIT, bestStartAngle, needsTiming, spanClearance } from "./core/clearance.js";
 import { collisionText } from "./core/collision-check.js";
-import { ELEVATOR_DEFAULTS, DODGE, elevatorAt } from "./core/elevator.js";
+import { ELEVATOR_DEFAULTS, DODGE, elevatorAt, elevatorPoint, elevatorPointState } from "./core/elevator.js";
 import { computeFlight, flightStateAt, groundRelative, SURFACE, OFFWORLD, TRIM_MAX } from "./core/flight.js";
 import { CATCH_SPEED_LIMIT } from "./core/arrival.js";
 import { readArrival, OFFWORLD_TARGET, ACCEPT_WITHIN, CORRIDOR_ALT } from "./core/offworld.js";
@@ -100,13 +102,13 @@ var STUBS = [
 
 var state = {
 	jd: CLOCK_EPOCH, baseDays: 0,      // the date bar's own fields (Shared/sim/date-bar.js)
-	relFrac: 1,                        // release time after the date, as a fraction of one orbit of the departure skyhook (a little more, for a release phase just behind it)
+	relFrac: 1,                        // release time after the date, as a fraction of one orbit of the departure facility (one turn of Mars for the space elevator; a little more, for a release phase just behind it)
 	clock: flightClock(),              // the Flight timeline: its axis, what holds the ship, the pin (Shared/sim/flight-clock.js)
 	follow: "Mars",                    // what the camera stays on: a body's name, "ship", "<facility>:<marker>", or null
 	pov: "system",
 	view: "sun",                       // core/view-frames.js: "sun" | "surface" | "phobos"
-	from: HANGING,                     // the skyhook the ship is let go from, or OFFWORLD for an arrival from another world
-	to: SURFACE,                       // where it is bound: SURFACE, or the other skyhook's id
+	from: HANGING,                     // the facility the ship is let go from (RELEASERS), or OFFWORLD for an arrival from another world
+	to: SURFACE,                       // where it is bound: SURFACE, or another facility's id
 	params: {},                        // facility id -> its params (m)
 	included: {},                      // facility id -> in the design?
 	limit: DEFAULT_LIMIT,              // the least clearance allowed between the hanging tether and another, m
@@ -370,7 +372,7 @@ function pickTarget(e) {
 	}
 	return null;
 }
-// The departure skyhook's id if its release marker is under the cursor, else null.
+// The departure facility's id if its release marker is under the cursor, else null.
 function releaseMarkerAt(e) {
 	var pos = targetPos(state.from + ":release");
 	return pos && pxFrom(e, pos) < 12 ? state.from : null;
@@ -385,6 +387,10 @@ function releaseMarkerAt(e) {
 //     u   unit vector along the tether, from Mars's centre (the view's origin)
 //     w   the camera's position
 //     x   distance from Mars's centre to that point of the tether
+//
+// The space elevator's tether is not straight: the marker goes to the point
+// of its curve nearest the line of sight, found among the curve's points and
+// then between the two either side of the nearest.
 function dragRelease(e, id) {
 	var fig = figs[id];
 	if (!(fig && fig.ok)) { return; }
@@ -392,6 +398,7 @@ function dragRelease(e, id) {
 	var d = new THREE.Vector3(((e.clientX - rect.left) / rect.width) * 2 - 1,
 		-(((e.clientY - rect.top) / rect.height) * 2 - 1), 0.5)
 		.unproject(frame.camera).sub(frame.camera.position).normalize();
+	if (fig.kind === "spaceElevator") { dragElevatorRelease(fig, id, d); return; }
 	var jd = sceneJd(), at = facilityAt(fig, jd), uv = toView(viewBasis(state.view, jd), at.u);
 	var u = new THREE.Vector3(uv[0], uv[1], uv[2]), w = frame.camera.position;
 	var b = d.dot(u), den = 1 - b * b;
@@ -399,6 +406,29 @@ function dragRelease(e, id) {
 	var x = (u.dot(w) - b * d.dot(w)) / den * U;           // m from Mars's centre
 	var alt = altitudeOf(fig, x - centreRadius(fig, at));  // as the card gives altitudes
 	state.params[id].relAlt = Math.max(fig.footAlt, Math.min(fig.topAlt, alt));
+	refresh();
+}
+
+function dragElevatorRelease(fig, id, d) {
+	var jd = sceneJd(), B = viewBasis(state.view, jd), at = elevatorAt(fig, jd), cam = frame.camera.position;
+	var q = new THREE.Vector3();
+	function offRay(p) {
+		q.set(p[0] / U, p[1] / U, p[2] / U).sub(cam);
+		var along = q.dot(d);
+		return along > 0 ? q.addScaledVector(d, -along).length() : Infinity;
+	}
+	var c = fig.curve.r, n = c.length, k0 = 0, best = Infinity;
+	for (var k = 0; k < n; k++) {
+		var dk = offRay(toView(B, elevatorPoint(fig, at, k)));
+		if (dk < best) { best = dk; k0 = k; }
+	}
+	if (!isFinite(best)) { return; }
+	var lo = c[Math.max(0, k0 - 1)], hi = c[Math.min(n - 1, k0 + 1)], R = c[k0];
+	for (var j = 0; j <= 40; j++) {
+		var Rj = lo + (hi - lo) * j / 40, dj = offRay(toView(B, elevatorPointState(fig, at, Rj).r));
+		if (dj < best) { best = dj; R = Rj; }
+	}
+	state.params[id].relAlt = Math.max(fig.relLow, Math.min(fig.relHigh, R - fig.R));
 	refresh();
 }
 
@@ -499,18 +529,21 @@ function checkBox(parent, id, label, onChange) {
 	box.addEventListener("change", function () { onChange(box.checked); });
 	return box;
 }
-// The release controls, the same on either skyhook's card and shown on the
+// The release controls, the same on every facility's card and shown on the
 // flight's departure, laid out as the Mission Planner's
 // (Shared/sim/tech-card-controls.js): the release altitude, held to the tether
 // from foot to top, and the release phase: the skyhook's place round its orbit
 // measured from the equator where it crosses heading north (core/facilities.js
 // releasePhase), the release falling at the first moment, at or after the
-// date, that it is there. Then the arrival's readouts, shown on its destination.
-function releaseSection(parent, id, prefix, r) {
+// date, that it is there. The space elevator's release altitude runs from
+// the top of the air to the counterweight, and its phase is its anchor's
+// place round Mars against the Sun. Then the arrival's readouts, shown on its
+// destination. `words`: the phase's tooltip and its slider's label.
+function releaseSection(parent, id, prefix, r, words) {
 	var rel = r.release = parent.appendChild(el("div"));
 	function setRelAlt(alt) {
 		var p = state.params[id], fig = figs[id];
-		if (fig && fig.ok) { alt = Math.max(fig.footAlt, Math.min(fig.topAlt, alt)); }
+		if (fig && fig.ok) { var lim = relRange(fig); alt = Math.max(lim[0], Math.min(lim[1], alt)); }
 		p.relAlt = alt;
 		refresh();
 	}
@@ -527,8 +560,8 @@ function releaseSection(parent, id, prefix, r) {
 	}
 	r.relPhase = numberRow(rel, { prefix: "mst", label: "release phase", id: prefix + "-rel-phase", unit: "°", spinStep: 1,
 		onInput: setPhase }).input;
-	r.relPhase.closest(".mst-inrow").title = "Where the skyhook is round its orbit at the release, measured from the equator where its orbit crosses it heading north.";
-	r.relPhaseSlider = sliderUnder(rel, { prefix: "mst", label: "Release phase, from the equator", onSlide: setPhase });
+	r.relPhase.closest(".mst-inrow").title = words.title;
+	r.relPhaseSlider = sliderUnder(rel, { prefix: "mst", label: words.slider, onSlide: setPhase });
 	r.relPhaseSlider.min = 0; r.relPhaseSlider.max = 360;
 	bindFineDrag(r.relPhaseSlider, function () { setPhase(parseFloat(r.relPhaseSlider.value)); }, null, SLOW_DRAG);
 	var arr = r.arrival = parent.appendChild(el("div", "mst-arrival mst-readouts"));
@@ -538,6 +571,14 @@ function releaseSection(parent, id, prefix, r) {
 	r.arrTrim = readout(arr, "Catch trim: its motion relative to that point");
 	r.arrCatch = readout(arr, "Caught");
 }
+var SKYHOOK_PHASE = { title: "Where the skyhook is round its orbit at the release, measured from the equator where its orbit crosses it heading north.",
+                      slider: "Release phase, from the equator" };
+var ELEVATOR_PHASE = { title: "Where the anchor is round Mars at the release, measured from local midnight there: 180° is local noon at the anchor.",
+                       slider: "Release phase, from local midnight at the anchor" };
+// The release altitudes a facility's figures allow, m: [lowest, highest].
+function relRange(fig) { return fig.kind === "spaceElevator" ? [fig.relLow, fig.relHigh] : [fig.footAlt, fig.topAlt]; }
+// The card of the facility `id`.
+function cardOf(id) { return id === PHOBOS ? hookCard : (id === HANGING ? hangCard : elevCard); }
 // Whether, and why not, a ship is caught at its closest pass (core/arrival.js).
 function catchText(a) {
 	if (a.caught) { return "yes"; }
@@ -549,12 +590,13 @@ function catchText(a) {
 function distText(m) { return m < 10e3 ? num(m / 1e3, 2) + " km" : km(m); }
 function fillRelease(id, r, opts) {
 	var fig = figs[id], dep = state.from === id, dest = state.to === id;
-	var card = id === PHOBOS ? hookCard : hangCard;
+	var card = cardOf(id);
 	r.release.style.display = dep ? "" : "none";
 	r.arrival.style.display = dest ? "" : "none";
 	card.badge.textContent = dep ? "departure" : (dest ? "arrival" : "");
 	card.badge.className = "mst-badge" + (dep ? " mst-badge-departure" : (dest ? " mst-badge-arrival" : ""));
-	show(r.rel, kmField(state.params[id].relAlt));
+	// The elevator holds its release point to the tether as the counterweight moves.
+	show(r.rel, kmField(fig && fig.ok && fig.kind === "spaceElevator" ? fig.relAlt : state.params[id].relAlt));
 	var a = dest && flight && flight.ok && flight.arrival && flight.arrival.found ? flight.arrival : null;
 	r.arrPass.textContent = a ? "T+ " + span(a.t) + " · " + dateTime(a.jd) : "—";
 	r.arrMiss.textContent = a ? (a.met ? "meets it" : distText(a.miss)) : "—";
@@ -607,7 +649,7 @@ function buildSkyhookCard() {
 	// BP is Phobos, so it is listed, not set; the foot and top keep their
 	// values, unseen here.
 	r.bp = listedRow(c.body, "mst", "BP altitude").value;
-	releaseSection(c.body, PHOBOS, "mst-hook", r);
+	releaseSection(c.body, PHOBOS, "mst-hook", r, SKYHOOK_PHASE);
 	r.error = c.body.appendChild(el("div", "mst-error"));
 	c.body.appendChild(el("div", "mst-muted mst-tech-note", "Altitudes are with Phobos at its mean distance. Phobos moves 142 km nearer and farther each orbit, and the whole tether with it."));
 	hookCard = { el: c.el, refs: r, badge: c.badge };
@@ -652,7 +694,7 @@ function buildHangingCard() {
 	function comSlid(v) { state.params[HANGING].comAlt = v * 1e3; refresh(); }
 	r.comSlider = sliderUnder(c.body, { prefix: "mst", label: "BP altitude", onSlide: comSlid });
 	bindFineDrag(r.comSlider, function () { comSlid(parseFloat(r.comSlider.value)); }, null, SLOW_DRAG);
-	releaseSection(c.body, HANGING, "mst-hang", r);
+	releaseSection(c.body, HANGING, "mst-hang", r, SKYHOOK_PHASE);
 	r.error = c.body.appendChild(el("div", "mst-error"));
 
 	// Its plane.
@@ -1056,6 +1098,7 @@ function buildElevatorCard() {
 	var a3 = c.body.appendChild(el("div", "mst-fieldpair"));
 	r.cwAlt = numberField(a3, "mst-elev-cwalt", "Counterweight altitude (km)", function (v) { if (isFinite(v)) { P().rCW = R_MARS + v * 1e3; refresh(); } });
 	a3.appendChild(el("div", "mst-field"));
+	releaseSection(c.body, ELEVATOR, "mst-elev", r, ELEVATOR_PHASE);
 
 	c.body.appendChild(el("div", "mst-subhead", "Dodging Deimos"));
 	var dr = c.body.appendChild(el("div", "mst-readouts"));
@@ -1131,6 +1174,7 @@ function fillElevatorCard() {
 	var ok = !!(fig && fig.ok), code = fig && !fig.ok ? fig.diagnostic.code : "";
 	r.included.checked = on;
 	elevCard.el.classList.toggle("mst-card-off", !on);
+	fillRelease(ELEVATOR, r);
 	// The tick stands while the anchor is at the summit: an imported design or a
 	// loaded flight that puts it elsewhere clears it.
 	if (P.summit === undefined || (P.summit && !atSummit(P))) { P.summit = atSummit(P); }
@@ -1288,12 +1332,12 @@ function fillKeys() {
 }
 
 // ---- the Δv chip ------------------------------------------------------------------------
-// The chip that straddles the sidebar's edge beside the departure skyhook's
+// The chip that straddles the sidebar's edge beside the departure facility's
 // card, as the Mission Planner's technology cards have (Shared/sim/
 // readout-panes.js): the release point's own speed about what the tether
 // hangs from (impulse: Phobos, for the Phobos skyhook; Mars, for the hanging
-// skyhook, whose two figures are then the same), and the speed the ship is let
-// go at round Mars (prograde).
+// skyhook and the space elevator, whose two figures are then the same), and
+// the speed the ship is let go at round Mars (prograde).
 var READOUT_DV_HEX = "#ff5fd0", READOUT_SPD_HEX = "#ffd24a";
 var readoutLayer = mainEl.appendChild(el("div", "mst-readout-layer"));
 var readoutBoxes = [];
@@ -1301,9 +1345,9 @@ function fillChip() {
 	var entries = [], fig = figs[state.from];
 	if (fig && fig.ok) {
 		var rs = releaseState(fig, releaseJd());
-		var own = fig.kind === "hangingSkyhook" ? rs.v : O.vSub(rs.v, pointState(fig, rs.at, 0).v);
-		// Beside the release rows: the hanging skyhook's card runs on well below them.
-		var host = (state.from === PHOBOS ? hookCard : hangCard).refs.release;
+		var own = fig.kind === "moonSkyhook" ? O.vSub(rs.v, pointState(fig, rs.at, 0).v) : rs.v;
+		// Beside the release rows: the hanging skyhook's and the elevator's cards run on well below them.
+		var host = cardOf(state.from).refs.release;
 		entries.push({ host: host, data: {}, title: "Δv", rows: [
 			{ label: "impulse", value: (O.vMag(own) / 1e3).toFixed(2) + " km/s", tone: "dv" },
 			{ label: "prograde", value: (O.vMag(rs.v) / 1e3).toFixed(2) + " km/s", tone: "spd" }
@@ -1321,13 +1365,13 @@ function refresh(opts) {
 	if (!opts.sceneOnly) {
 		computeFigures();
 		if (state.from !== OFFWORLD && !figs[state.from]) {
-			state.from = SKYHOOKS.filter(function (id) { return !!figs[id]; })[0] || state.from;
+			state.from = RELEASERS.filter(function (id) { return !!figs[id]; })[0] || state.from;
 			lockDate();
 		}
 		if (state.to !== SURFACE && (!figs[state.to] || state.to === state.from)) { state.to = SURFACE; }
 		syncFlightCard();
 		flight = state.from === OFFWORLD || figs[state.from] ? computeFlight({ from: state.from, to: state.to, jd: releaseJd(), params: designParams() })
-			: { ok: false, diagnostic: { code: "no-skyhook", message: "No skyhook is in the design, so there is nothing to let a ship go from.", values: {} } };
+			: { ok: false, diagnostic: { code: "no-skyhook", message: "No skyhook or space elevator is in the design, so there is nothing to let a ship go from.", values: {} } };
 		updateShape();
 		overlay.drawFlight(flight, state.view, showTraj.checked);
 	}
@@ -1335,7 +1379,7 @@ function refresh(opts) {
 	frame.setShown({ orbits: showOrbits.checked, grid: showGrid.checked });
 	frame.place(jd, state.view);
 	SKYHOOKS.forEach(function (id) { overlay.drawSkyhook(id, shownFigures(id), jd, state.view, showFac.checked, id === state.from); });
-	overlay.drawElevator(figs[ELEVATOR], jd, state.view, showFac.checked);
+	overlay.drawElevator(figs[ELEVATOR], jd, state.view, showFac.checked, state.from === ELEVATOR);
 	// The whole-span marks stand until the close passes change.
 	if (marksFor.clearance !== clearance || marksFor.hanging !== !!state.included[HANGING]) {
 		marksFor = { clearance: clearance, hanging: !!state.included[HANGING] };
@@ -1369,25 +1413,37 @@ function syncClockControls() {
 	pinBox.disabled = state.to === SURFACE;
 	pinBox.checked = state.clock.pin && state.to !== SURFACE;
 }
-// The Flight card's lists: From holds the skyhooks in the design and the
-// offworld arrival; To the surface and every skyhook that is not the departure.
+// The Flight card's lists hold every place, those that cannot be chosen
+// greyed out. From: each facility a ship is let go from, the surface (the
+// mass driver, not built yet) and the offworld arrival; a facility left out
+// of the design is greyed. To: the surface and each facility, greyed when it
+// is left out of the design or is the departure.
 var fromSelect = $("mst-from"), toSelect = $("mst-to");
+var SURFACE_FROM = "surfaceLaunch";
+// items: [value, label, disabled, tooltip].
 function fillList(select, items, value) {
-	var key = items.map(function (x) { return x[0]; }).join(",");
+	var key = items.map(function (x) { return x[0] + (x[2] ? "-" : "+"); }).join(",");
 	if (select.dataset.key !== key) {
 		select.dataset.key = key;
 		select.textContent = "";
-		items.forEach(function (x) { select.appendChild(el("option", null, x[1])).value = x[0]; });
+		items.forEach(function (x) {
+			var o = select.appendChild(el("option", null, x[1]));
+			o.value = x[0]; o.disabled = !!x[2];
+			if (x[3]) { o.title = x[3]; }
+		});
 	}
 	select.value = value;
 }
+var OUT_OF_DESIGN = "Left out of the design: tick In the design on its card.";
 function syncFlightCard() {
-	var have = SKYHOOKS.filter(function (id) { return !!figs[id]; });
-	var from = have.map(function (id) { return [id, FACILITIES[id].label]; });
-	from.push([OFFWORLD, "Offworld arrival"]);
+	var from = RELEASERS.map(function (id) { return [id, FACILITIES[id].label, !figs[id], figs[id] ? "" : OUT_OF_DESIGN]; });
+	from.push([SURFACE_FROM, "The surface", true, "Launches from the surface mass driver are not built yet."]);
+	from.push([OFFWORLD, "Offworld arrival", false, ""]);
 	fillList(fromSelect, from, state.from);
-	fillList(toSelect, [[SURFACE, "The surface"]].concat(have.filter(function (id) { return id !== state.from; })
-		.map(function (id) { return [id, FACILITIES[id].label]; })), state.to);
+	fillList(toSelect, [[SURFACE, "The surface", false, ""]].concat(RELEASERS.map(function (id) {
+		var self = id === state.from;
+		return [id, FACILITIES[id].label, self || !figs[id], self ? "The flight leaves from here." : (figs[id] ? "" : OUT_OF_DESIGN)];
+	})), state.to);
 }
 // ---- saved flights (Shared/sim/save-panel.js) -----------------------------------------
 // The flight's format in a saved flight, a link or a file. Raise it when a
@@ -1400,18 +1456,19 @@ var FLIGHT_FORMAT = 1;
 // `releaseJd` and `alignment` state it as an instant and as where the
 // departure facility stands, so a later scenario can fly the same route each
 // time that comes round again: `groundLon`, the east longitude its centre is
-// over (rad), and, bound for the other skyhook, `partnerAngle`, the angle
-// round Mars's pole from its centre to that skyhook's (rad, eastward positive).
+// over (rad), and, bound for another facility, `partnerAngle`, the angle
+// round Mars's pole from its centre to that facility's (rad, eastward
+// positive). The space elevator's centre is its anchor's meridian.
 function flightSnapshot() {
 	var params = JSON.parse(JSON.stringify(state.params));
 	if (params[HANGING]) { delete params[HANGING].timing; }
 	var rjd = releaseJd(), fig = figs[state.from], alignment = null;
 	if (fig && fig.ok) {
-		var c = pointState(fig, facilityAt(fig, rjd), 0).r, pole = ME.pole;
+		var c = centreOf(fig, rjd), pole = ME.pole;
 		alignment = { groundLon: ME.groundPoint(c, rjd).lon, partnerAngle: null };
 		var dest = state.to !== SURFACE ? figs[state.to] : null;
 		if (dest && dest.ok) {
-			var d = pointState(dest, facilityAt(dest, rjd), 0).r;
+			var d = centreOf(dest, rjd);
 			alignment.partnerAngle = Math.atan2(O.vDot(pole, O.vCross(c, d)), O.vDot(c, d) - O.vDot(c, pole) * O.vDot(d, pole));
 		}
 	}
@@ -1425,6 +1482,13 @@ function flightSnapshot() {
 		clock: Object.assign({}, state.clock),
 		view: { frame: state.view, pov: state.pov, follow: state.follow }
 	};
+}
+// Where a facility's centre is at jd, from Mars's centre: Phobos, the
+// hanging skyhook's BP, or for the space elevator the direction of its
+// anchor's meridian (unit length).
+function centreOf(fig, jd) {
+	var at = facilityAt(fig, jd);
+	return fig.kind === "spaceElevator" ? at.out : pointState(fig, at, 0).r;
 }
 // A name for a flight nobody has named: route and release date.
 function describeFlight(f) {
@@ -1451,11 +1515,11 @@ DEFAULTS[PHOBOS] = FACILITIES[PHOBOS].defaults;
 DEFAULTS[HANGING] = HANGING_DEFAULTS;
 DEFAULTS[ELEVATOR] = ELEVATOR_DEFAULTS;
 function applyFlight(f) {
-	if (!f || (SKYHOOKS.indexOf(f.from) < 0 && f.from !== OFFWORLD)) { return { ok: false, reason: "it starts from a facility this page does not have." }; }
-	if (f.to !== SURFACE && (SKYHOOKS.indexOf(f.to) < 0 || f.to === f.from)) { return { ok: false, reason: "this page has no such destination." }; }
+	if (!f || (RELEASERS.indexOf(f.from) < 0 && f.from !== OFFWORLD)) { return { ok: false, reason: "it starts from a facility this page does not have." }; }
+	if (f.to !== SURFACE && (RELEASERS.indexOf(f.to) < 0 || f.to === f.from)) { return { ok: false, reason: "this page has no such destination." }; }
 	if (!(typeof f.dateJd === "number" && isFinite(f.dateJd))) { return { ok: false, reason: "it has no date." }; }
 	var inc = f.included || {};
-	if (inc[f.from] === false) { return { ok: false, reason: "its departure skyhook is left out of the design." }; }
+	if (inc[f.from] === false) { return { ok: false, reason: "its departure facility is left out of the design." }; }
 	var arrivalIn = null;
 	if (f.from === OFFWORLD) {
 		arrivalIn = readArrival(f.arrival, CLOCK_EPOCH, CLOCK_EPOCH + SPAN_DAYS);
@@ -1510,7 +1574,7 @@ function lockDate() {
 	["mst-date-coarse", "mst-date-fine", "mst-date-field", "mst-date-cal"].forEach(function (i) { $(i).disabled = locked; });
 	if (locked) { dateBar.setJd(state.params[OFFWORLD].jd); }
 }
-// Start the flight from `id` (a skyhook or OFFWORLD).
+// Start the flight from `id` (a facility in RELEASERS, or OFFWORLD).
 function selectFrom(id) {
 	var was = state.from;
 	state.from = id;

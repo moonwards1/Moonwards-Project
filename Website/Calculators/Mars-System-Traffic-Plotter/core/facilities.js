@@ -15,7 +15,9 @@
  *
  * THE SPACE ELEVATOR is a tether from an anchor off the equator, turning with
  * Mars: core/elevator.js. With one in the design, the Phobos skyhook's top is
- * held short of where its tether would come too near the elevator's.
+ * held short of where its tether would come too near the elevator's. A ship
+ * is let go from it as from a skyhook, from any point between the top of the
+ * air and the counterweight.
  *
  * Pure (no DOM, no THREE): Node-tested in core/tests/.
  */
@@ -27,13 +29,15 @@ import { BODY_PROFILES } from "../../../Shared/body-profiles.js";
 import { moonSkyhookLimits as sharedLimits, moonSkyhookFigures as sharedFigures, skyhookAt, tetherPointState }
 	from "../../../Shared/moon-skyhook.js";
 import { HANGING_DEFAULTS, hangingFigures, hangingAt, hangingPointState, hangingPhase, nextHangingPhase } from "./hanging-skyhook.js";
-import { ELEVATOR_DEFAULTS, KEEP_CLEAR, elevatorFigures } from "./elevator.js";
+import { ELEVATOR_DEFAULTS, KEEP_CLEAR, elevatorFigures, elevatorAt, elevatorPointState } from "./elevator.js";
 
 var MARS = systems.get("Mars");
 export var GM_MARS = MARS.GM;
 export var R_MARS = +MARS.radius;
 // Where a falling ship is taken to have reached the atmosphere, m above the mean radius.
 export var ENTRY_ALT = BODY_PROFILES.Mars.entryInterface * 1e3;
+// Mars's year, days: the Sun's mean motion round Mars's sky.
+var MARS_YEAR_DAYS = 686.98;
 
 // Altitudes in metres above Mars's mean radius, at Phobos's mean distance.
 // relAlt is where a ship is let go.
@@ -49,8 +53,10 @@ export var FACILITIES = {
 		id: "spaceElevator", kind: "spaceElevator", label: "Space elevator", defaults: ELEVATOR_DEFAULTS
 	}
 };
-// The facilities a ship can be let go from, in the order they are listed.
+// The skyhooks, in the order they are listed.
 export var SKYHOOKS = ["phobosSkyhook", "hangingSkyhook"];
+// The facilities a ship can be let go from, and caught by, in the order they are listed.
+export var RELEASERS = ["phobosSkyhook", "hangingSkyhook", "spaceElevator"];
 
 export function facility(id) {
 	var f = FACILITIES[id];
@@ -99,10 +105,11 @@ export function allFigures(params) {
 	return out;
 }
 
-// Where the skyhook `fig` is at Julian date jd: skyhookAt's result or
-// hanging-skyhook.js's hangingAt's. Both carry the tether's direction `u`.
+// Where the facility `fig` is at Julian date jd: skyhookAt's result or
+// hanging-skyhook.js's hangingAt's, which carry the tether's direction `u`,
+// or for the space elevator core/elevator.js's elevatorAt's.
 export function facilityAt(fig, jd) {
-	return fig.kind === "hangingSkyhook" ? hangingAt(fig, jd) : skyhookAt(fig, jd);
+	return fig.kind === "hangingSkyhook" ? hangingAt(fig, jd) : (fig.kind === "spaceElevator" ? elevatorAt(fig, jd) : skyhookAt(fig, jd));
 }
 
 // State { r, v } of the point of the tether at distance s from its centre
@@ -117,7 +124,17 @@ export function centreRadius(fig, at) { return fig.kind === "hangingSkyhook" ? a
 // The altitude the card gives for the point at distance s from the centre, m.
 export function altitudeOf(fig, s) { return (fig.kind === "hangingSkyhook" ? fig.rCom : fig.a) + s - fig.R; }
 
-// The release phase of the skyhook `fig` at Julian date jd (rad, 0..2pi): where
+// The release phase of the facility `fig` at Julian date jd (rad, 0..2pi). The
+// space elevator's is where its anchor stands round Mars against the Sun,
+// measured from local midnight there and growing as Mars turns:
+//
+//   m = -(s - (s . pole) pole), unit     the midnight direction in the equator
+//   phase = atan2( (m x out) . pole,  m . out )
+//
+// - `s` — the direction of the Sun from Mars; `out` — toward the anchor's
+//   meridian, in the equator (elevatorAt)
+//
+// so 180° is local noon at the anchor. A skyhook's is where
 // its tether stands round its orbit, measured from the equator at the rising
 // node, where the orbit crosses Mars's equator heading north, and growing the
 // way it goes round. The hanging skyhook's is its BP's (hangingPhase). The
@@ -131,18 +148,27 @@ export function altitudeOf(fig, s) { return (fig.kind === "hangingSkyhook" ? fig
 // - `n` — Phobos's orbit normal; `u` — the unit vector from Mars to Phobos
 export function releasePhase(fig, jd) {
 	if (fig.kind === "hangingSkyhook") { return hangingPhase(fig, jd); }
-	var at = skyhookAt(fig, jd), n = O.vUnit(at.normal), N = O.vUnit(O.vCross(ME.pole, n));
-	var a = Math.atan2(O.vDot(O.vCross(N, at.u), n), O.vDot(N, at.u));
+	var a;
+	if (fig.kind === "spaceElevator") {
+		var e = elevatorAt(fig, jd), s = O.vUnit(ME.sunVector(jd));
+		var m = O.vUnit(O.vScale(O.vSub(s, O.vScale(e.pole, O.vDot(s, e.pole))), -1));
+		a = Math.atan2(O.vDot(O.vCross(m, e.out), e.pole), O.vDot(m, e.out));
+	} else {
+		var at = skyhookAt(fig, jd), n = O.vUnit(at.normal), N = O.vUnit(O.vCross(ME.pole, n));
+		a = Math.atan2(O.vDot(O.vCross(N, at.u), n), O.vDot(N, at.u));
+	}
 	return a < 0 ? a + 2 * Math.PI : a;
 }
 
 // The first Julian date at or after jd at which releasePhase equals `phase`
-// (rad). The phase grows at very nearly the skyhook's mean rate (Phobos's
-// orbit is slightly eccentric), so one estimate and a few corrections land
-// on it, within a little over one orbit.
+// (rad). The phase grows at very nearly a steady rate — the skyhook's mean
+// rate (Phobos's orbit is slightly eccentric), or for the space elevator
+// Mars's turning against the Sun — so one estimate and a few corrections
+// land on it, within a little over one turn.
 export function nextReleasePhase(fig, jd, phase) {
 	if (fig.kind === "hangingSkyhook") { return nextHangingPhase(fig, jd, phase); }
 	var TWO_PI = 2 * Math.PI, rate = TWO_PI / fig.period * 86400;   // rad per day
+	if (fig.kind === "spaceElevator") { rate -= TWO_PI / MARS_YEAR_DAYS; }
 	function err(t) {
 		var e = (phase - releasePhase(fig, t)) % TWO_PI;
 		return e > Math.PI ? e - TWO_PI : (e <= -Math.PI ? e + TWO_PI : e);
@@ -154,11 +180,16 @@ export function nextReleasePhase(fig, jd, phase) {
 	return t < jd ? jd : t;
 }
 
-// The state a ship is let go with from the skyhook `fig` at Julian date jd:
+// The state a ship is let go with from the facility `fig` at Julian date jd:
 // { r, v } from Mars's centre, `radius` (m from Mars's centre) and `altitude`
 // (m above the mean radius) of the release point at that instant, and `at`,
 // facilityAt's result.
 export function releaseState(fig, jd) {
-	var at = facilityAt(fig, jd), st = pointState(fig, at, fig.sRel), radius = centreRadius(fig, at) + fig.sRel;
+	var at = facilityAt(fig, jd);
+	if (fig.kind === "spaceElevator") {
+		var e = elevatorPointState(fig, at, fig.rRel), rad = O.vMag(e.r);
+		return { r: e.r, v: e.v, radius: rad, altitude: rad - fig.R, at: at };
+	}
+	var st = pointState(fig, at, fig.sRel), radius = centreRadius(fig, at) + fig.sRel;
 	return { r: st.r, v: st.v, radius: radius, altitude: radius - fig.R, at: at };
 }

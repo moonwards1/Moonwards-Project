@@ -8,9 +8,10 @@ Mission Planner, and brings them into the system through an aerobrake pass.
 
 **Built so far:** the scene and its clock — Mars turning, Phobos and Deimos on
 their orbits, the Sun — the three views, the POV buttons and click-to-follow;
-the Phobos skyhook and the hanging skyhook, with a release from any point of
-either tether flown to its end: down to the air, round an orbit, or out of
-Mars's sphere of influence; the space elevator, with the limit it puts on the
+the Phobos skyhook, the hanging skyhook and the space elevator, with a release
+from any point of any of their tethers flown to its end — down to the air,
+round an orbit, or out of Mars's sphere of influence — or to its closest pass
+to another of them, and whether it is caught there; the space elevator, with the limit it puts on the
 Phobos skyhook's top and its dodges of Deimos; and
 the hanging skyhook's passes of the Phobos tether and the elevator's, checked
 over the date span, with an alert and the close passes marked on the date
@@ -18,7 +19,8 @@ sliders when they can collide; and an
 arrival from another world, trimmed at the edge of Mars's sphere of influence
 and flown through an aerobrake pass. Each of the three facilities can be left
 out of the design. The mass driver is listed folded in
-the sidebar; flights to and from the elevator come next. The ground model for
+the sidebar, and as "The surface" (greyed) among the Flight card's departures;
+its flights come once its design is settled. The ground model for
 the mass driver (terrain and the track profile) is in the core, not yet on the
 page.
 
@@ -74,14 +76,16 @@ counterweight at 47,610.5 km altitude, of the mass that holds it up three times 
   words: what the card shows, and what the home page's workbench runs on its
   own design. Pure.
 - `core/elevator.js` — the space elevator on this page's clock: Deimos's
-  crossings and the dodges, added to its shape from
+  crossings and the dodges, its release point, and the points of its tether
+  as drawn and swung (where a ship is let go, and the point nearest a ship),
+  added to its shape from
   `Shared/mars-elevator.js` (its figures, lean, how far a Phobos tether may
   reach beside it, where its tether is), which the Mission Planner's space
   elevator uses too. Pure.
 - `core/flight.js` — `computeFlight(input)` and `flightStateAt(flight, t)`: a
   release flown to its end, and what the page reads off it. Pure.
-- `core/arrival.js` — a flight's closest pass to the destination skyhook's
-  tether, and whether the ship is caught there. Pure.
+- `core/arrival.js` — a flight's closest pass to the destination's tether (a
+  skyhook's, or the space elevator's), and whether the ship is caught there. Pure.
 - `core/offworld.js` — `readArrival`: takes in an arrival from another world
   and decides whether this page can fly it. Pure.
 - `core/atmosphere.js` — Mars's air: its density by height, season and dust
@@ -538,8 +542,12 @@ that each fold on their head: Saved flights, Flight, the facility cards, and Dis
 and the colour key). The flight's outcome is read in the key figures under the
 view, not on the Flight card.
 
-The **Flight** card near the top of the sidebar sets the flight: **From** one of
-the skyhooks in the design, **To** the surface or the other skyhook. The
+The **Flight** card near the top of the sidebar sets the flight. **From** lists
+the Phobos skyhook, the hanging skyhook, the space elevator, the surface and
+the offworld arrival; **To** lists the surface and the three facilities. Every
+entry is always listed, and one that cannot be chosen is greyed: a facility
+left out of the design, the departure itself under To, and the surface under
+From, whose launches (from the mass driver) are not built yet. The
 departure's card shows the release point's controls and the destination's card
 the arrival's readouts. The skyhook cards are laid out as the Mission
 Planner's (`Shared/sim/tech-card-controls.js`): the BP altitude (listed for
@@ -549,7 +557,8 @@ press-and-hold control that moves it slower or faster the further it is held
 off centre, and the release phase. A chip on the sidebar's edge beside the
 departure's card gives the release's Δv: **impulse**, the release point's own
 speed about what the tether hangs from (Phobos, or Mars for the hanging
-skyhook), and **prograde**, the speed the ship is let go at round Mars.
+skyhook and the space elevator), and **prograde**, the speed the ship is let
+go at round Mars.
 
 A ship is let go by the From skyhook with the position and velocity its
 release point has at the release instant: the date bar's date plus the
@@ -559,7 +568,33 @@ heading north (its rising node) and growing the way it goes round: for the
 Phobos skyhook, Phobos's own place on its orbit as it is that day, tilted
 1.08° to the equator; for the hanging skyhook, its BP's.
 The release is the first moment, at or after the date, that the skyhook is
-there (`core/facilities.js`, `releasePhase` and `nextReleasePhase`). It then coasts under
+there (`core/facilities.js`, `releasePhase` and `nextReleasePhase`).
+
+From the **space elevator** the release altitude runs from 150 km (25 km above
+the top of the air) to the counterweight, at the counterweight by default; the
+pink marker is dragged along the tether's curve. The point let go from moves
+with Mars's turning,
+
+    v = w x r
+
+- `w` — Mars's spin, as a vector along its pole
+- `r` — the release point's position from Mars's centre, on the tether as
+  drawn: leaned west by the cargo and swung by any Deimos dodge under way
+  (the swing's own motion, a few m/s at most, is left out)
+
+so below areostationary orbit (17,032 km) the ship falls inward, and above it
+the ship is flung out. Its **release phase** is the anchor's place round Mars
+against the Sun, measured from local midnight there (180° is local noon), the
+release falling at the first moment at or after the date that the anchor is
+there:
+
+    m = -(s - (s . p) p), made unit
+    phase = atan2( (m x o) . p,  m . o )
+
+- `s` — the direction of the Sun from Mars; `p` — Mars's spin pole
+- `o` — the direction of the anchor's meridian, in the equatorial plane
+
+The ship then coasts under
 
     a = -GM r / |r|^3  +  a_bulge(r)  +  a_Sun(r, t)
 
@@ -581,7 +616,7 @@ the speed against the air. The bulge is in because it is what speeds Phobos roun
 it, a ship let go at Phobos stays within a few tens of km of Phobos over an
 orbit.
 
-Bound for the other skyhook, the flight is flown the same way and then judged
+Bound for another facility, the flight is flown the same way and then judged
 at its **closest pass** to that tether (`core/arrival.js`):
 
     x     = r . u
@@ -592,6 +627,11 @@ at its **closest pass** to that tether (`core/arrival.js`):
 - `u` — unit vector out along the destination's tether at that instant
 - `r_point`, `v_point` — the point of the tether nearest `x`, between its foot
   and its top, and how that point is moving
+
+The space elevator's tether is not straight, so there `r_point` is instead
+the point of its curve nearest the ship (the curve taken as straight between
+its drawn points), moving at `w x r_point`; the anchor stands for the foot
+and the counterweight for the top.
 
 The closest pass is the least `miss` of the whole flight; where Mars lies
 between the ship and the tether at that moment, the page says so. The ship is

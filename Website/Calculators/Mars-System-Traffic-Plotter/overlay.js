@@ -19,7 +19,7 @@ import { makePoint } from "../../Shared/sim/body-renderer.js";
 import { makeShipSprite } from "../../Shared/sim/marker-card.js";
 import { viewBasis, toView } from "./core/view-frames.js";
 import { SKYHOOKS, facilityAt, pointState } from "./core/facilities.js";
-import { elevatorAt, elevatorPoint } from "./core/elevator.js";
+import { elevatorAt, elevatorPoint, elevatorPointState } from "./core/elevator.js";
 import { flightStateAt } from "./core/flight.js";
 import { U } from "./scene.js";
 
@@ -68,13 +68,16 @@ export function buildOverlay(scene) {
 	});
 
 	// ---- the space elevator: its tether, the stretch climbers are held on
-	// to pump the dodge swing, its anchor and its counterweight ----
-	var elev = { group: new THREE.Group(), fig: null, line: null, stretch: null,
-		anchor: makePoint(COLOR.anchor, 7), counterweight: makePoint(COLOR.counterweight, 8) };
-	elev.group.add(elev.anchor); elev.group.add(elev.counterweight);
+	// to pump the dodge swing, its anchor and its counterweight, and its
+	// release point on the departure ----
+	var elev = { group: new THREE.Group(), curve: null, line: null, stretch: null,
+		anchor: makePoint(COLOR.anchor, 7), counterweight: makePoint(COLOR.counterweight, 8), release: makePoint(COLOR.release, 10) };
+	elev.group.add(elev.anchor); elev.group.add(elev.counterweight); elev.group.add(elev.release);
+	elev.release.renderOrder = 13;
 	scene.add(elev.group);
 	markers["spaceElevator:anchor"] = { pos: elev.anchor.position, label: "space elevator anchor" };
 	markers["spaceElevator:counterweight"] = { pos: elev.counterweight.position, label: "space elevator counterweight" };
+	markers["spaceElevator:release"] = { pos: elev.release.position, label: "space elevator release point" };
 	function elevatorLine(name, count, colorHex) {
 		if (elev[name]) { elev.group.remove(elev[name]); elev[name].geometry.dispose(); elev[name].material.dispose(); }
 		elev[name] = movingLine(count, colorHex, 0.95);
@@ -130,12 +133,13 @@ export function buildOverlay(scene) {
 
 		// The space elevator with figures `fig` (core/elevator.js) as it is at
 		// jd; hidden when `shown` is false or its figures are missing or not ok.
-		drawElevator: function (fig, jd, viewId, shown) {
+		// Its release point is marked only on the `departure`.
+		drawElevator: function (fig, jd, viewId, shown, departure) {
 			elev.group.visible = !!(shown && fig && fig.ok);
 			if (!elev.group.visible) { return; }
 			var n = fig.curve.r.length, s0 = fig.stretch[0], s1 = fig.stretch[1];
-			if (elev.fig !== fig) {
-				elev.fig = fig;
+			if (elev.curve !== fig.curve) {
+				elev.curve = fig.curve;
 				elevatorLine("line", n, COLOR.elevator);
 				elevatorLine("stretch", s1 - s0 + 1, COLOR.stretch);
 				elev.stretch.renderOrder = 5;
@@ -150,6 +154,9 @@ export function buildOverlay(scene) {
 				if (k === n - 1) { elev.counterweight.position.set(p[0] / U, p[1] / U, p[2] / U); }
 			}
 			pos.needsUpdate = true; sp.needsUpdate = true;
+			elev.release.visible = !!departure;
+			var rp = toView(B, elevatorPointState(fig, at, fig.rRel).r);
+			elev.release.position.set(rp[0] / U, rp[1] / U, rp[2] / U);
 		},
 
 		// The flight's path, as the view sees it. `flight` is core/flight.js's

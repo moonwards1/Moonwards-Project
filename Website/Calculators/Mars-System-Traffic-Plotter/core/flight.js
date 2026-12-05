@@ -20,9 +20,12 @@
  *   "escape"  it leaves Mars's sphere of influence, unbound
  *   "orbit"   neither: it is flown once round its orbit
  *
- * A flight bound for the other skyhook is flown the same way, and is then
- * judged against that skyhook's tether (core/arrival.js): its closest pass,
- * and whether the ship can be caught there.
+ * A flight starts the same way from the space elevator, let go from a
+ * point of its tether with that point's motion, Mars's turning.
+ *
+ * A flight bound for another facility — a skyhook, or the space elevator —
+ * is flown the same way, and is then judged against that facility's tether
+ * (core/arrival.js): its closest pass, and whether the ship can be caught there.
  *
  * A flight may instead start with a ship arriving from another world, where it
  * crosses into Mars's sphere of influence: it is trimmed there, passes
@@ -112,11 +115,11 @@ function summarize(leg, rel, jd) {
 //     from     facility id (core/facilities.js) the ship is released from, or
 //              OFFWORLD for an arrival from another world (params.offworld;
 //              jd is then the arrival's own date)
-//     to       SURFACE (the default), or the id of the skyhook it is bound for
+//     to       SURFACE (the default), or the id of the facility it is bound for
 //     jd       release Julian date
 //     params   optional { <facility id>: its params; null for one not in the design }
 // Returns { ok: true, from, to, jd, fig, release, leg, summary, toFig, arrival } or { ok: false, diagnostic }.
-//   toFig, arrival   the destination skyhook's figures and arrival.js's
+//   toFig, arrival   the destination facility's figures and arrival.js's
 //                    evaluateArrival result; both null for a flight to the surface
 //   fig      the origin's figures (facilities.js's allFigures)
 //   release  facilities.js's releaseState at jd
