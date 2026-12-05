@@ -227,7 +227,7 @@ The seam is a window around the encounter, derived live from `transfer-leg`'s me
 
 `core/flight-shift.js`. The gap is a whole number of the releasing carrier's periods (`release.period`): a skyhook's anchor orbit, a ground-fixed elevator's sidereal rotation. A carrier with no period (the Lagrange elevators, which can let go at any moment) counts it in hours. Every absolute date moves by the gap: the clock, `releaseJd`, a carrier's declared `datedParams`, the plan's hand-off epoch and `lunarRelease.jd`. Everything counted from a moving zero is kept: all waypoints, the coast's duration and every technology dial.
 
-The plan's hand-off keeps its Departure card: its offset from the escape body is carried on that body's burn frame to the new date. Keeping the heliocentric vector would leave it where the body was. The copy is not re-targeted: closing the gap to the destination is Refine's and Update's job there. It starts its own plan history.
+The plan's hand-off keeps its Departure card: its offset from the escape body is carried on that body's burn frame to the new date. Keeping the heliocentric vector would leave it where the body was. When the copy opens, its departure requirement is then re-solved by the Update solve (`retargetSolveNow`, from the exit point the technology delivers at the new date) and committed before its plan history starts, so the copy's original plan reaches the destination. The technology dials are not touched. A solve that fails or misses `MAX_PASS_ALTITUDE` commits nothing and the copy keeps the shifted card. Why: the shifted card aims where the destination was Δt ago.
 
 ### Shifted flights form a group; seeding copies the whole flight
 

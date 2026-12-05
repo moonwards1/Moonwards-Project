@@ -223,6 +223,10 @@ export function deleteWorkspaceSlot(missionId) {
 //                 the copy (core/flight-shift.js) and its shift in
 //                 periods of the releasing carrier; the shell opens it as a
 //                 new member of this mission's flight group
+//    retargetOnOpen — optional boolean: before the plan history starts,
+//                 re-solve the plan's departure requirement at the exit point
+//                 the technology delivers at this World's own dates, and
+//                 commit it (a shifted duplicate; retargetForShift below)
 //    flightGroup — optional () -> null, or this mission's flight group
 //                 (core/flight-group.js) for the Compare flights popup:
 //                 { noun, members: [{ id, dn, label, title, self, figures }] }
@@ -252,8 +256,10 @@ export function createMissionView(opts) {
 	// from the catalog, a pre-history save, a v1 link — takes the World it opens with as
 	// its original, which is the honest reading: that IS the earliest plan this
 	// build can account for. The shell persists it and puts two of its sets in
-	// a share link; nothing here recomputes from it.
-	var planHistory = opts.plan || createHistory(world.serialize());
+	// a share link; nothing here recomputes from it. Without one it is created
+	// at the end of construction ("go", below), after a retargetOnOpen re-solve
+	// has been committed, so the copy's original is the re-solved plan.
+	var planHistory = opts.plan || null;
 
 	// ---- DOM: clone the per-mission chrome from the template ----------------
 	var root = opts.template.content.firstElementChild.cloneNode(true);
@@ -1446,7 +1452,9 @@ export function createMissionView(opts) {
 	// in the chain): an anchor's orbit, a ground-fixed tether's sidereal
 	// rotation, or hours for hardware with no cadence (the Lagrange
 	// elevators). core/flight-shift.js moves the copy's dates; the shell opens
-	// it as a new tab with a fresh plan history. Nothing is re-targeted. The
+	// it as a new tab with retargetOnOpen, so the copy's view re-solves the
+	// departure requirement for the destination at the new date and starts
+	// its plan history from that (retargetForShift). The
 	// control itself is the shell's Duplicate dialog (ui/duplicate-dialog.js),
 	// which reads shiftPreview() and calls duplicateShifted().
 
@@ -2067,6 +2075,50 @@ export function createMissionView(opts) {
 					"Nothing was re-solved, so nothing has moved.");
 			});
 		}
+		refreshViews();
+	}
+
+	// ---- a shifted duplicate's departure, re-solved on open -----------------
+	// core/flight-shift.js moves the copy's dates and keeps its Departure card,
+	// which aims where the destination was Δt ago. Before the copy's plan
+	// history starts, this runs the Update solve once (retargetSolveNow: the
+	// real exit point the technology delivers at the new date, re-aimed at the
+	// destination over the coast's own duration) and commits it the way Update
+	// does, with no report line: the copy's original plan IS this requirement.
+	// The technology dials are not touched, so Current against Needed shows
+	// how far they are from it. A solve that fails or misses the pass bound
+	// writes nothing; the copy keeps the shifted card and the message says why.
+	function retargetForShift() {
+		var planStage = adoptedPlanStage();
+		if (!planStage) { return; }
+		var dest = (planStage.params.arrival || {}).body || "the destination";
+		var sol = retargetSolveNow();
+		if (!sol.ok || !sol.withinTolerance) {
+			showMessage("Departure not re-solved for the new date", function (wrap) {
+				msgPara(wrap, '<span class="warn">' + escapeText(sol.reason || "No solution.") + "</span>");
+				msgPara(wrap, "This copy keeps the original's Departure card, moved to the new date.");
+			});
+			return;
+		}
+		autoRefine.suspended = true;
+		applyRetarget(planStage.id, sol);   // recomputes and redraws
+		checked = null;
+		autoRefine.suspended = false;
+		autoRefine.wasOnCourse = onCourseNow();
+		saveWorkspace();
+		showMessage("Departure re-solved for the new date", function (wrap) {
+			if (isFinite(sol.passBefore)) {
+				msgPara(wrap, "With the original's Departure card the flight would pass <b>" +
+					cbarKm(sol.passBefore) + "</b> above " + escapeText(dest) + ".");
+			}
+			msgPara(wrap, "Re-solved at the point the technology leaves from at the new date: v∞ <b>" +
+				cbarKms(sol.vInf) + "</b>, a " + sol.turnDeg.toFixed(2) + "° turn and " +
+				(sol.dSpeed >= 0 ? "+" : "−") + Math.abs(Math.round(sol.dSpeed)) +
+				" m/s from what the technology now delivers, passing <b class='ok'>" +
+				cbarKm(sol.passAfter) + "</b> above. This is the copy's starting plan; the " +
+				"technology settings are unchanged, so the Departure card's Current column " +
+				"shows how far they are from it.");
+		});
 		refreshViews();
 	}
 
@@ -3543,6 +3595,8 @@ export function createMissionView(opts) {
 	world.set({ jd: clampJd(world.jd) });
 	placeAll();
 	updateShipCard();   // a no-op jd set skips the recompute that would fill it
+	if (opts.retargetOnOpen) { retargetForShift(); }
+	if (!planHistory) { planHistory = createHistory(world.serialize()); }
 
 	return {
 		world: world,

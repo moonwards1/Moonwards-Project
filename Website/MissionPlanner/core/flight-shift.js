@@ -29,9 +29,11 @@
  *
  * where R_E, V_E are the escape body's heliocentric state and M its burn
  * frame (Shared/math-utils.js's burnFrame — the axes the Departure card's
- * three numbers are on). The copy therefore asks for the same card, Δt later.
- * Nothing is re-targeted: the destination has moved on, and closing that gap
- * is Refine's and Update's job in the copy, as for any mission.
+ * three numbers are on). The shifted World therefore asks for the same card,
+ * Δt later. This module does not re-target: the destination has moved on,
+ * and the copy's mission view re-solves the requirement for it when the copy
+ * opens (mission-view.js's retargetForShift, the Update solve). The re-laid
+ * card is that solve's fallback when no solution is found.
  *
  * Pure: plain serialized World in, a new one out. Node-tested.
  */

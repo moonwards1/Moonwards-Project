@@ -248,26 +248,29 @@ function titleFor(missionId) {
 // The one place a mission view is built (initial load, E2 spawn, paste
 // import). getTitle looks the title up live so the share link always
 // carries the current name.
-function makeMissionView(world, missionId, defaultMainId, plan, report) {
+function makeMissionView(world, missionId, defaultMainId, plan, report, retargetOnOpen) {
 	return createMissionView({
 		world: world,
 		plan: plan || null,
 		report: report || null,
+		retargetOnOpen: !!retargetOnOpen,
 		onPlanRecorded: saveMissionsStore,
 		onRestore: function (worldData, reportLines) {
 			restoreMission(missionId, worldData, reportLines);
 		},
 		// "Duplicate shifted" (core/flight-shift.js): the same flight released
-		// later. Its plan is a different commitment, so it starts its own plan
-		// history rather than inheriting this mission's. It joins this
-		// mission's flight group, which forms here if there is none yet.
+		// later. Its plan is a different commitment: the copy's view re-solves
+		// the departure requirement for the destination at the new date
+		// (retargetOnOpen) and starts its own plan history from that, rather
+		// than inheriting this mission's. It joins this mission's flight
+		// group, which forms here if there is none yet.
 		onDuplicateShifted: function (worldData, title, shift) {
 			var res = deserializeWorld(worldData);
 			if (!res.ok) { return; }
 			var src = missions.find(function (m) { return m.id === missionId; });
 			var j = src ? joinShifted(missions, missionId, shift.n, shift.noun) : { copy: null };
 			if (src) { src.group = j.source; }
-			spawnMissionTab(res.world, nextUniqueTitle(title), null, null, j.copy);
+			spawnMissionTab(res.world, nextUniqueTitle(title), null, null, j.copy, true);
 			refreshGroups();
 		},
 		flightGroup: function () { return flightGroupFor(missionId); },
@@ -413,9 +416,9 @@ async function seedFlights(missionId) {
 // Plan" on the Ephemeris tab's marker card, the duplicate button, the
 // example-mission dropdown). defaultMainId picks the pane/phase the tab opens
 // on; `group` its place in a flight group, if any.
-function spawnMissionTab(world, title, defaultMainId, plan, group) {
+function spawnMissionTab(world, title, defaultMainId, plan, group, retargetOnOpen) {
 	var id = nextMissionId(missions);
-	addMissionTab(makeMissionView(world, id, defaultMainId, plan), title, group);
+	addMissionTab(makeMissionView(world, id, defaultMainId, plan, null, retargetOnOpen), title, group);
 	selectTab(id);
 	saveMissionsStore();   // capture the new activeId, not just the new mission
 	return id;
