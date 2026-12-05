@@ -17,7 +17,7 @@
  *     failure banner for a bad fragment or an unreadable saved mission,
  *   - the tab bar: the Ephemeris tab (its own view, ephemeris-view.js's
  *     createEphemerisView()) + one tab per mission, active highlight,
- *     confirm-then-dispose close, a "+" duplicate button and the example-
+ *     confirm-then-dispose close, a duplicate button and the example-
  *     mission dropdown (presets/examples-catalog.js),
  *   - the render loop, which drives whichever tab is currently active.
  *
@@ -36,6 +36,7 @@ import { EXAMPLE_SECTIONS, EXAMPLE_MISSIONS } from "./presets/examples-catalog.j
 import { decodeFragmentAny } from "../Shared/exchange.js";
 import { unpackMissionLink } from "./ui/share-link.js";
 import { confirmDialog } from "./ui/confirm-dialog.js";
+import { duplicateDialog } from "./ui/duplicate-dialog.js";
 import { readHistory, readSets } from "./core/revisions.js";
 import { readGroup, membersOf, joinShifted, loneMembers, seedTargets, anchorOf, offsetFromAnchor, offsetLabel }
 	from "./core/flight-group.js";
@@ -207,7 +208,7 @@ async function initialMissions() {
 
 	// No saved missions and no usable share link: open on the Ephemeris tab
 	// with no mission tabs at all — there is no default mission; new missions are
-	// started from there (the "+" tab's title says as much).
+	// started from there (the duplicate button's title says as much).
 	if (hashFailReason) {
 		loadNotice = "Couldn't load the linked mission (" + hashFailReason + ") — opened the Ephemeris tab instead.";
 	}
@@ -409,7 +410,7 @@ async function seedFlights(missionId) {
 
 // Register a freshly built World as a new mission tab and switch to it — the
 // shared back half of every way a mission tab comes into being ("Start Mission
-// Plan" on the Ephemeris tab's marker card, the "+" duplicate button, the
+// Plan" on the Ephemeris tab's marker card, the duplicate button, the
 // example-mission dropdown). defaultMainId picks the pane/phase the tab opens
 // on; `group` its place in a flight group, if any.
 function spawnMissionTab(world, title, defaultMainId, plan, group) {
@@ -476,14 +477,14 @@ function selectTab(tabId) {
 	updatePlusTab();
 }
 
-// The "+" tab duplicates the ACTIVE mission tab. Disabled-looking and
+// The duplicate button copies the ACTIVE mission tab. Disabled-looking and
 // title-explained while the Ephemeris tab is active, since there is no mission
 // to copy there — that is where new missions are started instead.
 function updatePlusTab() {
 	var has = activeTabId !== "eph" && !!activeMission();
 	tabPlusEl.classList.toggle("mp-disabled", !has);
 	tabPlusEl.title = has
-		? "Duplicate this mission tab"
+		? "Duplicate this mission…"
 		: "New missions are started from the Ephemeris tab";
 }
 
@@ -528,10 +529,30 @@ function duplicateActiveMission() {
 	// lineage, so its report still compares against the plan first adopted.
 	spawnMissionTab(res.world, nextCopyTitle(src.title), null, src.view.planHistory());
 }
-tabPlusEl.addEventListener("click", duplicateActiveMission);
+// The duplicate button opens the Duplicate dialog (ui/duplicate-dialog.js):
+// an exact copy, or — in its "Shifted in time" submenu — the same flight
+// released N periods of its departure carrier later (the mission view's
+// shiftPreview/duplicateShifted, landing in onDuplicateShifted above). The
+// shift field reopens on the last gap used this session.
+var lastShiftN = 1;
+tabPlusEl.addEventListener("click", function () {
+	var src = activeMission();
+	if (!src) { return; }
+	duplicateDialog({
+		title: src.title,
+		n: lastShiftN,
+		preview: function (n) { return src.view.shiftPreview(n); },
+		onCopy: duplicateActiveMission,
+		onShifted: function (n) {
+			var made = src.view.duplicateShifted(n);
+			if (made) { lastShiftN = n; }
+			return made;
+		}
+	});
+});
 
-// ---- example missions: a second, independent front door next to "+"
-// (duplicate). Each pick deserializes a FRESH World from the catalog's
+// ---- example missions: a second, independent front door next to the
+// duplicate button. Each pick deserializes a FRESH World from the catalog's
 // stateless data (presets/examples-catalog.js) into its own new tab, titled
 // from the catalog label with de-duplication, so opening the same example twice
 // doesn't collide.

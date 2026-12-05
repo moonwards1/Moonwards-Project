@@ -219,8 +219,8 @@ export function deleteWorkspaceSlot(missionId) {
 //    onRestore  — optional (worldData, reportLines) called when a report line
 //                 is clicked; the shell rebuilds the mission from worldData
 //    onDuplicateShifted — optional (worldData, title, { n, noun }) called by
-//                 the Departure technology card's "Duplicate shifted" control
-//                 with the copy (core/flight-shift.js) and its shift in
+//                 duplicateShifted() (the shell's Duplicate dialog) with
+//                 the copy (core/flight-shift.js) and its shift in
 //                 periods of the releasing carrier; the shell opens it as a
 //                 new member of this mission's flight group
 //    flightGroup — optional () -> null, or this mission's flight group
@@ -235,7 +235,7 @@ export function deleteWorkspaceSlot(missionId) {
 //                 first)
 //
 //  Returns { world, engine, root, missionId, planHistory, reportLines,
-//  releaseCadence, shiftedWorldBy, compareFigures, groupChanged, show, hide,
+//  releaseCadence, shiftedWorldBy, shiftPreview, duplicateShifted, compareFigures, groupChanged, show, hide,
 //  render, resize, dispose }. Only the active (shown) view should have render()/resize()
 //  called; the shell must show() another view (or park the canvas) before
 //  disposing the one that holds it.
@@ -1435,8 +1435,6 @@ export function createMissionView(opts) {
 			card.appendChild(select);
 		}
 
-		card.appendChild(buildShiftControl(carriers[carriers.length - 1] || null));
-
 		var anchor = carriers[0] || legStage;
 		panelEl.insertBefore(card, cards[anchor.id] ? cards[anchor.id].cardEl : null);
 		cards[DEP_TECH_KEY] = { cardEl: card, phase: "departure", callbacks: [] };
@@ -1448,11 +1446,9 @@ export function createMissionView(opts) {
 	// in the chain): an anchor's orbit, a ground-fixed tether's sidereal
 	// rotation, or hours for hardware with no cadence (the Lagrange
 	// elevators). core/flight-shift.js moves the copy's dates; the shell opens
-	// it as a new tab with a fresh plan history. Nothing is re-targeted.
-	// With no carrier there is no release to repeat, so the control is a note.
-	var shiftN = 1;
-	var refreshShiftLine = null;
-	world.onChange(function () { if (refreshShiftLine) { refreshShiftLine(); } });
+	// it as a new tab with a fresh plan history. Nothing is re-targeted. The
+	// control itself is the shell's Duplicate dialog (ui/duplicate-dialog.js),
+	// which reads shiftPreview() and calls duplicateShifted().
 
 	// The releasing carrier's period now ({ seconds, noun }), or null with no
 	// carrier or one whose settings don't compute.
@@ -1473,78 +1469,53 @@ export function createMissionView(opts) {
 		});
 	}
 
-	function buildShiftControl(carrier) {
-		var wrap = document.createElement("div"); wrap.className = "mp-shift";
-		refreshShiftLine = null;
+	// What a shift of `n` periods would be, for the dialog to show:
+	//   { available, ok, n, cadence, unit, step, note }
+	// `available` is false with no releasing carrier (nothing to repeat);
+	// `n` is the count actually used — whole periods, except for hours; `note`
+	// is the gap in days (and the catch's turns between the flights) or the
+	// reason the shift can't be made.
+	function shiftPreview(n) {
+		var carriers = carrierStages();
+		var carrier = carriers[carriers.length - 1] || null;
 		var desc = carrier ? registry.get(carrier.moduleId) : null;
 		if (!desc || typeof desc.releaseCadence !== "function" || !opts.onDuplicateShifted) {
-			var note = document.createElement("div"); note.className = "mp-muted";
-			note.textContent = "Duplicate shifted: add a departure technology first — the gap is counted in its orbits.";
-			wrap.appendChild(note);
-			return wrap;
+			return { available: false, ok: false,
+				note: "Add a departure technology first — the gap is counted in its orbits." };
 		}
-
-		var row = document.createElement("div"); row.className = "mp-inrow";
-		var lab = document.createElement("label"); lab.textContent = "Duplicate shifted by";
-		var input = document.createElement("input"); input.type = "number";
-		input.className = "mp-shift-n";
-		var unit = document.createElement("span"); unit.className = "mp-muted";
-		var btn = document.createElement("button"); btn.className = "mp-btn"; btn.textContent = "Duplicate";
-		var ctl = document.createElement("span"); ctl.className = "mp-shift-ctl";
-		ctl.appendChild(input); ctl.appendChild(unit); ctl.appendChild(btn);
-		row.appendChild(lab); row.appendChild(ctl);
-		var line = document.createElement("div"); line.className = "mp-muted mp-shift-line";
-		wrap.appendChild(row); wrap.appendChild(line);
-
-		function cadence() {
-			var s = world.getStage(carrier.id);
-			return s ? desc.releaseCadence(s.params) : null;
+		var cad = desc.releaseCadence(carrier.params);
+		if (!cad) {
+			return { available: true, ok: false, cadence: null, unit: "", step: "1",
+				note: "The " + stageTitle(carrier) + " has no period until its settings compute." };
 		}
-		// Whole periods, except for hours.
-		function count(cad) {
-			var n = parseFloat(input.value);
-			if (!isFinite(n)) { return NaN; }
-			return cad && cad.noun === "hour" ? n : Math.round(n);
-		}
-		function catchLine(days) {
+		var hours = cad.noun === "hour";
+		var k = isFinite(n) ? (hours ? n : Math.round(n)) : NaN;
+		var ok = isFinite(k) && k !== 0;
+		var out = { available: true, ok: ok, n: k, cadence: cad,
+			unit: hours ? "h" : cad.noun + "s", step: hours ? "0.5" : "1" };
+		if (!ok) {
+			out.note = "Set a gap other than zero.";
+		} else {
+			var days = gapDays(k, cad);
 			var at = arrivalTechStage();
-			var d = at ? registry.get(at.moduleId) : null;
-			var cc = (d && typeof d.catchCadence === "function") ? d.catchCadence(at.params) : null;
-			return cc ? catchTurnsText(days, cc, at.params.body) : "";
+			var ad = at ? registry.get(at.moduleId) : null;
+			var cc = (ad && typeof ad.catchCadence === "function") ? ad.catchCadence(at.params) : null;
+			var caught = cc ? catchTurnsText(days, cc, at.params.body) : "";
+			out.note = gapText(k, cad) + (caught ? " · " + caught : "");
 		}
-		refreshShiftLine = function () {
-			var cad = cadence();
-			var hours = !!cad && cad.noun === "hour";
-			input.step = hours ? "0.5" : "1";
-			unit.textContent = cad ? (hours ? "h" : cad.noun + "s") : "";
-			var n = count(cad);
-			var ok = !!cad && isFinite(n) && n !== 0;
-			btn.disabled = !ok;
-			if (!cad) {
-				line.textContent = "The " + stageTitle(carrier) + " has no period until its settings compute.";
-			} else if (!ok) {
-				line.textContent = "Set a gap other than zero.";
-			} else {
-				var days = gapDays(n, cad);
-				line.textContent = gapText(n, cad) + (catchLine(days) ? " · " + catchLine(days) : "");
-			}
-		};
-		input.value = String(shiftN);
-		input.addEventListener("input", function () {
-			var n = parseFloat(input.value);
-			if (isFinite(n)) { shiftN = n; }
-			refreshShiftLine();
-		});
-		btn.addEventListener("click", function () {
-			var cad = cadence(), n = count(cad);
-			if (!cad || !isFinite(n) || n === 0) { return; }
-			var data = shiftedWorldBy(n);
-			if (!data) { return; }
-			opts.onDuplicateShifted(data, shiftedTitle(opts.getTitle ? opts.getTitle() : "Mission", n, cad),
-				{ n: n, noun: cad.noun });
-		});
-		refreshShiftLine();
-		return wrap;
+		return out;
+	}
+
+	// Opens this mission shifted by `n` periods as a new tab (via the shell's
+	// onDuplicateShifted). Returns whether a copy was made.
+	function duplicateShifted(n) {
+		var p = shiftPreview(n);
+		if (!p.ok) { return false; }
+		var data = shiftedWorldBy(p.n);
+		if (!data) { return false; }
+		opts.onDuplicateShifted(data, shiftedTitle(opts.getTitle ? opts.getTitle() : "Mission", p.n, p.cadence),
+			{ n: p.n, noun: p.cadence.noun });
+		return true;
 	}
 
 	refreshDepartureTechControl();
@@ -3588,6 +3559,8 @@ export function createMissionView(opts) {
 		reportLines: function () { return history.slice(); },
 		releaseCadence: releaseCadenceNow,
 		shiftedWorldBy: shiftedWorldBy,
+		shiftPreview: shiftPreview,
+		duplicateShifted: duplicateShifted,
 		compareFigures: compareFigures,
 		groupChanged: groupChanged,
 		show: show,

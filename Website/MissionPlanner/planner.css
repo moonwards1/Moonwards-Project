@@ -45,6 +45,9 @@ body {
 .mp-tab-plus:hover { color: var(--bright); border-color: var(--acc); }
 .mp-tab-plus.mp-disabled { cursor: default; }
 .mp-tab-plus.mp-disabled:hover { color: var(--dim); border-color: var(--line2); }
+/* The duplicate icon: two overlapping sheets, stroked in the text colour. */
+.mp-tab-plus { display: flex; align-items: center; }
+.mp-dup-icon { display: block; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
 .mp-example-select {
 	padding: 5px 8px; margin-bottom: 3px; border-radius: 6px; color: var(--dim); cursor: pointer;
 	border: 1px dashed var(--line2); font-size: 13px; background: #121728; font-family: inherit;
@@ -725,10 +728,9 @@ body {
    the way .mp-inrow's space-between layout would push them. */
 .mp-wp-at-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
 .mp-wp-at-row label { color: var(--dim); }
-/* Departure technology card's "Duplicate shifted" control (mission-view.js's
-   buildShiftControl): count, unit and button kept together on the right,
-   the gap in hours/days on its own line beneath. */
-.mp-shift { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line2); }
+/* The Duplicate dialog's "Shifted in time" field (ui/duplicate-dialog.js):
+   count and unit kept together on the right, the gap in hours/days on its
+   own line beneath. */
 .mp-shift-ctl { display: flex; align-items: center; gap: 6px; }
 .mp-inrow input.mp-shift-n { width: 56px; }
 .mp-shift-line { margin-top: 2px; }
@@ -966,10 +968,10 @@ body {
 .mp-paste-btn { display: block; width: 100%; margin-top: 9px; }
 
 /* ---------- modal dialogs ----------
-   Class names are mp- prefixed and mapped onto the shell's palette vars. Two
+   Class names are mp- prefixed and mapped onto the shell's palette vars. Three
    instances share this chrome, each appended to <body>: name-your-mission +
-   paste-a-link (ephemeris-view.js) and the yes/no question
-   (ui/confirm-dialog.js). */
+   paste-a-link (ephemeris-view.js), the yes/no question
+   (ui/confirm-dialog.js), and the Duplicate dialog (ui/duplicate-dialog.js). */
 .mp-dialog-wrap {
 	position: fixed; inset: 0; background: rgba(5, 8, 14, 0.6);
 	display: none; align-items: center; justify-content: center; z-index: 20;
@@ -998,6 +1000,21 @@ body {
 /* A destructive OK: the same red as the tab's close cross. */
 .mp-dialog-btnrow .mp-btn.mp-danger { background: #4a2420; border-color: #6b3226; color: #f3c0b8; }
 .mp-dialog-btnrow .mp-btn.mp-danger:hover:not(:disabled) { background: #5e2c26; }
+
+/* The Duplicate dialog (ui/duplicate-dialog.js): two stacked choices, the
+   second folding open a "Shifted in time" submenu with the gap field. */
+.mp-dup-dialog { width: 380px; }
+.mp-dialog .mp-btn.mp-dup-choice {
+	display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 8px 10px;
+}
+.mp-dup-choice-name { display: block; color: var(--bright); font-size: 13px; }
+.mp-dup-choice-sub { display: block; color: var(--dim); font-size: 11.5px; line-height: 1.35; margin-top: 2px; }
+.mp-dup-chev { display: inline-block; width: 1em; color: var(--dim); }
+.mp-dup-sub-toggle.mp-on { border-color: var(--acc); }
+.mp-dup-sub { margin: -4px 0 12px; padding: 10px 10px 8px; border: 1px solid var(--line2); border-top: none; border-radius: 0 0 6px 6px; }
+.mp-dup-sub[hidden], .mp-dup-sub .mp-inrow[hidden] { display: none; }
+.mp-dup-sub .mp-shift-line { margin: 4px 0 8px; font-size: 11.5px; }
+.mp-dialog .mp-dup-sub .mp-btn.mp-dup-go { display: block; width: 100%; margin-top: 0; }
 
 /* ---------- "Moon phase at launch" widget (Ephemeris tab) ----------
    Phase glyph left, two tan-outlined pill bars right (teal fill) — the Moon's
