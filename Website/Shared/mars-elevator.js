@@ -113,7 +113,7 @@ export var CW_MAX = 100000e3;          // the farthest the counterweight may be 
 export var KEEP_CLEAR = 50e3;
 // The Deimos dodge: a crossing whose miss is under half `band` is dodged,
 // with a swing of `swing` at Deimos's distance (m).
-export var DODGE = { band: 100e3, swing: 60e3 };
+export var DODGE = { band: 60e3, swing: 40e3 };
 // Pumping the swing: climbers are held on the stretch from `from` to `to`
 // above the anchor's distance from the centre (m) for half of each swing, to
 // build it up in `cycles` swings; they cross it at vFull, or at vSlow while

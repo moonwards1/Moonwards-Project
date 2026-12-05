@@ -52,7 +52,7 @@ import { FACILITIES, SKYHOOKS, allFigures, facilityAt, pointState, centreRadius,
 import { HANGING_DEFAULTS, OPTIONAL_STATIONS, resonantComAlt, pointResonances } from "./core/hanging-skyhook.js";
 import { DEFAULT_LIMIT, bestStartAngle, needsTiming, spanClearance } from "./core/clearance.js";
 import { collisionText } from "./core/collision-check.js";
-import { ELEVATOR_DEFAULTS, DODGE, TRAFFIC, elevatorAt } from "./core/elevator.js";
+import { ELEVATOR_DEFAULTS, DODGE, elevatorAt } from "./core/elevator.js";
 import { computeFlight, flightStateAt, groundRelative, SURFACE, OFFWORLD, TRIM_MAX } from "./core/flight.js";
 import { CATCH_SPEED_LIMIT } from "./core/arrival.js";
 import { readArrival, OFFWORLD_TARGET, ACCEPT_WITHIN, CORRIDOR_ALT } from "./core/offworld.js";
@@ -1024,7 +1024,6 @@ function fillAerobrakeCard(opts) {
 // ---- the space elevator's card ------------------------------------------------------------
 var elevCard = null;
 function northSouth(m, zero) { return Math.abs(m) < 500 ? (zero || "on the tether") : km(Math.abs(m)) + (m > 0 ? " north" : " south"); }
-function tonnes(kg) { return kg >= 1e6 ? num(kg / 1e6, kg < 1e7 ? 1 : 0) + " kt" : num(kg / 1e3) + " t"; }
 // The anchor at the summit of Olympus Mons, which the card's tick holds it to.
 var OLYMPUS_SUMMIT = { lat: 18.65, lon: 226.2 };
 function atSummit(p) { return p.lat === OLYMPUS_SUMMIT.lat && p.lon === OLYMPUS_SUMMIT.lon; }
@@ -1061,8 +1060,8 @@ function buildElevatorCard() {
 	c.body.appendChild(el("div", "mst-subhead", "Dodging Deimos"));
 	var dr = c.body.appendChild(el("div", "mst-readouts"));
 	r.zDeimos = readout(dr, "Off the plane at Deimos's distance");
-	r.count = readout(dr, "Crossings to " + shortDate(CLOCK_EPOCH + SPAN_DAYS) + " · dodged");
-	r.swing = readout(dr, "The dodge swing");
+	r.count = readout(dr, "Crossings on timeline");
+	r.swing = readout(dr, "Dodge swing at Deimos");
 	r.now = readout(dr, "The swing now");
 	r.closest = readout(dr, "Nearest Deimos comes, with the dodges");
 	var act = c.body.appendChild(el("div", "mst-row mst-work-row"));
@@ -1081,16 +1080,6 @@ function buildElevatorCard() {
 	r.stepStart = readout(r.stepBox, "Climber load timing starts");
 	r.stepEnd = readout(r.stepBox, "The swing is at rest again");
 
-	c.body.appendChild(el("div", "mst-subhead", "Pumping the swing with climbers"));
-	var tr = c.body.appendChild(el("div", "mst-readouts"));
-	r.stretch = readout(tr, "Stretch, above the anchor");
-	r.load = readout(tr, "Cargo held on it, half of each swing");
-	r.build = readout(tr, "Build-up");
-	r.flow = readout(tr, "Cargo flow that keeps it there");
-	r.energy = readout(tr, "Energy in the full swing");
-	c.body.appendChild(el("div", "mst-muted", "Cargo on the slanted stretch (blue on the tether) pulls partly across it. Climbers are slowed there to "
-		+ num(TRAFFIC.vSlow) + " m/s for half of each swing and pass at " + num(TRAFFIC.vFull)
-		+ " m/s for the other half, which pumps the swing the way shifting weight pumps a playground swing; reversed, the same timing brings it to rest. The climbers' motors supply the energy and no propellant is used."));
 	elevCard = { el: c.el, refs: r, badge: c.badge, title: c.head.querySelector(".mst-card-title"), alert: null };
 }
 // The hazard crossings inside the clock's span, in order.
@@ -1152,7 +1141,7 @@ function fillElevatorCard() {
 	r.lat.classList.toggle("mst-bad", code === "lat-range");
 	r.lon.classList.toggle("mst-bad", code === "lon-range");
 	r.cwAlt.classList.toggle("mst-bad", code === "cw-range");
-	var all = [r.zDeimos, r.count, r.swing, r.now, r.closest, r.stretch, r.load, r.build, r.flow, r.energy];
+	var all = [r.zDeimos, r.count, r.swing, r.now, r.closest];
 	var list = dodgedCrossings(fig);
 	r.prev.disabled = r.next.disabled = !list.length;
 	elevatorAlert(on && fig ? (ok ? leanAlert(fig.lean) : diagnosticAlert(fig.diagnostic)) : null);
@@ -1164,17 +1153,17 @@ function fillElevatorCard() {
 	var jd = sceneJd(), away = fig.side > 0 ? " north" : " south";
 
 	if (!fig.dodges) {
-		[r.count, r.swing, r.now, r.closest, r.stretch, r.load, r.build, r.flow, r.energy].forEach(function (x) { x.textContent = "—"; });
+		[r.count, r.swing, r.now, r.closest].forEach(function (x) { x.textContent = "—"; });
 		r.zDeimos.textContent = "ends short of Deimos";
 		r.status.textContent = "The tether ends inside Deimos's orbit, so Deimos never meets it and nothing needs dodging.";
 		r.stepBox.hidden = true;
 		return;
 	}
-	var d = fig.dodges, sw = elevatorAt(fig, jd).swing, pm = fig.pumping;
+	var d = fig.dodges, sw = elevatorAt(fig, jd).swing;
 	var inSpan = d.passes.filter(function (ps) { return ps.jd >= CLOCK_EPOCH && ps.jd <= CLOCK_EPOCH + SPAN_DAYS; });
 	r.zDeimos.textContent = km(fig.zDeimos) + away;
-	r.count.textContent = num(inSpan.length) + " · " + num(list.length);
-	r.swing.textContent = km(DODGE.swing) + " there · " + km(fig.swing.atPhobos) + " at Phobos's distance · every " + num(fig.swing.period / 3600, 1) + " h";
+	r.count.textContent = num(inSpan.length) + "\u2003ones dodged: " + num(list.length);
+	r.swing.textContent = km(DODGE.swing);
 	r.now.textContent = sw.size < 500 ? "at rest"
 		: (sw.size > 0.98 * DODGE.swing ? "full" : sw.trend > 0 ? "building up" : sw.trend < 0 ? "dying down" : "held") + " · " + km(sw.size) + " · tether " + northSouth(sw.d, "at its rest line");
 	var worst = inSpan.reduce(function (a, ps) { return !a || Math.abs(ps.actual) < Math.abs(a.actual) ? ps : a; }, null);
@@ -1182,14 +1171,9 @@ function fillElevatorCard() {
 	r.closest.classList.toggle("mst-warn", !!worst && Math.abs(worst.actual) < DODGE.band / 2 - 1);
 	r.status.textContent = list.length
 		? "A crossing is dodged when Deimos would pass within " + num(DODGE.band / 2e3) + " km of the tether: " + list.length + " of its " + inSpan.length
-			+ " crossings to " + shortDate(CLOCK_EPOCH + SPAN_DAYS) + "."
-		: "No crossing in the date span brings Deimos within " + num(DODGE.band / 2e3) + " km of the tether.";
+			+ " crossings on the timeline."
+		: "No crossing on the timeline brings Deimos within " + num(DODGE.band / 2e3) + " km of the tether.";
 
-	r.stretch.textContent = num(TRAFFIC.from / 1e3) + " to " + km(TRAFFIC.to) + " · " + km(pm.length) + " of tether";
-	r.load.textContent = tonnes(pm.dmOnOff);
-	r.build.textContent = TRAFFIC.cycles + " swings · " + span(TRAFFIC.cycles * fig.swing.period);
-	r.flow.textContent = num(pm.flowSlow * 3.6) + " t/h slowed · " + num(pm.flowFull * 3.6) + " t/h at full speed";
-	r.energy.textContent = num(fig.swing.energy / 1e9, 1) + " GJ";
 
 	// The crossing dodged at or after the date shown, else the last one.
 	var i = -1;

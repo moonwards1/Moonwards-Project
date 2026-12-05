@@ -27,7 +27,7 @@ test("the default elevator: Olympus Mons, early nanotube, counterweight at 51,00
 	near(E.zPhobos, 284e3, 3e3, "height at Phobos's distance (m)"); near(E.zDeimos, 220e3, 3e3, "height at Deimos's distance (m)");
 	assert.ok(E.phobosClear > KEEP_CLEAR, "passes Phobos by more than the margin");
 	near(E.swing.period, 24.46 * 3600, 200, "swing period (s)");
-	near(E.pumping.dmOnOff, 392e3, 10e3, "load held on the stretch (kg)");
+	near(E.pumping.dmOnOff, 261e3, 7e3, "load held on the stretch (kg)");
 	assert.ok(!E.release.bound, "a ship let go at the counterweight escapes Mars");
 });
 
@@ -87,7 +87,7 @@ test("Deimos crosses the tether's meridian every 131 hours, and its misses are m
 
 test("every hazard crossing is dodged: the tether stands off on the far side as Deimos crosses", function () {
 	var d = E.dodges, hz = d.passes.filter(function (p) { return p.hazard; });
-	assert.ok(hz.length >= 8 && hz.length <= 20, hz.length + " hazard crossings in the span");
+	assert.ok(hz.length >= 3 && hz.length <= 12, hz.length + " hazard crossings in the span");
 	hz.forEach(function (p) {
 		assert.ok(Math.abs(p.miss) < DODGE.band / 2);
 		near(p.swing, p.dir * DODGE.swing, 1e3, "the swing as Deimos crosses (m)");
@@ -113,7 +113,7 @@ test("hazard crossings too close together to swing fully for each still leave De
 	var w = E.swing.omega, gap = 131.3 / 24;
 	var d = planDodges([{ jd: CLOCK_EPOCH + 50, rho: 23.46e6, z: 0, miss: -1e3 }, { jd: CLOCK_EPOCH + 50 + gap, rho: 23.46e6, z: 0, miss: -1e3 }], w);
 	assert.equal(d.spells.length, 1); assert.equal(d.spells[0].passes.length, 2);
-	d.passes.forEach(function (p) { assert.ok(p.swing > 30e3 && Math.abs(p.actual) > 30e3, "swing " + p.swing); });
+	d.passes.forEach(function (p) { assert.ok(p.swing > 0.7 * DODGE.swing && Math.abs(p.actual) > 0.7 * DODGE.swing, "swing " + p.swing); });
 	// Far enough apart, each gets its own spell and the full swing.
 	var far = planDodges([{ jd: CLOCK_EPOCH + 50, rho: 23.46e6, z: 0, miss: 10e3 }, { jd: CLOCK_EPOCH + 90, rho: 23.46e6, z: 0, miss: -10e3 }], w);
 	assert.equal(far.spells.length, 2);
@@ -129,7 +129,7 @@ test("a tether that ends short of Deimos needs no dodges", function () {
 
 test("the elevator holds the Phobos skyhook's top short of its own tether", function () {
 	var L = moonSkyhookLimits("phobosSkyhook"), cap = E.phobosTopCap;
-	near(cap, 6838e3, 30e3, "cap on the top (m)");
+	near(cap, 7088e3, 30e3, "cap on the top (m)");
 	var figs = allFigures({ spaceElevator: ELEVATOR_STUDY });
 	assert.equal(figs.phobosSkyhook.diagnostic.code, "top-range");       // the default top, 10,000 km, is past it
 	assert.ok(allFigures({}).phobosSkyhook.ok, "with no elevator the default stands");
@@ -141,8 +141,9 @@ test("the elevator holds the Phobos skyhook's top short of its own tether", func
 	var k = 0; while (E.curve.r[k] < rho) { k++; }
 	var swing = Math.abs(E.curve.eta[k]);
 	near(E.curve.z[k] - swing - reach, KEEP_CLEAR, 4e3, "gap at the cap (m)");
-	// A stronger cable rides higher off the plane and lets the Phobos tether reach further.
-	assert.ok(elevatorFigures({ material: "mwcnt" }).phobosTopCap > 19000e3);
+	// A stronger cable rides higher off the plane and lets the Phobos tether reach further: as far as Deimos allows.
+	var mw = elevatorFigures({ material: "mwcnt" }).phobosTopCap;
+	assert.ok(mw === null || mw > 19000e3, "cap with mature nanotube " + mw);
 	// The real tether never comes nearer than that over a turn of Phobos's orbit plane.
 	var P = moonSkyhookFigures("phobosSkyhook", { topAlt: cap }, E), worst = Infinity;
 	for (var d = 0; d < 830; d += 0.37) {
@@ -158,8 +159,8 @@ test("cargo going up leans the tether west, held by the anchor", function () {
 	near(none.lean.angle, 0, 1e-9); near(none.lean.atCW.distance, 0, 1);
 	near(none.lean.elevation, none.departure, 1e-4, "empty, it leaves the anchor as sized");
 	near(none.lean.most, ten.lean.most, 1e-9, "the most flow doesn't depend on the flow shown");
-	// The default is held to about 23 kg/s by Phobos: the cargo's weight draws it toward the plane.
-	near(ten.lean.most, 22.7, 1, "most kg/s the default tether carries"); assert.equal(ten.lean.mostBy, "phobos");
+	// The default is held to about 30 kg/s by Phobos: the cargo's weight draws it toward the plane.
+	near(ten.lean.most, 30.0, 1, "most kg/s the default tether carries"); assert.equal(ten.lean.mostBy, "phobos");
 	assert.ok(ten.phobosClear < none.phobosClear && ten.phobosTopCap < none.phobosTopCap, "loaded, it passes Phobos nearer");
 	// The anchor's sideways pull carries the whole torque: sin(theta) * T0 * x_A = mdot * w * (x_c^2 - x_A^2).
 	var L = ten.lean, xA = ten.curve.x[0];
@@ -178,7 +179,7 @@ test("cargo going up leans the tether west, held by the anchor", function () {
 	near(f0.lat / DEG, 18.65, 1e-5, "it still stands on its anchor"); near(((f0.lon / DEG) + 360) % 360, 226.2, 1e-5);
 	var c0 = none.dodges.passes[50], c1 = ten.dodges.passes.filter(function (p) { return Math.abs(p.jd - c0.jd) < 1; })[0];
 	near((c1.jd - c0.jd) * 86400, L.atDeimos.angle / (2 * Math.PI / ME.SIDEREAL_DAY - 2 * Math.PI / 109123.2), 60, "a crossing comes later by the lean over the drift rate (s)");
-	assert.equal(elevatorFigures({ cargoFlow: 30 }).diagnostic.code, "flow-limit");
+	assert.equal(elevatorFigures({ cargoFlow: 35 }).diagnostic.code, "flow-limit");
 	// A stronger cable rides far above Phobos; there it is the ground that stops it.
 	var mature = elevatorFigures({ material: "mwcnt", cargoFlow: 90 });
 	assert.ok(mature.ok); assert.equal(mature.lean.mostBy, "ground"); near(mature.lean.most, 102, 4);

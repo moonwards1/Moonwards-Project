@@ -431,8 +431,8 @@ tether carries (`mostFlow`) is whichever comes first of:
 
 - **Phobos.** The tether drawn so near the plane that it passes Phobos's
   reach by less than 50 km. This is what holds the study elevator to about
-  22 kg/s (0.72 Mt a year); it also lowers the cap on the Phobos skyhook's top
-  as the flow rises (6,838 km empty, 6,390 km at 20 kg/s).
+  30 kg/s (0.95 Mt a year); it also lowers the cap on the Phobos skyhook's top
+  as the flow rises (7,108 km empty, 6,641 km at 20 kg/s).
 - **The ground.** The bottom of the tether drawn down until it leaves the
   anchor only a few degrees above level, past which no equilibrium holds it
   up. Mature nanotube at 2.5, which rides far above Phobos, reaches this at
@@ -466,7 +466,7 @@ either side. The Phobos skyhook's top may be set only as high as
   that ends short of Deimos)
 - `rho` — taken with Phobos at its apoapsis, 142 km beyond the card's altitude
 
-holds all the way up it. For the study elevator empty that is 6,838 km; a red
+holds all the way up it. For the study elevator empty that is 7,108 km; a red
 marker on the Phobos tether's line shows it, and the Phobos skyhook's top is
 held to it. An elevator that passes Phobos itself (at apoapsis, its radius
 added) by less than 50 km is refused. A stronger cable, a lower safety factor
@@ -477,9 +477,9 @@ farther off the plane and lets the Phobos tether reach farther.
 
 Deimos crosses the tether's meridian plane every 131 h. Its **miss** at a
 crossing is its height above the equatorial plane less the tether's at the
-same distance, both from the clock. A crossing with a miss under 50 km (half
-the 100 km trigger band) is dodged with the tether's slowest north–south
-swing, built up to 60 km at Deimos's distance so that the tether stands at
+same distance, both from the clock. A crossing with a miss under 30 km (half
+the 60 km trigger band) is dodged with the tether's slowest north–south
+swing, built up to 40 km at Deimos's distance so that the tether stands at
 the far end of its swing, on the side away from Deimos, as Deimos crosses.
 The trigger band, the swing's size and the traffic figures below are fixed
 (`DODGE` and `TRAFFIC` in `Shared/mars-elevator.js`).
@@ -494,7 +494,7 @@ The swing is followed as a phasor `c`:
 - `t0` — the start of the clock
 
 A dodge needs `c = D * dir * exp(-i W (t_pass - t0))` at the crossing, `D`
-being the 60 km and `dir` +1 for north or −1 for south. Timed traffic moves
+being the 40 km and `dir` +1 for north or −1 for south. Timed traffic moves
 `c` by `D` in 6 swings at most, the build-up the pumping load is sized for. A
 **spell** of dodging builds the swing from rest over 6 swings, goes straight
 on to the phasor each further crossing needs while hazard crossings keep
@@ -504,7 +504,9 @@ hazard crossings fall too close together for the traffic to turn the swing
 fully from one to the other, the phasors are chosen (over a grid on the disc
 of the full swing) to leave the lesser of the two misses as large as it can
 be. Every crossing's miss is then worked out with the tether where the swing
-has it, and the card gives the least of them.
+has it, and the card gives the least of them. The card counts the crossings
+and the dodges on the timeline (the date bar's span, 2080/01/01 to
+2085/08/23) and gives the dodge swing's size at Deimos's distance.
 
 The drawn tether shows the swing, each
 point moved by the swing's shape there (`northSouthModes`). **Previous dodge**
@@ -513,16 +515,16 @@ that crossing's miss, where the tether stands, and when the load timing
 starts and the swing is at rest again.
 
 In the 2080s Deimos's orbit is near the most tilted it gets (2.6° to the
-equator), so it is seldom at the tether's height when it crosses: about two
-crossings a year need a dodge, each on its own.
+equator), so it is seldom at the tether's height when it crosses: for the
+default design 7 of the timeline's 377 crossings need a dodge, each on its own.
 
 ### Pumping the swing
 
 Climbers are held on the slanted stretch 400 to 800 km above the anchor for
 half of each swing, slowed from 200 m/s to 20 m/s, to build the swing in 6
-swings (`MarsElevator.pumping`). The card gives the cargo that has to sit on
-the stretch during that half, the flow that keeps it there, and the swing's
-energy.
+swings (`MarsElevator.pumping`): the cargo that has to sit on the stretch
+during that half, the flow that keeps it there and the swing's energy are
+worked out there, and the card leaves them to the workbench.
 
 Left out: the pull of the Sun and the moons on the tether, Mars's gravity
 beyond its equatorial bulge, the east–west sway that changes in the cargo
