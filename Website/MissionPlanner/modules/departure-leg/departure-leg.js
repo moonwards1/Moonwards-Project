@@ -71,6 +71,7 @@ import { createWaypointGizmo, makeBurnArrowPair } from "../../../Shared/sim/burn
 import { makeShipSprite } from "../../../Shared/sim/marker-card.js";
 import { buildVectorEditor } from "../../../Shared/sim/vector-editor.js";
 import { makeDiagnostic } from "../../core/diagnostics.js";
+import { newDepartureWaypointTime } from "../../core/release-epoch.js";
 
 var O = OrbitalMath;
 var DAY = 86400;
@@ -457,9 +458,8 @@ export default {
 					// Placed at the chevron's current location (4.4) -- the elapsed time
 					// since release the chevron is drawn at, same clock as stateAtElapsed.
 					var t = (leg && leg.ok)
-						? Math.max(1, Math.min(leg.handoff.tSoi - 1, (ctx.world.jd - leg.jd0) * DAY))
+						? newDepartureWaypointTime((ctx.world.jd - leg.jd0) * DAY, leg.handoff.tSoi)
 						: 6 * 3600;
-					t = Math.round(t / 36) * 36; // round to nearest .01 hour (36s)
 					list.push({ t: t, burn: { pro: 0, rad: 0, nrm: 0 } });
 					rebuildWaypointRowsFor(list);
 					setParam("waypoints", list);

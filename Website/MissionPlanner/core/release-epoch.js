@@ -71,3 +71,24 @@ export function epochAtRotation(orient, baseJd, deg) {
 	d = ((d % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
 	return baseJd + d / o.rate / 86400;
 }
+
+// Where "+ add waypoint" puts a new departure waypoint: at the chevron's
+// elapsed time since release, on the waypoint field's 0.01 h (36 s) grid,
+// and strictly inside the flight — a departure waypoint must fire after the
+// release and before the hand-off, or the leg flies nothing at all. The
+// snap comes first and the bounds after it, because snapping a time already
+// pushed off the release (a fresh mission opens with the chevron AT the
+// release) rounds it straight back onto 0.
+//
+//     t = clamp(round(elapsed / 36) * 36, 36, floor((end - 1) / 36) * 36)
+//
+// elapsedS, endS in seconds after release; endS is the hand-off. A flight
+// too short to hold one grid step inside it gets its midpoint.
+export var WAYPOINT_STEP_S = 36;
+export function newDepartureWaypointTime(elapsedS, endS) {
+	var step = WAYPOINT_STEP_S;
+	var lo = step, hi = Math.floor((endS - 1) / step) * step;
+	if (!(hi >= lo)) { return endS / 2; }
+	var t = isFinite(elapsedS) ? Math.round(elapsedS / step) * step : lo;
+	return Math.max(lo, Math.min(hi, t));
+}
