@@ -109,6 +109,11 @@
  * burn off. Hence the escape gate belongs to the release half alone. NOT
  * modelled: the post-catch unload down the tether.
  *
+ * THE TOP: the tether is not otherwise modelled as a length. A workbench
+ * import gives a release its top altitude (`topAlt`), sets the release
+ * altitude halfway up the upper tether (BP to top) and holds it at or below
+ * the top (core/workbench-import.js). Without an import there is no ceiling.
+ *
  * DEFAULT GEOMETRY (defaultParams): BP altitude 2000 km, release altitude
  * 5000 km, at every body. The mission view seeds `body` when it adds the stage
  * (mission-view.js's addCarrier); the mission then persists the geometry
@@ -137,6 +142,7 @@ export var defaultParams = {
 	comAlt: 2000e3,
 	relAlt: 5000e3,
 	releasePhaseDeg: 0,
+	topAlt: null,               // the tether's top, from a workbench import: a release's ceiling
 	orbitPlane: "equatorial",   // or "tilted" / "sun-sync" (see THE PLANE above)
 	tiltDeg: 0                  // a tilted orbit's tilt to the equator
 };
@@ -190,6 +196,7 @@ export function tetherGeometry(params) {
 		rCom: rCom, rRel: rRel,
 		vRel: vRel, vEscBody: vEscBody, vInfBody: vInfBody,
 		releasePhaseDeg: phaseDeg,
+		topAlt: p.topAlt > 0 ? p.topAlt : null,
 		orbitPlane: p.orbitPlane === "sun-sync" || p.orbitPlane === "tilted" ? p.orbitPlane : "equatorial",
 		tiltDeg: isFinite(p.tiltDeg) ? p.tiltDeg : defaultParams.tiltDeg,
 		sunSync: p.orbitPlane === "sun-sync" ? sunSyncFigures(p.body, rCom) : null
@@ -522,8 +529,13 @@ export var SKYHOOK = {
 		// directly on the stored SI value regardless of display scale, so the
 		// sub-metre drag precision a close destination pass needs is unaffected
 		// by the km display — only decimals needs to be wide enough to show it.
-		{ name: "relAlt", label: "release altitude", labelFor: { catch: "catch altitude" },
-		  unit: "km", scale: 1e3, decimals: 3, step: 0.001, spinStep: 1, kind: "nudge" },
+		// A release is held at or below the tether's top, where an import has
+		// given one, dragged or typed (holdTyped).
+		{ name: "relAlt", label: "release altitude", unit: "km", scale: 1e3, decimals: 3,
+		  step: 0.001, spinStep: 1, kind: "nudge", roles: ["release"], holdTyped: true,
+		  max: function (p) { return p.topAlt > 0 ? p.topAlt / 1e3 : null; } },
+		{ name: "relAlt", label: "catch altitude", unit: "km", scale: 1e3, decimals: 3,
+		  step: 0.001, spinStep: 1, kind: "nudge", roles: ["catch"] },
 		// The aiming control: where the tip is at the release anchor, or at the
 		// mission's start for a catch.
 		{ name: "releasePhaseDeg", label: "release phase", labelFor: { catch: "catch phase" },
@@ -541,15 +553,18 @@ export var SKYHOOK = {
 		  showWhen: function (p) { return p.orbitPlane === "tilted"; } }
 	],
 
-	// The sun-synchronous orbit's own figures, under the controls. A catch's
-	// card holds its capture, which carries the geometry.
-	readouts: function (computed) {
+	// Under the controls: a release's tether top, where it has one, and the
+	// sun-synchronous orbit's own figures. A catch's card holds its capture,
+	// which carries the geometry.
+	readouts: function (computed, role) {
 		var geo = computed && computed.geo ? computed.geo : computed;
-		if (!geo || !geo.ok || geo.orbitPlane !== "sun-sync" || !geo.sunSync) { return []; }
+		if (!geo || !geo.ok) { return []; }
+		var rows = role === "release" && geo.topAlt ? [["tether top", kmText(geo.topAlt)]] : [];
+		if (geo.orbitPlane !== "sun-sync" || !geo.sunSync) { return rows; }
 		var ss = geo.sunSync;
-		if (!ss.ok) { return ss.maxComAlt > 0 ? [["sun-synchronous up to", "BP " + kmText(ss.maxComAlt)]] : []; }
-		return [["inclination", ss.inclinationDeg.toFixed(2) + "° from the spin pole"],
-		        ["sun-synchronous up to", "BP " + kmText(ss.maxComAlt)]];
+		if (ss.ok) { rows.push(["inclination", ss.inclinationDeg.toFixed(2) + "° from the spin pole"]); }
+		if (ss.ok || ss.maxComAlt > 0) { rows.push(["sun-synchronous up to", "BP " + kmText(ss.maxComAlt)]); }
+		return rows;
 	},
 
 	geometry: tetherGeometry,

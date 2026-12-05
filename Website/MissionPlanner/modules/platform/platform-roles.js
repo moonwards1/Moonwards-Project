@@ -642,6 +642,10 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 				var v = parseFloat(nNum.value);
 				if (!isFinite(v)) { return; }
 				current = paramFromDisplay(p, v, fullParams());
+				if (p.holdTyped) {
+					current = hold(current);
+					nNum.value = paramToDisplay(p, current, fullParams());
+				}
 				setParam(p.name, current);
 			});
 			// A nudge that declares min/max (display units, like a slider's)
@@ -650,11 +654,14 @@ function buildPlatformCard(spec, ctx, role, cache, hostCache) {
 				var v = typeof b === "function" ? b(fullParams()) : b;
 				return typeof v === "number" && isFinite(v) ? paramFromDisplay(p, v, fullParams()) : null;
 			}
-			attachNudgeSlider(nudge, function (deltaSI) {
-				current += deltaSI;
+			function hold(v) {
 				var lo = nudgeBound(p.min), hi = nudgeBound(p.max);
-				if (lo !== null) { current = Math.max(lo, current); }
-				if (hi !== null) { current = Math.min(hi, current); }
+				if (lo !== null) { v = Math.max(lo, v); }
+				if (hi !== null) { v = Math.min(hi, v); }
+				return v;
+			}
+			attachNudgeSlider(nudge, function (deltaSI) {
+				current = hold(current + deltaSI);
 				nNum.value = paramToDisplay(p, current, fullParams());
 				setParam(p.name, current, { transient: true });
 			}, function () {

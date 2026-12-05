@@ -20,19 +20,25 @@ test("only the platforms the workbench has a calculator for link", function () {
 	assert.equal(workbenchLink("moon-platform", "release"), null);
 });
 
-test("skyhook: the BP and an equatorial plane cross; the release or catch altitude never does", function () {
+test("skyhook: a release takes the BP and top, and starts halfway up the upper tether; a catch takes the BP", function () {
 	var L = workbenchLink("skyhook", "release"), c = offer(L, "Earth", HOOK, ["skyhook", "hanging"]);
-	assert.deepEqual(L.toParams(c.values), { comAlt: 2000e3, orbitPlane: "equatorial" });
+	assert.deepEqual(L.toParams(c.values), { comAlt: 2000e3, topAlt: 3000e3, relAlt: 2500e3, orbitPlane: "equatorial" });
 	var catchL = workbenchLink("skyhook", "catch");
 	assert.deepEqual(catchL.toParams(offer(catchL, "Earth", HOOK, ["skyhook", "hanging"]).values), { comAlt: 2000e3, orbitPlane: "equatorial" });
+});
+
+test("skyhook: no top above the BP clears the ceiling and leaves the release altitude alone", function () {
+	var L = workbenchLink("skyhook", "release");
+	var c = offer(L, "Earth", Object.assign({}, HOOK, { "geo/Top altitude": "1500" }), ["skyhook", "hanging"]);
+	assert.deepEqual(L.toParams(c.values), { comAlt: 2000e3, topAlt: null, orbitPlane: "equatorial" });
 });
 
 test("skyhook: Sun-synchronous crosses; any other tilt crosses as a tilted plane", function () {
 	var L = workbenchLink("skyhook", "release");
 	var ss = offer(L, "Mars", Object.assign({}, HOOK, { "np/Sun-synchronous": "1", "np/Tilt to the equator": "93" }), ["skyhook", "hanging"]);
-	assert.deepEqual(L.toParams(ss.values), { comAlt: 2000e3, orbitPlane: "sun-sync" });
+	assert.deepEqual(L.toParams(ss.values), { comAlt: 2000e3, topAlt: 3000e3, relAlt: 2500e3, orbitPlane: "sun-sync" });
 	var tilted = offer(L, "Mars", Object.assign({}, HOOK, { "np/Tilt to the equator": "25.19" }), ["skyhook", "hanging"]);
-	assert.deepEqual(L.toParams(tilted.values), { comAlt: 2000e3, orbitPlane: "tilted", tiltDeg: 25.19 });
+	assert.deepEqual(L.toParams(tilted.values), { comAlt: 2000e3, topAlt: 3000e3, relAlt: 2500e3, orbitPlane: "tilted", tiltDeg: 25.19 });
 	assert.match(tilted.detail, /tilt 25\.19°/);
 	var catchL = workbenchLink("skyhook", "catch");
 	assert.deepEqual(catchL.toParams(offer(catchL, "Mars", Object.assign({}, HOOK, { "np/Tilt to the equator": "40" }), ["skyhook", "hanging"]).values),
