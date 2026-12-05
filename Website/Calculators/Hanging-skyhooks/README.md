@@ -65,7 +65,7 @@ The triangle and its labels appear once the impact is more than 220 px from the 
   (`opts.neighbourStates`) and runs Mars System Traffic's collision check
   (`Calculators/Mars-System-Traffic-Plotter/core/collision-check.js`, loaded only at Mars):
   an alert on the Basics card when this tether can come within 200 km of the Phobos
-  skyhook's or the space elevator's over 2080–2085
+  skyhook's or the space elevator's over 2080–2098
 - `trafficModel.js` — the Traffic card's arithmetic, pure: flights, hauls, ship moves, balance
 - `trafficModel.test.js` — its Node test:
   `node --test Website/Calculators/Hanging-skyhooks/trafficModel.test.js`

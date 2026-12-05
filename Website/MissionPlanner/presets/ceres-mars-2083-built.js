@@ -1,6 +1,6 @@
 // Ceres → Mars May 2083, built: a Ceres elevator release to a catch on the
 // Phobos skyhook, solved — technology and waypoints defined. It falls inside
-// the Mars System Traffic Plotter's clock (2080–2085).
+// the Mars System Traffic Plotter's clock (2080–2098).
 //
 // A SERIALIZED WORLD (core/world.js's `serialize()` shape), loaded through the
 // same deserializeWorld path a share link uses.

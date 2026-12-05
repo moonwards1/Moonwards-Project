@@ -15,7 +15,8 @@ import { OrbitalMath } from "../../../Shared/math-utils.js";
 // Plotter's epoch too).
 export var CLOCK_EPOCH = OrbitalMath.julianDate(2080, 1, 1, 0, 0, 0);
 
-// The date span, days: three Mars years (3 x 686.98 d), to 2085-08-23. Long
-// enough for two turns of Phobos's orbit plane (2.262 years each) and for the
-// slow drift of a tilted skyhook's plane to come round many times.
-export var SPAN_DAYS = 2061;
+// The date span, days: 18.61 years, to 2098-08-13 — the Earth–Moon Traffic
+// Plotter's span (one turn of the Moon's nodes), so missions planned across
+// both plotters share one stretch of dates. It holds about eight turns of
+// Phobos's orbit plane (2.262 years each) and nearly ten Mars years.
+export var SPAN_DAYS = 6799;

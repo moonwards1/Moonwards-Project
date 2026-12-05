@@ -7,7 +7,7 @@
  * it enters Mars's sphere of influence, and the date. This file reads it and
  * decides whether the plotter can take it.
  *
- * THE DATE MUST BE ON THIS PLOTTER'S CLOCK, 2080 to 2085: an arrival on any
+ * THE DATE MUST BE ON THIS PLOTTER'S CLOCK, 2080 to 2098: an arrival on any
  * other date is refused.
  *
  * THE ARRIVAL MUST ALREADY BE AIMED AT THE AIR. The trim at the SOI edge sets
@@ -62,7 +62,7 @@ export function readArrival(packet, jd0, jd1) {
 		return { ok: false, reason: "The ship is not coming in across Mars's sphere of influence." };
 	}
 	if (!(d.jd >= jd0 && d.jd <= jd1)) {
-		return { ok: false, reason: "The ship arrives outside this plotter's clock (2080 to 2085), so it cannot be flown here yet." };
+		return { ok: false, reason: "The ship arrives outside this plotter's clock (2080 to 2098), so it cannot be flown here yet." };
 	}
 	var flown = arrivalPass({ r: d.r, v: d.v }, d.jd, null);
 	if (!flown) { return { ok: false, reason: "The ship is not coming in towards Mars." }; }

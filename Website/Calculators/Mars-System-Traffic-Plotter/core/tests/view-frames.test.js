@@ -13,10 +13,11 @@ function near(x, want, tol, what) {
 }
 var JD = CLOCK_EPOCH + 200.37;
 
-test("the clock spans three Mars years from 2080", function () {
+test("the clock spans 2080-01-01 to 2098-08-13, the Earth–Moon Traffic Plotter's span", function () {
 	var d = O.dateFromJulian(CLOCK_EPOCH);
 	assert.deepEqual([d.Y, d.Mo, d.D], [2080, 1, 1]);
-	near(SPAN_DAYS / 686.98, 3, 0.001);
+	var e = O.dateFromJulian(CLOCK_EPOCH + SPAN_DAYS);
+	assert.deepEqual([e.Y, e.Mo, e.D], [2098, 8, 13]);
 });
 
 test("every view's axes are unit vectors at right angles, right-handed", function () {

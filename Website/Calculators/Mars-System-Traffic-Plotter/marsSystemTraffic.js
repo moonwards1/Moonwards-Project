@@ -908,7 +908,7 @@ function buildArrivalCard() {
 	r.aimNote = t.appendChild(el("div", "mst-guide"));
 	c.body.appendChild(el("div", "mst-muted", "Sent from the Mission Planner (Send to Mars System Traffic, on the arrival leg of a "
 		+ "mission to Mars). The ship is taken where it enters Mars's sphere of influence, on its own date, which has to fall "
-		+ "on this plotter's clock (2080 to 2085). Its pass has to be within " + km(ACCEPT_WITHIN) + " of the aerobrake "
+		+ "on this plotter's clock (2080 to 2098). Its pass has to be within " + km(ACCEPT_WITHIN) + " of the aerobrake "
 		+ "corridor (" + km(CORRIDOR_ALT) + " up) already: the trim fine-tunes it, up to " + TRIM_MAX + " m/s in all, on "
 		+ "the prograde, radial and normal axes about Mars."));
 	arrCard = { el: c.el, refs: r, badge: c.badge };

@@ -87,7 +87,7 @@ test("Deimos crosses the tether's meridian every 131 hours, and its misses are m
 
 test("every hazard crossing is dodged: the tether stands off on the far side as Deimos crosses", function () {
 	var d = E.dodges, hz = d.passes.filter(function (p) { return p.hazard; });
-	assert.ok(hz.length >= 3 && hz.length <= 12, hz.length + " hazard crossings in the span");
+	assert.ok(hz.length >= 10 && hz.length <= 40, hz.length + " hazard crossings in the span");
 	hz.forEach(function (p) {
 		assert.ok(Math.abs(p.miss) < DODGE.band / 2);
 		near(p.swing, p.dir * DODGE.swing, 1e3, "the swing as Deimos crosses (m)");

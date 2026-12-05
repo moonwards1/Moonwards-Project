@@ -118,9 +118,11 @@ counterweight at 47,610.5 km altitude, of the mass that holds it up three times 
 Mars's turning, both moons and the Sun are placed from the Julian date
 (`Shared/mars-ephemeris.js`, whose header has the formulas), so anything shown
 at one instant is where it would be relative to everything else. The date bar
-spans three Mars years from 2080-01-01 (2,061 days, to 2085-08-23): the top
-slider moves by whole days, the lower one covers three days around it, about
-nine orbits of Phobos.
+spans 2080-01-01 to 2098-08-13 (6,799 days, one 18.61-year turn of the Moon's
+nodes), the same span as the Earth–Moon Traffic Plotter's, so missions across
+both share one stretch of dates. The top slider moves by whole days; the lower
+one covers one lunar orbit (27.3 days) around it, about 86 orbits of Phobos,
+so it picks the day and each facility's release-phase slider picks the moment.
 
 Phobos and Deimos are precessing ellipses from JPL's mean elements. Phobos's
 orbit keeps its real eccentricity (9,234 to 9,518 km from Mars's centre) and
@@ -335,7 +337,7 @@ lets one resonance keep it clear.
 
 The skyhook starts the clock at the place round its orbit, tried every
 10°, whose closest pass in the first month is the widest; a month covers
-every arrangement a resonance repeats. Every pass of the span, 2080 to 2085,
+every arrangement a resonance repeats. Every pass of the span, 2080 to 2098,
 of each tether it can meet is then measured. The card gives the closest pass
 to each and its date. Passes closer than the least clearance are **close
 passes**, those within a day and a half of each other one spell: they are
@@ -510,7 +512,7 @@ of the full swing) to leave the lesser of the two misses as large as it can
 be. Every crossing's miss is then worked out with the tether where the swing
 has it, and the card gives the least of them. The card counts the crossings
 and the dodges on the timeline (the date bar's span, 2080/01/01 to
-2085/08/23) and gives the dodge swing's size at Deimos's distance.
+2098/08/13) and gives the dodge swing's size at Deimos's distance.
 
 The drawn tether shows the swing, each
 point moved by the swing's shape there (`northSouthModes`). **Previous dodge**
@@ -672,7 +674,7 @@ it and stands still. A flight saved from an arrival keeps the packet with it.
 
 `core/offworld.js` refuses an arrival that is not relative to Mars, not coming
 in across the sphere of influence, or dated outside this page's clock (2080 to
-2085). It also refuses one whose pass, flown under Mars, its bulge and the Sun
+2098). It also refuses one whose pass, flown under Mars, its bulge and the Sun
 with no air, is not already aimed at the air:
 
 $$|h_p - 40\ \text{km}| \le 1{,}000\ \text{km}$$
