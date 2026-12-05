@@ -26,7 +26,15 @@ body {
 	/* Above the main area (see .mp-main), same as #mp-banner/.mp-headerbar/
 	   .mp-datebar below. */
 	position: relative; z-index: 2;
+	/* Tabs that run past the right edge scroll sideways (wheel or the thin
+	   scrollbar); planner.js keeps the active tab in view. */
+	overflow-x: auto; overflow-y: hidden;
+	scrollbar-width: thin; scrollbar-color: var(--line2) transparent;
 }
+.mp-tabbar > * { flex: none; }
+.mp-tabbar::-webkit-scrollbar { height: 6px; }
+.mp-tabbar::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
+.mp-tabbar::-webkit-scrollbar-track { background: transparent; }
 .mp-tabs { display: flex; gap: 6px; }
 .mp-tab {
 	padding: 7px 16px; border-radius: 8px 8px 0 0; background: #121728; color: var(--dim);

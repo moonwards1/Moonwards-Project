@@ -232,6 +232,27 @@ var ephTabEl = document.getElementById("mp-tab-eph");
 var ephViewEl = document.getElementById("mp-eph-view");
 var missionTabsEl = document.getElementById("mp-mission-tabs");
 var tabPlusEl = document.getElementById("mp-tab-plus");
+var tabBarEl = document.getElementById("mp-tabbar");
+
+// The tab bar scrolls sideways when its tabs overflow: a vertical wheel turn
+// over it scrolls it horizontally, and the active tab is kept in view.
+tabBarEl.addEventListener("wheel", function (e) {
+	if (tabBarEl.scrollWidth <= tabBarEl.clientWidth) { return; }
+	if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) { return; }
+	e.preventDefault();
+	tabBarEl.scrollLeft += e.deltaY;
+}, { passive: false });
+
+function revealActiveTab() {
+	var el = activeTabId === "eph" ? ephTabEl
+		: missionTabsEl.querySelector(".mp-tab.active");
+	if (!el) { return; }
+	var bar = tabBarEl.getBoundingClientRect();
+	var r = el.getBoundingClientRect();
+	var pad = 12;
+	if (r.left < bar.left + pad) { tabBarEl.scrollLeft -= bar.left + pad - r.left; }
+	else if (r.right > bar.right - pad) { tabBarEl.scrollLeft += r.right - (bar.right - pad); }
+}
 
 var missions = [];        // [{ id, title, view, tabEl }]
 var activeTabId = null;   // "eph" or a missionId
@@ -442,6 +463,7 @@ function selectTab(tabId) {
 	}
 	paintTabs();
 	updatePlusTab();
+	revealActiveTab();
 }
 
 // The duplicate button copies the ACTIVE mission tab. Disabled-looking and
