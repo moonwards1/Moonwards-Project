@@ -189,7 +189,9 @@ import {
 	originSoiRadius, originLowOrbitRadius, asymptoticVInf, MIN_VINF
 } from "./core/departure-phase-estimate.js";
 import { releaseArc, releaseArcStateAt } from "./core/ephemeris-release-arc.js";
-import { throwPlaneNormal, throwBasis, throwToCard, cardToThrow, aimOfDirection, throwSunSyncSupport, throwElevator, elevatorRelease, THROW_PLANE_DEFAULTS } from "./core/ephemeris-throw-plane.js";
+import { throwPlaneNormal, throwBasis, throwToCard, cardToThrow, aimOfDirection, throwSunSyncSupport, throwElevator, elevatorRelease,
+	throwCeiling, throwDirection, apoapsisOf, speedForApoapsis, THROW_PLANE_DEFAULTS } from "./core/ephemeris-throw-plane.js";
+import { storedDesign } from "../Shared/sim/workbench-buttons.js";
 import {
 	lunarReleaseLeg, lunarReleaseLegStateAt, lunarMoonLegSamples
 } from "./core/ephemeris-lunar-release-leg.js";
@@ -796,9 +798,37 @@ export function createEphemerisView(opts) {
 		var bpInp = numRow(body, "BP altitude", "km", THROW_PLANE_DEFAULTS.bpAlt / 1000, 10, function (v) {
 			state.hold.bpAlt = Math.max(1, v) * 1000; refresh();
 		});
-		var speedInp = numRow(body, "speed", "km/s", 0, 0.001, function (v) {
-			state.hold.speed = Math.max(0, v) * 1000; refresh();
+		var speedInp = numRow(body, "speed", "km/s", 0, 0.001, function (v) { setSpeed(v * 1000); });
+		var speedSlider = document.createElement("input");
+		speedSlider.type = "range"; speedSlider.className = "mp-wp-slider";
+		speedSlider.min = 0; speedSlider.max = 15; speedSlider.step = 0.001; speedSlider.value = 0;
+		speedSlider.title = "the card's speed at the SOI edge, up to the most the carrier delivers";
+		speedSlider.addEventListener("input", function () { setSpeed(parseFloat(speedSlider.value) * 1000); });
+		body.appendChild(speedSlider);
+		var ceilInfo = muted(body, "");
+		var apoLab = document.createElement("label"); apoLab.className = "mp-wp-snap";
+		var apoCb = document.createElement("input"); apoCb.type = "checkbox";
+		var apoTxt = document.createElement("span");
+		apoLab.appendChild(apoCb); apoLab.appendChild(apoTxt); body.appendChild(apoLab);
+		var apoInp = numRow(body, "apoapsis held at", "AU", 0, 0.001, function (v) {
+			if (v > 0) { state.hold.apoHold = v * AU; refresh(); }
 		});
+		var apoInfo = muted(body, "");
+		apoCb.addEventListener("change", function () {
+			if (apoCb.checked) {
+				if (!(isFinite(holdApoNow) && holdApoNow > 0)) { apoCb.checked = false; return; }
+				state.hold.apoHold = holdApoNow;
+			} else {
+				state.hold.apoHold = null;
+			}
+			refresh();
+		});
+		function setSpeed(mps) {
+			if (!isFinite(mps) || state.hold.apoHold != null) { return; }
+			var max = holdCeil && holdCeil.max != null ? holdCeil.max : Infinity;
+			state.hold.speed = Math.max(0, Math.min(max, mps));
+			refresh();
+		}
 		var aimInp = numRow(body, "aim in the plane", "°", 0, 0.1, function (v) { setAim(v); });
 		var aimSlider = document.createElement("input");
 		aimSlider.type = "range"; aimSlider.className = "mp-wp-slider";
@@ -860,6 +890,23 @@ export function createEphemerisView(opts) {
 			setVal(tiltInp, h.tiltDeg);
 			setVal(bpInp, Math.round(h.bpAlt / 1000));
 			setVal(speedInp, (h.speed / 1000).toFixed(3));
+			var held = h.apoHold != null;
+			speedInp.disabled = held; speedSlider.disabled = held;
+			var top = holdCeil && holdCeil.max != null ? holdCeil.max : HOLD_SPEED_SPAN;
+			speedSlider.max = (top / 1000).toFixed(3);
+			if (document.activeElement !== speedSlider) { speedSlider.value = h.speed / 1000; }
+			ceilInfo.textContent = ceilingNote(holdCeil);
+			var apoNow = isFinite(holdApoNow) && holdApoNow > 0
+				? " (drawn: " + (holdApoNow / AU).toFixed(3) + " AU)" : " (the orbit leaves the Sun)";
+			apoTxt.textContent = "hold the apoapsis" + apoNow + (held ? "; the speed follows the aim" : "");
+			apoCb.checked = held;
+			apoCb.disabled = !held && !(isFinite(holdApoNow) && holdApoNow > 0);
+			apoInp.parentNode.parentNode.style.display = held ? "" : "none";
+			if (held) { setVal(apoInp, (h.apoHold / AU).toFixed(3)); }
+			apoInfo.textContent = held && holdApoMiss
+				? "No speed up to " + fmtKmS(top) + " km/s gives this apoapsis on this aim; the speed is left where it was."
+				: "";
+			apoInfo.style.display = apoInfo.textContent ? "" : "none";
 			setVal(aimInp, h.aimDeg.toFixed(1));
 			if (document.activeElement !== aimSlider) { aimSlider.value = h.aimDeg; }
 			var t = holdFrame(h);
@@ -878,6 +925,18 @@ export function createEphemerisView(opts) {
 				" · normal " + fmtKmS(b.nrm || 0) + " km/s";
 		}
 		return { sync: sync };
+	}
+
+	// The most the carrier delivers, in words (holdCeil, applyHold).
+	function ceilingNote(c) {
+		if (!c) { return ""; }
+		if (c.max == null) { return "No ceiling: " + c.why + "."; }
+		var km = function (m) { return Math.round(m / 1000).toLocaleString("en-US") + " km"; };
+		var where = c.carrier === "elevator"
+			? "released at the counterweight, " + km(c.releaseAlt) + " up"
+			: "released from the top, " + km(c.releaseAlt) + " up, balance point " + km(c.bpAlt);
+		var whose = c.from === "workbench" ? "the workbench design" : "the elevator card's default";
+		return "At most " + fmtKmS(c.max) + " km/s: " + where + " (" + whose + ").";
 	}
 
 	// Where on the elevator the held speed is released from (the speed is
@@ -910,13 +969,54 @@ export function createEphemerisView(opts) {
 	// While held, the card is the throw: written into leg.burn (in place —
 	// the vector editor closes over that object) before anything reads it.
 	// A plane that does not exist leaves the card as it was.
+	//
+	// The speed never passes the most the carrier delivers (core/
+	// ephemeris-throw-plane.js, throwCeiling). With the apoapsis held, the
+	// speed is solved for it on the current aim (speedForApoapsis), then
+	// solved once more with the target shifted by what the drawn hand-off
+	// actually gives, since the solve places the hand-off along the heading
+	// and the drawn arc places it at its own exit point.
+	var HOLD_SPEED_SPAN = 15000;   // m/s: the speed slider's range when the carrier sets no ceiling
+	var holdCeil = null;           // throwCeiling's answer for the held card, this refresh
+	var holdApoNow = null;         // the drawn orbit's apoapsis (m), or null
+	var holdApoMiss = false;       // the held apoapsis has no speed on this aim
 	function applyHold() {
 		if (state.hold && state.origin === "Moon") { state.hold = null; }
+		holdCeil = null; holdApoNow = null; holdApoMiss = false;
 		if (!state.hold) { return; }
-		var t = holdFrame(state.hold);
+		var h = state.hold, t = holdFrame(h);
 		if (!t.ok) { return; }
-		var c = throwToCard(t.f, t.n, state.hold.speed, state.hold.aimDeg);
-		state.leg.burn.pro = c.pro; state.leg.burn.rad = c.rad; state.leg.burn.nrm = c.nrm;
+		var ref = Frames.escapeReferenceFor(state.origin), rSoi = originSoiRadius(state.origin);
+		holdCeil = throwCeiling(ref, h.plane, storedDesign(), rSoi);
+		if (holdCeil.max != null && h.speed > holdCeil.max) { h.speed = holdCeil.max; }
+		function write() {
+			var c = throwToCard(t.f, t.n, h.speed, h.aimDeg);
+			state.leg.burn.pro = c.pro; state.leg.burn.rad = c.rad; state.leg.burn.nrm = c.nrm;
+		}
+		function drawnApo() {
+			var hand = simpleDepartureState();
+			return hand.escapes ? apoapsisOf(GM_SUN, hand.r, hand.v) : null;
+		}
+		if (h.apoHold != null && rSoi > 0) {
+			var body = Frames.bodyHelioState(ref, dateState.jd);
+			var spec = { GMsun: GM_SUN, bodyR: body.r, bodyV: body.v, GM: systems.get(ref).GM, rSoi: rSoi,
+				dir: throwDirection(t.f, t.n, h.aimDeg), Q: h.apoHold,
+				sMax: holdCeil.max != null ? holdCeil.max : HOLD_SPEED_SPAN, sNear: h.speed };
+			var sp = speedForApoapsis(spec);
+			if (sp == null) {
+				holdApoMiss = true;
+			} else {
+				h.speed = sp; write();
+				var q = drawnApo();
+				if (q != null && isFinite(q) && Math.abs(q - h.apoHold) > 1e3) {
+					spec.Q = 2 * h.apoHold - q; spec.sNear = sp;
+					var sp2 = speedForApoapsis(spec);
+					if (sp2 != null) { h.speed = sp2; }
+				}
+			}
+		}
+		write();
+		holdApoNow = drawnApo();
 	}
 
 	// ==== Waypoints card: up to MAX_WAYPOINTS, each with snap-to + burn -------
@@ -2841,7 +2941,7 @@ export function createEphemerisView(opts) {
 			legStart = null;
 			// Mutate the burn in place: the vector editor closes over this object.
 			state.leg.burn.pro = 0; state.leg.burn.rad = 0; state.leg.burn.nrm = 0;
-			if (state.hold) { state.hold.speed = 0; state.hold.aimDeg = 0; }
+			if (state.hold) { state.hold.speed = 0; state.hold.aimDeg = 0; state.hold.apoHold = null; }
 			state.leg.waypoints = [];
 			state.leg.destination = "";
 			destSel.value = "";

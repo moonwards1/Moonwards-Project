@@ -10,7 +10,8 @@
  *   jd         the date bar's date
  *   burn       the departure card { pro, rad, nrm } (m/s)
  *   hold       null, or the card held in a skyhook's plane: { plane,
- *              tiltDeg, bpAlt (m), speed (m/s), aimDeg }
+ *              tiltDeg, bpAlt (m), speed (m/s), aimDeg, apoHold (m, or
+ *              null when the apoapsis is not held) }
  *              (core/ephemeris-throw-plane.js)
  *   waypoints  [{ days, burn, snap, snapOffset }] — snap requests are kept
  *              as requests, resolved again on load
@@ -42,7 +43,8 @@ function readHold(h) {
 		tiltDeg: num(h.tiltDeg) ? Math.max(0, Math.min(180, h.tiltDeg)) : 0,
 		bpAlt: num(h.bpAlt) && h.bpAlt > 0 ? h.bpAlt : 2000e3,
 		speed: num(h.speed) && h.speed >= 0 ? h.speed : 0,
-		aimDeg: num(h.aimDeg) ? h.aimDeg : 0
+		aimDeg: num(h.aimDeg) ? h.aimDeg : 0,
+		apoHold: num(h.apoHold) && h.apoHold > 0 ? h.apoHold : null
 	};
 }
 

@@ -141,3 +141,70 @@ test("the aim of a direction is the aim that throws along it", async function ()
 	});
 	assert.equal(m.aimOfDirection(a.f, n, n), null);
 });
+
+test("the ceiling comes from the workbench's skyhooks, or the elevator's counterweight", async function () {
+	var m = await import("../ephemeris-throw-plane.js");
+	var { originSoiRadius } = await import("../departure-phase-estimate.js");
+	var rSoi = originSoiRadius("Earth");
+	var none = m.throwCeiling("Earth", "equatorial", null, rSoi);
+	assert.equal(none.max, null);
+	assert.ok(none.why);
+	// Mars elevator, nothing saved: the default counterweight, 55,000 km from the centre.
+	var mars = m.throwCeiling("Mars", "elevator", null, originSoiRadius("Mars"));
+	assert.equal(mars.from, "default");
+	var el = m.throwElevator("Mars");
+	var vInf = Math.sqrt(Math.pow(el.omega * 55000e3, 2) - 2 * el.GM / 55000e3);
+	var edge = Math.sqrt(vInf * vInf + 2 * el.GM / originSoiRadius("Mars"));
+	assert.ok(Math.abs(mars.max - edge) < 1e-6);
+	assert.ok(m.throwCeiling("Ceres", "elevator", null, originSoiRadius("Ceres")).max > 0);
+});
+
+test("holding the apoapsis: the solved speed gives that apoapsis on a new aim", async function () {
+	var m = await import("../ephemeris-throw-plane.js");
+	var { originSoiRadius } = await import("../departure-phase-estimate.js");
+	var { systems } = await import("../../../Shared/orbit.js");
+	var GMsun = systems.get("Sun").GM, GM = systems.get("Earth").GM, rSoi = originSoiRadius("Earth");
+	var jd = SEP_EQUINOX, a = axesAt("Earth", jd);
+	var n = throwPlaneNormal("Earth", { plane: "equatorial" }, jd).normal;
+	function apoAt(speed, aim) {
+		var dir = m.throwDirection(a.f, n, aim);
+		var vInf = Math.sqrt(speed * speed - 2 * GM / rSoi);
+		return m.apoapsisOf(GMsun, O.vAdd(a.s.r, O.vScale(dir, rSoi)), O.vAdd(a.s.v, O.vScale(dir, vInf)));
+	}
+	var Q = apoAt(3500, 0);
+	[10, 25, 40, -30].forEach(function (aim) {
+		var s = m.speedForApoapsis({ GMsun: GMsun, bodyR: a.s.r, bodyV: a.s.v, GM: GM, rSoi: rSoi,
+			dir: m.throwDirection(a.f, n, aim), Q: Q, sMax: 15000, sNear: 3500 });
+		assert.ok(s > 3500, "aim " + aim);
+		assert.ok(Math.abs(apoAt(s, aim) - Q) < 1e3);
+	});
+	// Too little reach: none.
+	assert.equal(m.speedForApoapsis({ GMsun: GMsun, bodyR: a.s.r, bodyV: a.s.v, GM: GM, rSoi: rSoi,
+		dir: m.throwDirection(a.f, n, 60), Q: Q, sMax: 3600, sNear: 3500 }), null);
+	// The direction is the throw's.
+	var c = throwToCard(a.f, n, 1, 33);
+	assert.ok(O.vMag(O.vSub(vecOf(a.f, c), m.throwDirection(a.f, n, 33))) < 1e-12);
+});
+
+test("the fastest saved skyhook sets the ceiling, released from its top", async function () {
+	var m = await import("../ephemeris-throw-plane.js");
+	var { originSoiRadius } = await import("../departure-phase-estimate.js");
+	var { readWorkbenchDesign } = await import("../../../Shared/workbench-link.js");
+	var { systems } = await import("../../../Shared/orbit.js");
+	function hook(id, com, top) {
+		return { id: id, fam: "skyhook", v: "hanging",
+			state: { fields: { "geo/Centre of mass altitude": String(com), "geo/Top altitude": String(top) } } };
+	}
+	var design = readWorkbenchDesign(JSON.stringify({ kind: "moonwards-design", version: 1, name: "t",
+		bodies: [{ body: "Earth", inst: [hook("a", 2000, 5000), hook("b", 2900, 9000)] }] }));
+	var rSoi = originSoiRadius("Earth");
+	var c = m.throwCeiling("Earth", "equatorial", design, rSoi);
+	var E = systems.get("Earth"), R = +E.radius, rBP = R + 2900e3, rTop = R + 9000e3;
+	var v = Math.sqrt(E.GM / (rBP * rBP * rBP)) * rTop;
+	var edge = Math.sqrt(v * v - 2 * E.GM / rTop + 2 * E.GM / rSoi);
+	assert.equal(c.from, "workbench");
+	assert.ok(Math.abs(c.max - edge) < 1e-6);
+	assert.equal(c.releaseAlt, 9000e3);
+	// The skyhook's ceiling does not apply to an elevator plane.
+	assert.equal(m.throwCeiling("Earth", "elevator", design, rSoi).max, null);
+});

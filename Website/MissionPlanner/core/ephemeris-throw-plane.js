@@ -50,6 +50,31 @@
  *
  * (elevatorRelease).
  *
+ * THE MOST A CARRIER DELIVERS (throwCeiling) is read off the design saved on
+ * the home page's workbench, at the origin body: the fastest of its hanging
+ * skyhooks, released from the tether's top, which moves at the balance
+ * point's orbital rate,
+ *
+ *     v = ω_BP · r_top,   ω_BP = sqrt(GM / r_BP³)
+ *
+ * or its space elevator, released from the counterweight, v = ω · r_CW. With
+ * no elevator design saved, the elevator card's own default counterweight
+ * stands in; with no skyhook saved there is no ceiling, as on the mission
+ * tab's skyhook card. Either way the excess sqrt(v² − 2 GM / r) is turned
+ * into the card's SOI-edge speed.
+ *
+ * HOLDING THE APOAPSIS (speedForApoapsis): as the aim turns, the speed is
+ * re-solved so the heliocentric orbit the ship leaves on keeps its farthest
+ * point from the Sun,
+ *
+ *     a = 1 / (2 / r − v² / GM☉),   Q = a (1 + e)
+ *
+ *   r, v  the ship's heliocentric distance and speed at the hand-off
+ *   e     the orbit's eccentricity
+ *
+ * The hand-off is placed on the SOI sphere along the heading, which is
+ * near where the drawn arc puts it; the caller corrects for the difference.
+ *
  * Pure — no DOM — and Node-testable.
  */
 
@@ -58,7 +83,9 @@ import { systems } from "../../Shared/orbit.js";
 import { tiltedPlane, sunSyncFigures, sunSyncSupport } from "../modules/skyhook/skyhook.js";
 import { elevatorBody } from "../modules/equatorial-elevator/equatorial-elevator.js";
 import { MarsEphemeris } from "../../Shared/mars-ephemeris.js";
-import { CW_MAX as MARS_CW_MAX } from "../../Shared/mars-elevator.js";
+import { CW_MAX as MARS_CW_MAX, ELEVATOR_DEFAULTS as MARS_ELEVATOR_DEFAULTS } from "../../Shared/mars-elevator.js";
+import { defaultsFor as equatorialElevatorDefaults } from "../modules/equatorial-elevator/equatorial-elevator.js";
+import { importOffers } from "../../Shared/workbench-link.js";
 
 var O = OrbitalMath;
 var DEG = Math.PI / 180;
@@ -97,6 +124,113 @@ export function elevatorRelease(el, vInf) {
 	}
 	var r = 0.5 * (lo + hi);
 	return { ok: r <= el.rMax, r: r, alt: r - el.R, rMax: el.rMax };
+}
+
+// The SOI-edge speed (m/s) of a release at radius `r` moving at `v`, for a
+// body of `GM` whose SOI is `rSoi`; null if it does not escape.
+function edgeSpeed(GM, r, v, rSoi) {
+	var vInf2 = v * v - 2 * GM / r;
+	return vInf2 > 0 ? Math.sqrt(vInf2 + 2 * GM / rSoi) : null;
+}
+
+// The fastest card the carrier of plane kind `plane` can deliver at `body`,
+// from the workbench `design` (Shared/workbench-link.js's readWorkbenchDesign;
+// null for none) — see the header. Returns
+//   { max (m/s SOI-edge speed, or null for no ceiling), from: "workbench" |
+//     "default" | null, carrier: "skyhook" | "elevator", releaseAlt (m),
+//     why (words, when max is null) }
+export function throwCeiling(body, plane, design, rSoi) {
+	var sys = systems.get(body);
+	if (!sys || !(rSoi > 0)) { return { max: null, from: null, carrier: null, why: "no sphere of influence" }; }
+	var GM = sys.GM, R = +sys.radius;
+	if (plane === "elevator") {
+		var el = throwElevator(body);
+		if (!el) { return { max: null, from: null, carrier: "elevator", why: "no space elevator stands at " + body }; }
+		var kind = body === "Mars" ? "mars-elevator" : "standard-elevator";
+		var offers = importOffers(design, kind, body, ["rCW"]).configs;
+		var rCW = null, from = "workbench";
+		offers.forEach(function (c) { if (c.values.rCW > 0 && !(c.values.rCW <= rCW)) { rCW = c.values.rCW; } });
+		if (rCW == null) {
+			from = "default";
+			rCW = body === "Mars" ? MARS_ELEVATOR_DEFAULTS.rCW : equatorialElevatorDefaults(body).rCW;
+		}
+		rCW = Math.min(rCW, el.rMax);
+		var eMax = edgeSpeed(GM, rCW, el.omega * rCW, rSoi);
+		return eMax == null
+			? { max: 0, from: from, carrier: "elevator", releaseAlt: rCW - R, why: "its counterweight is too low to throw a ship clear" }
+			: { max: eMax, from: from, carrier: "elevator", releaseAlt: rCW - R };
+	}
+	var offer = importOffers(design, "hanging-skyhook", body, ["comAlt", "topAlt"]), hooks = offer.configs;
+	var best = null;
+	hooks.forEach(function (c) {
+		var com = c.values.comAlt, top = c.values.topAlt;
+		if (!(com > 0 && top > com)) { return; }
+		var rBP = R + com, rTop = R + top;
+		var e = edgeSpeed(GM, rTop, Math.sqrt(GM / (rBP * rBP * rBP)) * rTop, rSoi);
+		var cand = { max: e == null ? 0 : e, from: "workbench", carrier: "skyhook", releaseAlt: top, bpAlt: com };
+		if (!best || cand.max > best.max) { best = cand; }
+	});
+	var why = !design ? "no design is saved on the home page's workbench"
+		: /aren't saved/.test(offer.why || "") ? "the workbench's hanging skyhook at " + body +
+			" has no saved settings (open it there, then Save design)"
+		: hooks.length ? "no saved skyhook at " + body + " has a top above its balance point"
+		: "the workbench design has no hanging skyhook at " + body;
+	return best || { max: null, from: null, carrier: "skyhook", why: why };
+}
+
+// A heliocentric orbit's apoapsis (m) from position `r` and velocity `v`
+// (m, m/s, Sun-centred): Infinity for an orbit that leaves the Sun.
+export function apoapsisOf(GMsun, r, v) {
+	var rm = O.vMag(r), vm = O.vMag(v);
+	var inv = 2 / rm - vm * vm / GMsun;
+	if (!(inv > 0)) { return Infinity; }
+	var a = 1 / inv;
+	var h = O.vMag(O.vCross(r, v));
+	var e = Math.sqrt(Math.max(0, 1 - h * h / (GMsun * a)));
+	return a * (1 + e);
+}
+
+// The unit direction (ecliptic axes) of a throw at `aimDeg`.
+export function throwDirection(f, n, aimDeg) {
+	var b = throwBasis(f, n), a = aimDeg * DEG;
+	return O.vAdd(O.vScale(b.e1, Math.cos(a)), O.vScale(b.e2, Math.sin(a)));
+}
+
+// The card speed (m/s, SOI edge) along `dir` that leaves on a heliocentric
+// orbit with apoapsis `Q`, or null when no speed in [the escape speed, sMax]
+// does. Of several, the one nearest `sNear`.
+//   spec = { GMsun, bodyR, bodyV (the origin's heliocentric state), GM (the
+//            origin's), rSoi, dir (unit), Q, sMax, sNear }
+export function speedForApoapsis(spec) {
+	var GM = spec.GM, rSoi = spec.rSoi, dir = spec.dir;
+	var r = O.vAdd(spec.bodyR, O.vScale(dir, rSoi));
+	var sMin = Math.sqrt(2 * GM / rSoi) * (1 + 1e-9);
+	var sMax = spec.sMax;
+	if (!(sMax > sMin)) { return null; }
+	function g(s) {
+		var vInf = Math.sqrt(Math.max(0, s * s - 2 * GM / rSoi));
+		var q = apoapsisOf(spec.GMsun, r, O.vAdd(spec.bodyV, O.vScale(dir, vInf)));
+		return isFinite(q) ? q - spec.Q : 1e30;
+	}
+	var N = 300, roots = [], sPrev = sMin, gPrev = g(sMin);
+	for (var i = 1; i <= N; i++) {
+		var sCur = sMin + (sMax - sMin) * i / N, gCur = g(sCur);
+		if ((gPrev <= 0) !== (gCur <= 0)) {
+			var lo = sPrev, hi = sCur, glo = gPrev;
+			for (var k = 0; k < 60; k++) {
+				var mid = 0.5 * (lo + hi), gm = g(mid);
+				if ((gm <= 0) === (glo <= 0)) { lo = mid; glo = gm; } else { hi = mid; }
+			}
+			// a jump to an unbound orbit is not a crossing of Q
+			var sr = 0.5 * (lo + hi);
+			if (Math.abs(g(sr)) < 1e-3 * spec.Q) { roots.push(sr); }
+		}
+		sPrev = sCur; gPrev = gCur;
+	}
+	if (!roots.length) { return null; }
+	var near = isFinite(spec.sNear) ? spec.sNear : roots[0];
+	roots.sort(function (a, b) { return Math.abs(a - near) - Math.abs(b - near); });
+	return roots[0];
 }
 
 // The unit normal of the throw plane for `body` on `jd`.
