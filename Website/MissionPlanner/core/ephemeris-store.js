@@ -5,10 +5,12 @@
  * The tab is a scratchpad, not a mission, so what is kept is its own state as
  * the user left it, never a World:
  *
- *   { v, origin, destination, jd, burn, waypoints, marker, pov, window }
+ *   { v, origin, destination, jd, burn, equatorLock, waypoints, marker, pov, window }
  *
  *   jd         the date bar's date
  *   burn       the departure card { pro, rad, nrm } (m/s)
+ *   equatorLock  whether the card is kept in the origin's equatorial plane
+ *              (core/ephemeris-equator-lock.js)
  *   waypoints  [{ days, burn, snap, snapOffset }] — snap requests are kept
  *              as requests, resolved again on load
  *   marker     null, or { f0, angle, mode, dvBudget, holdMode, targetArrJd,
@@ -54,6 +56,7 @@ export function readEphemeris(s) {
 		destination: typeof s.destination === "string" ? s.destination : "",
 		jd: s.jd,
 		burn: vec(s.burn),
+		equatorLock: s.equatorLock === true,
 		waypoints: (Array.isArray(s.waypoints) ? s.waypoints : []).filter(function (w) {
 			return w && num(w.days);
 		}).map(function (w) {

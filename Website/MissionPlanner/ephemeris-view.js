@@ -25,7 +25,10 @@
  * derives it fresh from `finalCoastDays` (one full orbital period if the
  * resulting arc is bound, a long fixed escape coast if not), so a transfer
  * visibly closes into a loop instead of stopping wherever a duration field
- * happened to be typed. For the same reason there is no "misses the destination
+ * happened to be typed. Once a waypoint is placed, the drawn leg stops where
+ * it has swept 360° around the Sun from its start (`keplerTimeAtFullTurn`)
+ * unless it includes an SOI encounter, so a waypoint does not add a second
+ * lap. For the same reason there is no "misses the destination
  * by X AU" check — with no defined arrival time, "did you arrive on time" is not
  * yet a coherent question. Judging an encounter is the ship marker's job.
  *
@@ -187,6 +190,7 @@ import {
 	originSoiRadius, originLowOrbitRadius, asymptoticVInf, MIN_VINF
 } from "./core/departure-phase-estimate.js";
 import { releaseArc, releaseArcStateAt } from "./core/ephemeris-release-arc.js";
+import { equatorLock } from "./core/ephemeris-equator-lock.js";
 import {
 	lunarReleaseLeg, lunarReleaseLegStateAt, lunarMoonLegSamples
 } from "./core/ephemeris-lunar-release-leg.js";
@@ -326,6 +330,10 @@ export function createEphemerisView(opts) {
 			destination: legDefaults.destination
 		},
 		marker: null,          // { f0, angle (deg), mode: "free"|"target", dvBudget, ... }
+		// The Departure card kept in the origin's equatorial plane, as a
+		// skyhook or space elevator on the equator releases it
+		// (core/ephemeris-equator-lock.js, applyEquatorLock). Never at a Moon origin.
+		equatorLock: false,
 		markerFocused: false,  // camera pivots on the marker
 		destFocused: false,    // camera pivots on the destination "×" (updateDestinationMarker's destSprite)
 		pov: null,             // null (the heliocentric view) | "origin" | "dest" — see the POV block below
@@ -757,10 +765,24 @@ export function createEphemerisView(opts) {
 	loreMarkPhrase(depTitle, "Departure impulse", "mp-departure-impulse");
 	loreMarkPhrase(document.querySelector(".mp-eph-waypoints").parentNode.querySelector("h3"), "Waypoints", "mp-waypoints");
 	loreMarkPhrase(document.getElementById("mp-tab-eph"), "Ephemeris", "mp-ephemeris");
+	var lockedAxisNow = null;           // the card axis applyEquatorLock works out, or null
 	depBurnHost = document.createElement("div"); depHost.appendChild(depBurnHost);
 	buildVectorEditor(depBurnHost, state.leg.burn, function (axis, mps) {
 		state.leg.burn[axis] = mps; refresh();
-	}, { unitLabel: "km/s" });
+	}, { unitLabel: "km/s", lockedAxis: function () { return lockedAxisNow; } });
+
+	// "In the origin's equatorial plane": the card's worked-out axis (normal,
+	// at Earth and Mars) is filled in so the card lies in the equator, and
+	// its field goes read-only (applyEquatorLock). Hidden at a Moon origin,
+	// whose card is measured at Earth's SOI rather than where it is released.
+	var eqLockLabel = document.createElement("label"); eqLockLabel.className = "mp-wp-snap";
+	var eqLockBox = document.createElement("input"); eqLockBox.type = "checkbox";
+	var eqLockText = document.createElement("span"); eqLockText.textContent = "in the origin's equatorial plane";
+	eqLockLabel.title = "Released by a skyhook or space elevator on the equator: the card stays in that plane, " +
+		"and its normal is worked out for the date shown — the plane change the equator imposes.";
+	eqLockLabel.appendChild(eqLockBox); eqLockLabel.appendChild(eqLockText);
+	depHost.appendChild(eqLockLabel);
+	eqLockBox.addEventListener("change", function () { state.equatorLock = eqLockBox.checked; refresh(); });
 
 	// ==== Waypoints card: up to MAX_WAYPOINTS, each with snap-to + burn -------
 	var wpAddBtn = document.createElement("button");
@@ -941,6 +963,27 @@ export function createEphemerisView(opts) {
 			return Math.min(periodS / DAY, 500 * 365.25);
 		}
 		return 12 * 365.25;
+	}
+
+	// Seconds into a leg at which its Kepler segments together have swept a
+	// full 360° around the Sun, or null when they never do (an escape) or the
+	// leg holds an SOI encounter (a flyby, capture or impact keeps its full
+	// length). Exact per conic (sweptTrueAnomaly), summed across waypoint burns.
+	function keplerTimeAtFullTurn(segs) {
+		var TWO_PI = 2 * Math.PI, swept = 0;
+		for (var i = 0; i < segs.length; i++) {
+			if (segs[i].type !== "kepler") { return null; }
+		}
+		for (var j = 0; j < segs.length; j++) {
+			var seg = segs[j];
+			var el = O.elementsFromState(GM_SUN, seg.r0, seg.v0);
+			var span = O.sweptTrueAnomaly(GM_SUN, el.a, el.e, el.nu, seg.dur);
+			if (swept + span >= TWO_PI) {
+				return seg.tStart + O.timeAtSweptTrueAnomaly(GM_SUN, el.a, el.e, el.nu, TWO_PI - swept);
+			}
+			swept += span;
+		}
+		return null;
 	}
 
 	// Sync one waypoint row's snap checkboxes/labels/slider/info from its
@@ -1289,6 +1332,26 @@ export function createEphemerisView(opts) {
 			jdHandoff: dateState.jd });
 	}
 
+	// While state.equatorLock is on, write the card's worked-out component so
+	// the card lies in the origin's equatorial plane on the date shown. In
+	// place: the vector editor closes over state.leg.burn. Also syncs the
+	// checkbox, which is hidden (and the lock idle) at a Moon origin.
+	function applyEquatorLock() {
+		var moon = state.origin === "Moon";
+		lockedAxisNow = null;
+		if (!eqLockLabel) { return; }
+		eqLockLabel.style.display = moon ? "none" : "";
+		eqLockBox.checked = !!state.equatorLock;
+		if (!state.equatorLock || moon) { return; }
+		var refName = Frames.escapeReferenceFor(state.origin);
+		var sys = systems.get(refName);
+		if (!sys || !sys.pole) { return; }
+		var body = Frames.bodyHelioState(refName, dateState.jd);
+		var r = equatorLock(O.burnFrame(body.r, body.v), O.poleVectorEcliptic(sys.pole.ra, sys.pole.dec), state.leg.burn);
+		state.leg.burn[r.axis] = r.value;
+		lockedAxisNow = r.axis;
+	}
+
 	// The burn Target mode re-solves: the departure burn if there are no
 	// waypoints, else the CHRONOLOGICALLY last waypoint's (waypoints here
 	// carry absolute days and may sit in the array out of order — the SST's
@@ -1337,6 +1400,14 @@ export function createEphemerisView(opts) {
 			}
 		}
 		function hardFail(msg) { restoreBase(); m._encT = null; m._targetDv = null; m._released = true; m._targetMsg = msg; }
+
+		// A card kept in the equatorial plane is not re-solved: Lambert's
+		// answer is rarely in that plane.
+		if (term.isDeparture && lockedAxisNow) {
+			m._encT = null; m._targetDv = null; m._released = true;
+			m._targetMsg = "card kept in the equatorial plane";
+			return;
+		}
 
 		var dn = state.leg.destination;
 		if (!dn || dn === state.origin || m.targetArrJd == null) { hardFail("no target"); return; }
@@ -2119,6 +2190,8 @@ export function createEphemerisView(opts) {
 		state.leg.burn.pro = burn.pro;
 		state.leg.burn.rad = burn.rad;
 		state.leg.burn.nrm = burn.nrm;
+		// A loaded card need not lie in the equator, so it is not kept there.
+		state.equatorLock = false;
 		// adopted waypoint days already count from the coast's start, which is
 		// now this tab's zero too — they copy across untouched.
 		state.leg.waypoints = (lp.waypoints || []).map(function (wp) {
@@ -2939,9 +3012,9 @@ export function createEphemerisView(opts) {
 	function refresh() {
 		if (!inDateChange) { datePin = null; }
 		// trajTotalT (the drawn leg's total duration) can change from this very
-		// recompute — e.g. adding a waypoint pushes the "one period past the
-		// last waypoint" tail further out (finalCoastDays) even though nothing
-		// upstream of it moved. state.marker.f0 is a FRACTION of trajTotalT, so
+		// recompute — e.g. adding or moving a waypoint changes where the leg
+		// completes its 360° (or, past a flyby, the "one period past the last
+		// waypoint" tail) even though nothing upstream of it moved. state.marker.f0 is a FRACTION of trajTotalT, so
 		// holding f0 fixed across such a change silently retargets the marker
 		// to a different absolute time. Snapshot the marker's current absolute
 		// time-of-flight now, under the OLD trajTotalT, and re-derive f0 from
@@ -2974,6 +3047,7 @@ export function createEphemerisView(opts) {
 		// Target mode re-solves the terminal vector before anything is drawn or
 		// read out; the card fields then re-sync to what's in force, and the
 		// hand-off is read AFTER that so it reflects the solve.
+		applyEquatorLock();
 		applyTargeting();
 		syncBurnInputs();
 
@@ -3011,12 +3085,23 @@ export function createEphemerisView(opts) {
 
 		// legDays carries no mission condition — it's just long enough to draw
 		// the leg's own natural end: one full period past the last waypoint
-		// (or the departure burn) if bound, a long escape coast if not.
+		// (or the departure burn) if bound, a long escape coast if not. With a
+		// waypoint placed and no SOI encounter on the way, the leg is then cut
+		// back to where it has swept 360° around the Sun, never short of the
+		// last waypoint itself.
 		var legDays = rw.tPrev + finalCoastDays(rw.finalR, rw.finalV);
-		state.leg.legDays = legDays;   // last-computed length, e.g. as a new waypoint's default-day bound
-
 		var params = Object.assign({}, state.leg, { waypoints: rw.entries, legDays: legDays });
 		var leg = computeLeg(params, { r: hand.r, v: hand.v, jd: hand.jd });
+		if (leg.ok && rw.entries.length) {
+			var tTurn = keplerTimeAtFullTurn(leg.segs);
+			var turnDays = tTurn != null ? Math.max(tTurn / DAY, rw.tPrev) : null;
+			if (turnDays != null && turnDays < legDays) {
+				legDays = turnDays;
+				params.legDays = legDays;
+				leg = computeLeg(params, { r: hand.r, v: hand.v, jd: hand.jd });
+			}
+		}
+		state.leg.legDays = legDays;   // last-computed length, e.g. as a new waypoint's default-day bound
 
 		clearDrawn();
 
@@ -3488,6 +3573,7 @@ export function createEphemerisView(opts) {
 			destination: state.leg.destination,
 			jd: dateState.jd,
 			burn: { pro: state.leg.burn.pro || 0, rad: state.leg.burn.rad || 0, nrm: state.leg.burn.nrm || 0 },
+			equatorLock: !!state.equatorLock,
 			waypoints: state.leg.waypoints.map(function (w) {
 				return { days: w.days, burn: { pro: w.burn.pro || 0, rad: w.burn.rad || 0, nrm: w.burn.nrm || 0 },
 				         snap: w.snap || null, snapOffset: w.snapOffset || 0 };
@@ -3519,6 +3605,7 @@ export function createEphemerisView(opts) {
 		rebuildDestinationOptions();
 		destSel.value = state.leg.destination;
 		state.leg.burn.pro = s.burn.pro; state.leg.burn.rad = s.burn.rad; state.leg.burn.nrm = s.burn.nrm;
+		state.equatorLock = s.equatorLock;
 		state.leg.waypoints = s.waypoints.slice(0, MAX_WAYPOINTS);
 		rebuildWaypointRows();
 		dateBar.setJd(s.jd);

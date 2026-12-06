@@ -47,3 +47,9 @@ test("anything malformed starts fresh or is dropped", function () {
 	assert.equal(m.f0, 1);
 	assert.equal(m.baseBurn, null);
 });
+
+test("the equatorial-plane checkbox reads back, and is off by default", function () {
+	assert.equal(readEphemeris(snap()).equatorLock, false);
+	assert.equal(readEphemeris(snap({ equatorLock: true })).equatorLock, true);
+	assert.equal(readEphemeris(snap({ equatorLock: "yes" })).equatorLock, false);
+});

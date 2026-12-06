@@ -79,6 +79,10 @@
  *   decimals formatting, in the axis colour) on its own line between the
  *   axis name and its field: the Coast phase's imported plan waypoints show
  *   their burn as imported, above the field holding the fine-tune delta.
+ * - opts.lockedAxis — a function returning "pro" | "rad" | "nrm" or null,
+ *   read on every redraw: that axis is worked out by the caller, so its
+ *   field is read-only and its arrow cannot be dragged. Its arrow is still
+ *   drawn, showing the caller's value.
  *
  * Styling comes from the page's own CSS (.sst-vecwidget, .sst-vec-controls,
  * .sst-vec-nums, .sst-vec-num, .sst-vec-num-row, .sst-vec-num-narrow —
@@ -107,6 +111,7 @@ export function buildVectorEditor(host, values, onChange, opts) {
 	var numStep = (opts && isFinite(opts.step)) ? opts.step : 0.001;
 	var unitLabel = (opts && opts.unitLabel) || null;   // appended to each axis's field name
 	var overlayMode = capped && !!opts.showBaseline;     // see header: plan-overlay mode
+	function lockedKey() { return (opts && typeof opts.lockedAxis === "function") ? opts.lockedAxis() : null; }
 	var HIDE_FRAC = 0.008;   // matches the original 0.12 km/s dead-zone at MAXV=15 km/s
 	// The dead zone never exceeds one number-field step (1 m/s in the km/s
 	// editors, 0.1 m/s in the waypoint course-correction editor), so any burn
@@ -330,6 +335,11 @@ export function buildVectorEditor(host, values, onChange, opts) {
 			// HTML spec, and setting one blanks the field instead of showing it.
 			var numStr = (raw / dispDiv).toFixed(decimals);
 			if (overlayMode) { drawOutline(a, baseline[a.key] + vis, strokeW, headLen, headHalf); }
+			var isLocked = lockedKey() === a.key;
+			if (nums[a.key].disabled !== isLocked) {
+				if (isLocked && document.activeElement === nums[a.key]) { nums[a.key].blur(); }
+				nums[a.key].disabled = isLocked;
+			}
 			if (document.activeElement !== nums[a.key]) { nums[a.key].value = numStr; }
 		});
 	}
@@ -403,8 +413,10 @@ export function buildVectorEditor(host, values, onChange, opts) {
 		// zone at any zoom instead of ballooning as you zoom in.
 		var PERP_TOL = 9 / zoom;
 		var best = -1, bestPerp = PERP_TOL, rx = px - OX, ry = py - OY, deadZone = 15 / zoom;
+		var locked = lockedKey();
 		for (var i = 0; i < axes.length; i++) {
 			var a = axes[i];
+			if (a.key === locked) { continue; }
 			var proj = rx*a.dx + ry*a.dy, perp = Math.abs(rx*a.dy - ry*a.dx);
 			if (Math.abs(proj) > deadZone && perp < bestPerp) { bestPerp = perp; best = i; }
 		}
