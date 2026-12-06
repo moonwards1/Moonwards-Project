@@ -1,7 +1,7 @@
 // The Economy tab's timetable, pure (no DOM): which routes each body's column
 // shows, the grid of departure dates, how a route's cost is computed along
-// it, and how that cost turns into launch windows under a lane's check (a Δv
-// budget, or the release and catch limits of the infrastructure at its ends).
+// it, and how that cost turns into launch windows under a lane's check (the
+// release and catch limits of the infrastructure at its ends).
 // ES module:
 //   import { lanesFor, newRoute, computeChunk, laneCheck, margin, windowAt, shade, dateTicks } from "./timetable-model.js";
 //
@@ -121,16 +121,13 @@ export function arrivalAt(route, k) {
 	return route.arrive != null ? route.arrive : route.cost[k] - route.dep[k];
 }
 
-// A lane's check, m/s: what the flight leaving on a date must meet to open it.
-//   { release, catch }  set from the infrastructure at either end: v∞,out at
-//                       most the release limit of the body it leaves, v∞,in
-//                       at most the catch limit of the body it reaches. An
-//                       end left null is not checked.
-//   { budget }          when neither end has a limit: v∞,out + v∞,in at most
-//                       the column's Δv budget.
-export function laneCheck(budget, release, catchLimit) {
-	return release == null && catchLimit == null ? { budget: budget, release: null, catch: null }
-		: { budget: null, release: release, catch: catchLimit };
+// A lane's check, m/s: what the flight leaving on a date must meet to open it,
+// set from the infrastructure at either end: v∞,out at most the release limit
+// of the body it leaves, v∞,in at most the catch limit of the body it reaches.
+// An end left null is not checked; with neither set, every date with a flight
+// is open.
+export function laneCheck(release, catchLimit) {
+	return { release: release, catch: catchLimit };
 }
 
 // How well sample k's flight meets `check`: the least slack, limit − speed,
@@ -140,7 +137,6 @@ export function margin(route, check, k) {
 	if (c !== c) return NaN;
 	if (!isFinite(c)) return -Infinity;
 	function slack(limit, v) { return limit > 0 ? (limit - v) / limit : -Infinity; }
-	if (check.budget != null) return slack(check.budget, c);
 	var m = Infinity;
 	if (check.release != null) m = Math.min(m, slack(check.release, route.dep[k]));
 	if (check.catch != null) m = Math.min(m, slack(check.catch, arrivalAt(route, k)));
@@ -161,10 +157,10 @@ export function windowAt(route, check, k) {
 
 // How strongly an open date is shaded, 0–1, from its margin `m` and its
 // window's best `mBest`: full at the best date, fading toward 0.3 where the
-// margin reaches 0; 0 when closed.
+// margin reaches 0; 0 when closed. An unchecked lane (infinite margin) is full.
 export function shade(m, mBest) {
 	if (!(m >= 0)) return 0;
-	if (!(mBest > 0)) return 1;
+	if (!(mBest > 0) || mBest === Infinity) return 1;
 	return 0.3 + 0.7 * Math.min(1, m / mBest);
 }
 

@@ -15,8 +15,7 @@
 //                          ({ speed, vInf, around }, m/s; see Shared/README.md,
 //                          "Mounting in the home workbench"), or null
 //
-// Inputs: a card per column (a body, or Earth and the Moon together) with its
-// Δv budget, the most a flight between it and Earth or Mars may take, and the
+// Inputs: a card per column (a body, or Earth and the Moon together) with the
 // limits its infrastructure sets: release, the most v∞ a flight leaving it
 // may have, and catch, the most v∞ a flight reaching it may have. A button
 // per skyhook or elevator there fills both from that installation's top: the
@@ -29,25 +28,23 @@
 //
 // Each lane is checked at both ends: the release limit of the body it leaves
 // and the catch limit of the body it reaches, an end without one unchecked
-// (the card says so); a lane with neither keeps the column's Δv budget
-// (timetable-model.js laneCheck). Drawing: the timetable of launch windows
+// (the card says so) (timetable-model.js laneCheck). Drawing: the timetable of launch windows
 // (timetable-chart.js). Results: each lane's flight on the date-line date.
 // The date line and the visible span are saved with the settings.
 //
 // Route costs (timetable-model.js) are computed here a year at a time, a few
 // milliseconds per slice so the page stays responsive, nearest the visible
 // span first, and kept for the page's lifetime: they don't depend on the
-// design, so a remount or a budget change reuses them.
+// design, so a remount or a limit change reuses them.
 
 import { CalcShell, ShellColors as C } from "../Shared/calc-shell.js";
 import { BODY_FACTS } from "./body-facts.js";
-import { lanesFor, timetableColumns, newRoute, computeChunk, sampleAt, laneCheck, margin, arrivalAt, windowAt, CHUNK, CHUNKS, EARTH_ARRIVAL } from "./timetable-model.js";
+import { lanesFor, timetableColumns, newRoute, computeChunk, sampleAt, laneCheck, margin, arrivalAt, windowAt, CHUNK, CHUNKS } from "./timetable-model.js";
 import { TimetableChart } from "./timetable-chart.js";
 import { OrbitalMath as O } from "../Shared/math-utils.js";
 import { dateYMD } from "../Shared/date-format.js";
 import { systems } from "../Shared/orbit.js";
 
-var DEFAULT_BUDGET = 8;                                                                // km/s
 function hubName(h) { return h === "Earth" ? "Earth–Moon" : h; }
 function hubCol(h) { return h === "Earth" ? "Earth-Moon" : h; }   // the hub's column id
 var VIEW0 = O.julianDate(2080, 1, 1), VIEW_SPAN = 3652.5;   // opens on 2080–2090
@@ -100,29 +97,21 @@ export function mountEconomy(root, opts) {
 	});
 	shell.setTab("eco");
 
-	// inputs: a budget and the infrastructure's limits per column
-	var budgets = {};
+	// inputs: the infrastructure's limits per column
+	var limitCards = {};
 	cols.forEach(function (col) {
 		var b = col.id, lanes = lanesFor(col.body), em = b === "Earth-Moon";
 		var card = shell.addCard({ id: "eco-dv-" + b, tab: "eco", side: "in", title: col.name, short: col.name, color: BODY_FACTS[col.body] ? BODY_FACTS[col.body].color : C.sky, feeds: ["eco-line"] });
 		if (!lanes.length) { shell.note(card, "No orbit fitted for " + col.name + " on the timetable yet."); return; }
-		var rec = budgets[b] = {
-			card: card, col: col, from: em ? ["Earth", "Moon"] : [col.body],
-			input: shell.numberField(card, { label: "Δv budget", unit: "km/s", value: DEFAULT_BUDGET, min: 0, step: "0.1" })
+		var rec = limitCards[b] = {
+			card: card, col: col, from: em ? ["Earth", "Moon"] : [col.body]
 		};
-		var hubs = lanes.map(function (l) { return hubName(l.lane.hub); }).filter(function (h, i, a) { return a.indexOf(h) === i; });
-		shell.note(card, "The most Δv a flight between " + col.name + " and " + hubs.join(" or ") +
-			" may take: Δv = v∞,out + v∞,in, the excess speeds as it leaves and arrives. An arrival at a facility in the Earth–Moon system counts as " +
-			(EARTH_ARRIVAL / 1000) + " km/s. Used for a flight only where neither end has a limit below.");
 		rec.release = shell.numberField(card, { label: "Release v∞", unit: "km/s", value: "", min: 0, step: "0.01",
 			tip: "The most v∞ a flight leaving " + col.name + " may have." });
 		if (!em) rec.catch = shell.numberField(card, { label: "Catch speed", unit: "km/s", value: "", min: 0, step: "0.01",
 			tip: "The most v∞ a flight reaching " + col.name + " may have." });
 		rec.buttons = shell.buttonRow(card);
 		rec.said = shell.note(card, "");
-		shell.note(card, em
-			? "A button takes the v∞ a release from that installation's top leaves with; a Moon installation's is reckoned from Earth, released along the Moon's motion. Arrivals here are the aerobrake. Empty: not checked."
-			: "A button takes, from that installation's top, the v∞ a release leaves with and the top's speed, and keeps the escape speed there: from then on, changing either figure sets the other. Empty: not checked.");
 		// The top the two figures are linked through: its escape speed (m/s)
 		// and the installation's name, saved with the settings.
 		rec.link = null;
@@ -159,20 +148,17 @@ export function mountEconomy(root, opts) {
 		onView: function (a, b) { view.jd0 = a; view.jd1 = b; focus = [a, b]; schedule(); }
 	});
 
-	function budgetOf(b) { var x = parseFloat(budgets[b].input.value); return (isFinite(x) ? x : DEFAULT_BUDGET) * 1000; }
 	function limitOf(input) { var x = input ? parseFloat(input.value) : NaN; return isFinite(x) && x >= 0 ? x * 1000 : null; }
-	function limits(b) { var r = budgets[b]; return r ? { release: limitOf(r.release), catch: limitOf(r.catch) } : { release: null, catch: null }; }
+	function limits(b) { var r = limitCards[b]; return r ? { release: limitOf(r.release), catch: limitOf(r.catch) } : { release: null, catch: null }; }
 	// A lane's check (timetable-model.js laneCheck), and the ends it leaves
 	// unchecked that a limit could check: [{ body, end }].
 	function checkFor(col, l) {
 		var own = limits(col.id), hub = limits(hubCol(l.lane.hub)), toEarth = l.lane.out && l.lane.hub === "Earth";
 		var release = l.lane.out ? own.release : hub.release;
 		var cat = l.lane.out ? (toEarth ? null : hub.catch) : (col.id === "Earth-Moon" ? null : own.catch);
-		var chk = laneCheck(budgetOf(col.id), release, cat), open = [];
-		if (chk.budget == null) {
-			if (release == null) open.push({ body: l.lane.out ? col.name : hubName(l.lane.hub), end: "release" });
-			if (cat == null && !toEarth && col.id !== "Earth-Moon") open.push({ body: l.lane.out ? hubName(l.lane.hub) : col.name, end: "catch" });
-		}
+		var chk = laneCheck(release, cat), open = [];
+		if (release == null) open.push({ body: l.lane.out ? col.name : hubName(l.lane.hub), end: "release" });
+		if (cat == null && !toEarth && col.id !== "Earth-Moon") open.push({ body: l.lane.out ? hubName(l.lane.hub) : col.name, end: "catch" });
 		return { check: chk, open: open };
 	}
 	function columns() {
@@ -201,12 +187,12 @@ export function mountEconomy(root, opts) {
 	function paintCards() {
 		var alerts = [];
 		cols.forEach(function (col) {
-			var rec = budgets[col.id];
+			var rec = limitCards[col.id];
 			if (!rec) return;
 			var lim = limits(col.id), parts = [];
 			if (lim.release != null) parts.push("release " + kms(lim.release));
 			if (lim.catch != null) parts.push("catch " + kms(lim.catch));
-			rec.card.setSummary(parts.length ? parts.join(" · ") + " km/s" : "Δv " + rec.input.value + " km/s");
+			rec.card.setSummary(parts.length ? parts.join(" · ") + " km/s" : "no limits set");
 			var seen = {};
 			lanesFor(col.body).forEach(function (l) {
 				checkFor(col, l).open.forEach(function (x) {
@@ -222,7 +208,7 @@ export function mountEconomy(root, opts) {
 	// A button per skyhook or elevator at the card's bodies.
 	function paintButtons() {
 		cols.forEach(function (col) {
-			var rec = budgets[col.id];
+			var rec = limitCards[col.id];
 			if (!rec) return;
 			var list = o.sources ? o.sources(rec.from) : [];
 			rec.buttons.set(list.length ? "Take from" : "", list.map(function (src) {
@@ -257,7 +243,7 @@ export function mountEconomy(root, opts) {
 	// A typed release v∞ or catch speed sets the other through the linked top.
 	function relink(el) {
 		cols.forEach(function (col) {
-			var rec = budgets[col.id], x = parseFloat(el.value) * 1000;
+			var rec = limitCards[col.id], x = parseFloat(el.value) * 1000;
 			if (!rec || !rec.link || !rec.catch || !isFinite(x) || x < 0) return;
 			if (el === rec.release) rec.catch.value = kms(O.speedFromExcess(x, rec.link.vEsc));
 			else if (el === rec.catch) rec.release.value = kms(O.excessFromSpeed(x, rec.link.vEsc));
@@ -284,7 +270,7 @@ export function mountEconomy(root, opts) {
 	shell.onInput(function (el) { if (el) relink(el); applyView(); update(); });
 	shell.onShown(update);
 	if (o.state) shell.setState(o.state);
-	Object.keys(budgets).forEach(function (b) { var rec = budgets[b]; if (rec.link) rec.said.textContent = rec.link.who + "." + linkText(rec); });
+	Object.keys(limitCards).forEach(function (b) { var rec = limitCards[b]; if (rec.link) rec.said.textContent = rec.link.who + "." + linkText(rec); });
 	applyView();
 	paintButtons();
 	update();

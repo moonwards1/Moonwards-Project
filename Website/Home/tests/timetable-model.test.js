@@ -37,29 +37,31 @@ function fake(cost, dep, arrive) {
 	return { cost: new Float32Array(cost), dep: new Float32Array(dep), arrive: arrive == null ? null : arrive };
 }
 
-test("windows: a run of dates within budget, with its best date", () => {
+test("windows: a run of dates within the release limit, with its best date", () => {
 	var r = fake([9, 7, 5, 6, 8, 4, 9], [9, 7, 5, 6, 8, 4, 9]);
-	var chk = laneCheck(7, null, null);
+	var chk = laneCheck(7, null);
 	assert.deepEqual(windowAt(r, chk, 2), { a: 1, b: 3, k: 2, m: 2 / 7 });
 	assert.equal(windowAt(r, chk, 0), null);
 	assert.equal(windowAt(r, chk, 5).k, 5);
 	assert.equal(windowAt(fake([NaN, 5, 5], [NaN, 5, 5]), chk, 0), null);
 });
 
-test("checks: release and catch limits each judge their own end; the budget only when neither is set", () => {
+test("checks: release and catch limits each judge their own end; with neither, every flight is open", () => {
 	// v∞,out 2, 4, 1; v∞,in 3, 1, 5
 	var r = fake([5, 5, 6], [2, 4, 1]);
-	assert.equal(laneCheck(4, null, null).budget, 4);
-	assert.equal(laneCheck(4, 3, null).budget, null);
-	var both = laneCheck(99, 3, 4);
+	var none = laneCheck(null, null);
+	assert.equal(margin(r, none, 2), Infinity);
+	assert.equal(margin(fake([Infinity], [Infinity]), none, 0), -Infinity);
+	assert.equal(shade(Infinity, Infinity), 1);
+	var both = laneCheck(3, 4);
 	assert.ok(margin(r, both, 0) >= 0);           // 2 ≤ 3, 3 ≤ 4
 	assert.ok(margin(r, both, 1) < 0);            // 4 > 3
 	assert.ok(margin(r, both, 2) < 0);            // 5 > 4
-	assert.ok(margin(r, laneCheck(0, 3, null), 2) >= 0);   // arrival unchecked
-	assert.ok(margin(r, laneCheck(0, null, 4), 1) >= 0);   // departure unchecked
+	assert.ok(margin(r, laneCheck(3, null), 2) >= 0);   // arrival unchecked
+	assert.ok(margin(r, laneCheck(null, 4), 1) >= 0);   // departure unchecked
 	assert.ok(Math.abs(margin(r, both, 0) - Math.min(1 / 3, 1 / 4)) < 1e-6);
 	// a zero limit lets nothing through; an Earth arrival is the fixed figure
-	assert.equal(margin(r, laneCheck(0, 0, null), 2), -Infinity);
+	assert.equal(margin(r, laneCheck(0, null), 2), -Infinity);
 	assert.equal(arrivalAt(fake([5], [4.5], 0.5), 0), 0.5);
 	assert.ok(Number.isNaN(margin(fake([NaN], [NaN]), both, 0)));
 });
