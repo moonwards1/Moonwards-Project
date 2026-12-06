@@ -87,7 +87,9 @@
  * core/ephemeris-release-arc.js: an escape hyperbola from the body's low orbit, released
  * at the equatorial point whose hyperbola leaves closest to the card's heading
  * and traced forward to the SOI edge, so the exit point tracks the card as it
- * is edited. That arc is also drawn, before time 0, in the Origin view: time 0
+ * is edited. A card held in a skyhook's plane (state.hold, applyHold) turns
+ * in that plane instead, released on its circle. That arc is also drawn,
+ * before time 0, in the Origin view: time 0
  * stays the SOI exit and the release sits tExit earlier. A Moon origin's exit
  * point is the Earth-SOI crossing its release reaches. Either way it is this
  * tab's own model, pasted missions included: a mission's departure chain (a
@@ -187,6 +189,7 @@ import {
 	originSoiRadius, originLowOrbitRadius, asymptoticVInf, MIN_VINF
 } from "./core/departure-phase-estimate.js";
 import { releaseArc, releaseArcStateAt } from "./core/ephemeris-release-arc.js";
+import { throwPlaneNormal, throwToCard, cardToThrow, throwSunSyncSupport, THROW_PLANE_DEFAULTS } from "./core/ephemeris-throw-plane.js";
 import {
 	lunarReleaseLeg, lunarReleaseLegStateAt, lunarMoonLegSamples
 } from "./core/ephemeris-lunar-release-leg.js";
@@ -326,6 +329,11 @@ export function createEphemerisView(opts) {
 			destination: legDefaults.destination
 		},
 		marker: null,          // { f0, angle (deg), mode: "free"|"target", dvBudget, ... }
+		// The Departure card held in a skyhook's plane (core/ephemeris-throw-plane.js):
+		// null, or { plane, tiltDeg, bpAlt, speed (m/s), aimDeg }. While held, the
+		// throw is what the user sets and leg.burn is derived from it on every
+		// refresh, for the date shown (applyHold). Never at a Moon origin.
+		hold: null,
 		markerFocused: false,  // camera pivots on the marker
 		destFocused: false,    // camera pivots on the destination "×" (updateDestinationMarker's destSprite)
 		pov: null,             // null (the heliocentric view) | "origin" | "dest" — see the POV block below
@@ -757,10 +765,140 @@ export function createEphemerisView(opts) {
 	loreMarkPhrase(depTitle, "Departure impulse", "mp-departure-impulse");
 	loreMarkPhrase(document.querySelector(".mp-eph-waypoints").parentNode.querySelector("h3"), "Waypoints", "mp-waypoints");
 	loreMarkPhrase(document.getElementById("mp-tab-eph"), "Ephemeris", "mp-ephemeris");
+	var holdUI = buildHoldControls(depHost);
 	depBurnHost = document.createElement("div"); depHost.appendChild(depBurnHost);
 	buildVectorEditor(depBurnHost, state.leg.burn, function (axis, mps) {
 		state.leg.burn[axis] = mps; refresh();
 	}, { unitLabel: "km/s" });
+
+	// ==== "Hold in a skyhook's plane": the card authored as a throw in the
+	// plane a departure skyhook turns in — a speed and an aim — with its three
+	// components derived (core/ephemeris-throw-plane.js). Replaces the vector
+	// editor while on. A Moon origin's card is measured at Earth's SOI, not at
+	// the Moon where its skyhook would turn, so the hold is not offered there.
+	function buildHoldControls(parent) {
+		var box = document.createElement("div"); box.className = "mp-hold";
+		parent.appendChild(box);
+		var lab = document.createElement("label"); lab.className = "mp-wp-snap";
+		var cb = document.createElement("input"); cb.type = "checkbox";
+		var txt = document.createElement("span"); txt.textContent = "hold in a skyhook's plane";
+		lab.appendChild(cb); lab.appendChild(txt); box.appendChild(lab);
+		var unavailable = muted(box, "");
+		var body = document.createElement("div"); body.className = "mp-hold-body"; box.appendChild(body);
+
+		var planeRow = document.createElement("div"); planeRow.className = "mp-inrow";
+		var planeLab = document.createElement("label"); planeLab.textContent = "plane"; planeRow.appendChild(planeLab);
+		var planeSel = document.createElement("select");
+		planeRow.appendChild(planeSel); body.appendChild(planeRow);
+		var tiltInp = numRow(body, "tilt to the equator", "°", 0, 1, function (v) {
+			state.hold.tiltDeg = Math.max(0, Math.min(180, v)); refresh();
+		});
+		var bpInp = numRow(body, "BP altitude", "km", THROW_PLANE_DEFAULTS.bpAlt / 1000, 10, function (v) {
+			state.hold.bpAlt = Math.max(1, v) * 1000; refresh();
+		});
+		var speedInp = numRow(body, "speed", "km/s", 0, 0.001, function (v) {
+			state.hold.speed = Math.max(0, v) * 1000; refresh();
+		});
+		var aimInp = numRow(body, "aim in the plane", "°", 0, 0.1, function (v) { setAim(v); });
+		var aimSlider = document.createElement("input");
+		aimSlider.type = "range"; aimSlider.className = "mp-wp-slider";
+		aimSlider.min = -180; aimSlider.max = 180; aimSlider.step = 0.1; aimSlider.value = 0;
+		aimSlider.title = "0° is the most prograde throw the plane allows; + turns sunward (radial)";
+		aimSlider.addEventListener("input", function () { setAim(parseFloat(aimSlider.value)); });
+		body.appendChild(aimSlider);
+		var planeInfo = muted(body, "");
+		var comps = muted(body, "");
+		function setAim(v) {
+			if (!isFinite(v)) { return; }
+			state.hold.aimDeg = ((v + 180) % 360 + 360) % 360 - 180;
+			refresh();
+		}
+		// The plane settings last used, so turning the hold off and on again
+		// keeps them.
+		var lastPlane = Object.assign({}, THROW_PLANE_DEFAULTS);
+
+		cb.addEventListener("change", function () {
+			if (cb.checked) {
+				var t = holdFrame(lastPlane);
+				var thr = t.ok ? cardToThrow(t.f, t.n, state.leg.burn) : { speed: 0, aimDeg: 0 };
+				state.hold = Object.assign({}, lastPlane, { speed: thr.speed, aimDeg: thr.aimDeg });
+			} else {
+				state.hold = null;
+			}
+			refresh();
+		});
+		planeSel.addEventListener("change", function () { state.hold.plane = planeSel.value; refresh(); });
+
+		function setVal(inp, v) { if (document.activeElement !== inp) { inp.value = v; } }
+		function sync() {
+			var moon = state.origin === "Moon";
+			cb.disabled = moon;
+			lab.style.opacity = moon ? 0.5 : "";
+			unavailable.textContent = moon
+				? "Not at a Moon origin: the card is measured at Earth's SOI, not where a lunar skyhook turns." : "";
+			unavailable.style.display = moon ? "" : "none";
+			cb.checked = !!state.hold;
+			body.style.display = state.hold ? "" : "none";
+			depBurnHost.style.display = state.hold ? "none" : "";
+			if (!state.hold) { return; }
+			var h = state.hold;
+			lastPlane = { plane: h.plane, tiltDeg: h.tiltDeg, bpAlt: h.bpAlt };
+			var ref = Frames.escapeReferenceFor(state.origin);
+			var opts = [["equatorial", "Equatorial"], ["tilted", "Tilted"]];
+			if (h.plane === "sun-sync" || throwSunSyncSupport(ref).ok) { opts.push(["sun-sync", "Sun-synchronous"]); }
+			if (planeSel.options.length !== opts.length) {
+				planeSel.innerHTML = "";
+				opts.forEach(function (o) {
+					var opt = document.createElement("option"); opt.value = o[0]; opt.textContent = o[1];
+					planeSel.appendChild(opt);
+				});
+			}
+			planeSel.value = h.plane;
+			tiltInp.parentNode.parentNode.style.display = h.plane === "tilted" ? "" : "none";
+			bpInp.parentNode.parentNode.style.display = h.plane === "sun-sync" ? "" : "none";
+			setVal(tiltInp, h.tiltDeg);
+			setVal(bpInp, Math.round(h.bpAlt / 1000));
+			setVal(speedInp, (h.speed / 1000).toFixed(3));
+			setVal(aimInp, h.aimDeg.toFixed(1));
+			if (document.activeElement !== aimSlider) { aimSlider.value = h.aimDeg; }
+			var t = holdFrame(h);
+			if (!t.ok) {
+				planeInfo.textContent = "No such plane: " + t.why + ". The card is not held until there is one.";
+				comps.textContent = "";
+				return;
+			}
+			planeInfo.textContent = h.plane === "sun-sync"
+				? "Inclination " + t.inclinationDeg.toFixed(1) + "° to the equator, node at 18 h local solar time, on the date shown."
+				: h.plane === "tilted" ? "Node at 18 h local solar time, on the date shown." : "";
+			planeInfo.style.display = planeInfo.textContent ? "" : "none";
+			var b = state.leg.burn;
+			comps.textContent = "prograde " + fmtKmS(b.pro || 0) + " · radial " + fmtKmS(b.rad || 0) +
+				" · normal " + fmtKmS(b.nrm || 0) + " km/s";
+		}
+		return { sync: sync };
+	}
+
+	// The card's axes and the throw plane's normal on the date shown, for the
+	// plane settings `spec`: { ok, f, n, inclinationDeg } or { ok: false, why }.
+	function holdFrame(spec) {
+		var ref = Frames.escapeReferenceFor(state.origin);
+		var pl = throwPlaneNormal(ref, spec, dateState.jd);
+		if (!pl.ok) { return pl; }
+		var body = Frames.bodyHelioState(ref, dateState.jd);
+		return { ok: true, f: O.burnFrame(body.r, body.v), n: pl.normal, inclinationDeg: pl.inclinationDeg };
+	}
+
+	// While held, the card is the throw: written into leg.burn (in place —
+	// the vector editor closes over that object) before anything reads it.
+	// A plane that does not exist leaves the card as it was.
+	function applyHold() {
+		if (state.hold && state.origin === "Moon") { state.hold = null; }
+		if (!state.hold) { return; }
+		var t = holdFrame(state.hold);
+		if (!t.ok) { return; }
+		var c = throwToCard(t.f, t.n, state.hold.speed, state.hold.aimDeg);
+		state.leg.burn.pro = c.pro; state.leg.burn.rad = c.rad; state.leg.burn.nrm = c.nrm;
+	}
 
 	// ==== Waypoints card: up to MAX_WAYPOINTS, each with snap-to + burn -------
 	var wpAddBtn = document.createElement("button");
@@ -1260,9 +1398,14 @@ export function createEphemerisView(opts) {
 		// arc reaches the SOI edge. A card that does not escape draws nothing,
 		// so its offset only has to be finite.
 		var sys = systems.get(refName);
+		// A held card's arc turns in the throw plane, so the release lies on
+		// that plane's circle rather than the equator's.
+		var held = state.hold ? holdFrame(state.hold) : null;
+		var arcPole = (held && held.ok) ? held.n
+			: sys.pole ? O.poleVectorEcliptic(sys.pole.ra, sys.pole.dec) : null;
 		var arc = (flown && R > 0) ? releaseArc({
 			GM: sys.GM, rLow: originLowOrbitRadius(state.origin), rSoi: R, vEdgeVec: vInfVec,
-			pole: sys.pole ? O.poleVectorEcliptic(sys.pole.ra, sys.pole.dec) : null }) : null;
+			pole: arcPole }) : null;
 		var release = (arc && arc.ok) ? arc : null;
 		var offset = release ? release.exit.r.slice()
 			: (R > 0 && vInf > 1e-6) ? O.vScale(O.vUnit(vInfVec), R) : [0, 0, 0];
@@ -1337,6 +1480,14 @@ export function createEphemerisView(opts) {
 			}
 		}
 		function hardFail(msg) { restoreBase(); m._encT = null; m._targetDv = null; m._released = true; m._targetMsg = msg; }
+
+		// A held card is the throw's; Lambert's answer is rarely in the plane,
+		// so it is not written over it. Nothing is restored: the hold owns it.
+		if (term.isDeparture && state.hold) {
+			m._encT = null; m._targetDv = null; m._released = true;
+			m._targetMsg = "card held in a skyhook's plane; add a waypoint to target";
+			return;
+		}
 
 		var dn = state.leg.destination;
 		if (!dn || dn === state.origin || m.targetArrJd == null) { hardFail("no target"); return; }
@@ -2119,6 +2270,8 @@ export function createEphemerisView(opts) {
 		state.leg.burn.pro = burn.pro;
 		state.leg.burn.rad = burn.rad;
 		state.leg.burn.nrm = burn.nrm;
+		// A loaded card need not lie in any plane, so it is not held.
+		state.hold = null;
 		// adopted waypoint days already count from the coast's start, which is
 		// now this tab's zero too — they copy across untouched.
 		state.leg.waypoints = (lp.waypoints || []).map(function (wp) {
@@ -2570,6 +2723,7 @@ export function createEphemerisView(opts) {
 			legStart = null;
 			// Mutate the burn in place: the vector editor closes over this object.
 			state.leg.burn.pro = 0; state.leg.burn.rad = 0; state.leg.burn.nrm = 0;
+			if (state.hold) { state.hold.speed = 0; state.hold.aimDeg = 0; }
 			state.leg.waypoints = [];
 			state.leg.destination = "";
 			destSel.value = "";
@@ -2974,8 +3128,10 @@ export function createEphemerisView(opts) {
 		// Target mode re-solves the terminal vector before anything is drawn or
 		// read out; the card fields then re-sync to what's in force, and the
 		// hand-off is read AFTER that so it reflects the solve.
+		applyHold();
 		applyTargeting();
 		syncBurnInputs();
+		holdUI.sync();
 
 		var hand = departureState();
 		var dep = hand.body;
@@ -3488,6 +3644,7 @@ export function createEphemerisView(opts) {
 			destination: state.leg.destination,
 			jd: dateState.jd,
 			burn: { pro: state.leg.burn.pro || 0, rad: state.leg.burn.rad || 0, nrm: state.leg.burn.nrm || 0 },
+			hold: state.hold ? Object.assign({}, state.hold) : null,
 			waypoints: state.leg.waypoints.map(function (w) {
 				return { days: w.days, burn: { pro: w.burn.pro || 0, rad: w.burn.rad || 0, nrm: w.burn.nrm || 0 },
 				         snap: w.snap || null, snapOffset: w.snapOffset || 0 };
@@ -3519,6 +3676,7 @@ export function createEphemerisView(opts) {
 		rebuildDestinationOptions();
 		destSel.value = state.leg.destination;
 		state.leg.burn.pro = s.burn.pro; state.leg.burn.rad = s.burn.rad; state.leg.burn.nrm = s.burn.nrm;
+		state.hold = s.hold;
 		state.leg.waypoints = s.waypoints.slice(0, MAX_WAYPOINTS);
 		rebuildWaypointRows();
 		dateBar.setJd(s.jd);

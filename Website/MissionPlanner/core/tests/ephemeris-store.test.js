@@ -47,3 +47,11 @@ test("anything malformed starts fresh or is dropped", function () {
 	assert.equal(m.f0, 1);
 	assert.equal(m.baseBurn, null);
 });
+
+test("a card held in a skyhook's plane reads back, and is absent by default", function () {
+	assert.equal(readEphemeris(snap()).hold, null);
+	var h = { plane: "sun-sync", tiltDeg: 0, bpAlt: 1500e3, speed: 3200, aimDeg: -12.5 };
+	assert.deepEqual(readEphemeris(snap({ hold: h })).hold, h);
+	var bad = readEphemeris(snap({ hold: { plane: "wobbly", tiltDeg: 400, speed: -1 } })).hold;
+	assert.deepEqual(bad, { plane: "equatorial", tiltDeg: 180, bpAlt: 2000e3, speed: 0, aimDeg: 0 });
+});

@@ -80,7 +80,9 @@ function toBody(frame, perifocal) {
 //   rSoi,      // m — the SOI radius the arc is traced to
 //   vEdgeVec,  // m/s — the card: velocity at the SOI edge, body-relative
 //   pole       // unit vector along the body's spin axis (ecliptic frame);
-//              //   the ecliptic north [0,0,1] when the body has no pole data
+//              //   the ecliptic north [0,0,1] when the body has no pole data.
+//              //   A card held in a skyhook's plane passes that plane's
+//              //   normal instead, and its "equator" is then that plane.
 // }
 // Returns { ok: false, reason } with reason "bad-input", "no-escape" (the
 // edge speed does not escape the body's well) or "degenerate"; otherwise

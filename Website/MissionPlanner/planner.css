@@ -848,6 +848,10 @@ body {
 .mp-wp-snaps { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0; }
 .mp-wp-snap { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--dim); cursor: pointer; }
 .mp-wp-snap input { margin: 0; accent-color: var(--acc); }
+/* The Departure card's "hold in a skyhook's plane" toggle and its throw fields. */
+.mp-hold { margin: 6px 0 8px; }
+.mp-hold-body { margin-top: 6px; }
+.mp-hold-body .mp-muted { margin-top: 4px; }
 .mp-wp-slider { width: 100%; display: block; margin: 2px 0 8px; cursor: pointer; accent-color: var(--acc); }
 .mp-wp-slider:disabled { opacity: 0.35; cursor: default; }
 

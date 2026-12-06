@@ -5,10 +5,13 @@
  * The tab is a scratchpad, not a mission, so what is kept is its own state as
  * the user left it, never a World:
  *
- *   { v, origin, destination, jd, burn, waypoints, marker, pov, window }
+ *   { v, origin, destination, jd, burn, hold, waypoints, marker, pov, window }
  *
  *   jd         the date bar's date
  *   burn       the departure card { pro, rad, nrm } (m/s)
+ *   hold       null, or the card held in a skyhook's plane: { plane,
+ *              tiltDeg, bpAlt (m), speed (m/s), aimDeg }
+ *              (core/ephemeris-throw-plane.js)
  *   waypoints  [{ days, burn, snap, snapOffset }] — snap requests are kept
  *              as requests, resolved again on load
  *   marker     null, or { f0, angle, mode, dvBudget, holdMode, targetArrJd,
@@ -29,6 +32,18 @@ function num(x) { return typeof x === "number" && isFinite(x); }
 function vec(b) {
 	b = b || {};
 	return { pro: num(b.pro) ? b.pro : 0, rad: num(b.rad) ? b.rad : 0, nrm: num(b.nrm) ? b.nrm : 0 };
+}
+
+function readHold(h) {
+	if (!h || typeof h !== "object") { return null; }
+	var plane = h.plane === "tilted" || h.plane === "sun-sync" ? h.plane : "equatorial";
+	return {
+		plane: plane,
+		tiltDeg: num(h.tiltDeg) ? Math.max(0, Math.min(180, h.tiltDeg)) : 0,
+		bpAlt: num(h.bpAlt) && h.bpAlt > 0 ? h.bpAlt : 2000e3,
+		speed: num(h.speed) && h.speed >= 0 ? h.speed : 0,
+		aimDeg: num(h.aimDeg) ? h.aimDeg : 0
+	};
 }
 
 function readMarker(m) {
@@ -54,6 +69,7 @@ export function readEphemeris(s) {
 		destination: typeof s.destination === "string" ? s.destination : "",
 		jd: s.jd,
 		burn: vec(s.burn),
+		hold: readHold(s.hold),
 		waypoints: (Array.isArray(s.waypoints) ? s.waypoints : []).filter(function (w) {
 			return w && num(w.days);
 		}).map(function (w) {

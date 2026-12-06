@@ -36,9 +36,8 @@ the **workbench**, and the **apps**.
   don't (clicking the title still glides the drawing to the card). The ticks
   are saved with the design.
 - **Economy** — one calculator for the whole design (`economy.js`), since the
-  economy is all of its traffic. Its inputs are a card per body with a Δv
-  budget, the most a flight between that body and Earth or Mars may take,
-  and the limits its infrastructure sets: **release v∞**, the most v∞ a
+  economy is all of its traffic. Its inputs are a card per body with the
+  limits its infrastructure sets: **release v∞**, the most v∞ a
   flight leaving it may have, and **catch speed**, the most v∞ a flight
   reaching it may have. A **Take from** button per skyhook or elevator there
   (one with a calculator) fills both from that installation's top: the v∞ a
@@ -53,7 +52,7 @@ the **workbench**, and the **apps**.
   motion. Each lane is checked at both ends, the leaving body's release
   limit and the arriving body's catch limit; an end without one is
   unchecked and the card shows an alert saying so, and a lane with neither
-  keeps the Δv budget.
+  is open on every date.
   Its drawing is a timetable of launch windows (`timetable-chart.js`): a
   column per body (unticking a body's card leaves its column out), a lane
   per route (to and from Earth, to and from Mars),
@@ -64,9 +63,9 @@ the **workbench**, and the **apps**.
   with arrival at a facility in the Earth–Moon system counted as a flat
   0.5 km/s for now. The wheel zooms and dragging pans, along the dates; the
   date line is dragged to any date in view, or jumps to a double-clicked date, and the results card gives every
-  lane's Δv, v∞ out and v∞ in on its date. The budgets and limits, the date line and the view are saved
+  lane's Δv, v∞ out and v∞ in on its date. The limits, the date line and the view are saved
   with the design (`economy`). Costs are computed on the page a year at a
-  time, nearest the view first, and kept: changing a budget or limit only re-shades.
+  time, nearest the view first, and kept: changing a limit only re-shades.
   Bodies without a heliocentric orbit fitted (Callisto, Titan) show an empty
   column.
 - **Ships** — support ships are not a family of their own: each installation
@@ -124,7 +123,7 @@ the **workbench**, and the **apps**.
   and heliocentric-orbit numbers the skeleton cards use
 - `design-outline.js` — the outline document, pure: the design plus each
   installation's `CalcShell.outline()` in, Markdown out
-- `economy.js` — the Economy tab's calculator: budget cards, the date-line
+- `economy.js` — the Economy tab's calculator: limit cards, the date-line
   results, and the on-page computation of route costs
 - `timetable-model.js` — the timetable, pure: lanes per body, the date grid,
   route costs, windows and shading, date ticks
