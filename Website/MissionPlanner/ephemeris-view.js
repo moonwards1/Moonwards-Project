@@ -189,7 +189,7 @@ import {
 	originSoiRadius, originLowOrbitRadius, asymptoticVInf, MIN_VINF
 } from "./core/departure-phase-estimate.js";
 import { releaseArc, releaseArcStateAt } from "./core/ephemeris-release-arc.js";
-import { throwPlaneNormal, throwToCard, cardToThrow, throwSunSyncSupport, THROW_PLANE_DEFAULTS } from "./core/ephemeris-throw-plane.js";
+import { throwPlaneNormal, throwBasis, throwToCard, cardToThrow, aimOfDirection, throwSunSyncSupport, throwElevator, elevatorRelease, THROW_PLANE_DEFAULTS } from "./core/ephemeris-throw-plane.js";
 import {
 	lunarReleaseLeg, lunarReleaseLegStateAt, lunarMoonLegSamples
 } from "./core/ephemeris-lunar-release-leg.js";
@@ -781,7 +781,7 @@ export function createEphemerisView(opts) {
 		parent.appendChild(box);
 		var lab = document.createElement("label"); lab.className = "mp-wp-snap";
 		var cb = document.createElement("input"); cb.type = "checkbox";
-		var txt = document.createElement("span"); txt.textContent = "hold in a skyhook's plane";
+		var txt = document.createElement("span"); txt.textContent = "hold in a skyhook's or elevator's plane";
 		lab.appendChild(cb); lab.appendChild(txt); box.appendChild(lab);
 		var unavailable = muted(box, "");
 		var body = document.createElement("div"); body.className = "mp-hold-body"; box.appendChild(body);
@@ -846,7 +846,8 @@ export function createEphemerisView(opts) {
 			var ref = Frames.escapeReferenceFor(state.origin);
 			var opts = [["equatorial", "Equatorial"], ["tilted", "Tilted"]];
 			if (h.plane === "sun-sync" || throwSunSyncSupport(ref).ok) { opts.push(["sun-sync", "Sun-synchronous"]); }
-			if (planeSel.options.length !== opts.length) {
+			if (h.plane === "elevator" || throwElevator(ref)) { opts.push(["elevator", "Space elevator"]); }
+			if (planeSel.options.length !== opts.length || [].some.call(planeSel.options, function (o, i) { return o.value !== opts[i][0]; })) {
 				planeSel.innerHTML = "";
 				opts.forEach(function (o) {
 					var opt = document.createElement("option"); opt.value = o[0]; opt.textContent = o[1];
@@ -869,13 +870,31 @@ export function createEphemerisView(opts) {
 			}
 			planeInfo.textContent = h.plane === "sun-sync"
 				? "Inclination " + t.inclinationDeg.toFixed(1) + "° to the equator, node at 18 h local solar time, on the date shown."
-				: h.plane === "tilted" ? "Node at 18 h local solar time, on the date shown." : "";
+				: h.plane === "tilted" ? "Node at 18 h local solar time, on the date shown."
+				: h.plane === "elevator" ? elevatorNote(ref, h.speed) : "";
 			planeInfo.style.display = planeInfo.textContent ? "" : "none";
 			var b = state.leg.burn;
 			comps.textContent = "prograde " + fmtKmS(b.pro || 0) + " · radial " + fmtKmS(b.rad || 0) +
 				" · normal " + fmtKmS(b.nrm || 0) + " km/s";
 		}
 		return { sync: sync };
+	}
+
+	// Where on the elevator the held speed is released from (the speed is
+	// the card's, at the SOI edge, so it is turned into excess first).
+	function elevatorNote(ref, speed) {
+		var el = throwElevator(ref);
+		if (!el) { return ""; }
+		var lean = el.offEquator
+			? " This elevator stands off the equator; its departures leave within 0.3° of the equatorial plane." : "";
+		var vInf = speed > 0 ? asymptoticVInf(speed, state.origin) : null;
+		if (vInf == null || !(vInf > 0)) { return "At this speed the ship does not escape." + lean; }
+		var rel = elevatorRelease(el, vInf);
+		var kmTxt = function (m) { return Math.round(m / 1000).toLocaleString("en-US") + " km"; };
+		return (rel.ok
+			? "Released " + kmTxt(rel.alt) + " up the elevator, moving " + fmtKmS(el.omega * rel.r) + " km/s."
+			: "Needs a release " + kmTxt(rel.alt) + " up, past the farthest counterweight the elevator can have (" +
+			  kmTxt(rel.rMax - el.R) + " up).") + lean;
 	}
 
 	// The card's axes and the throw plane's normal on the date shown, for the
@@ -1181,7 +1200,103 @@ export function createEphemerisView(opts) {
 		var origin = new THREE.Vector3(hand.r[0] / AU, hand.r[1] / AU, hand.r[2] / AU);
 		var pair = makeBurnArrowPair(origin, dSpeedVec, dv, DSPEED_COLOR, DV_COLOR);
 		[pair.spdArrow, pair.dvArrow].forEach(function (a) { if (a) { frame.scene.add(a); burnArrows.push(a); } });
+		addThrowRing(origin, pair.dvArrow, dv);
 	}
+
+	// ==== A held card's pink arrow can be dragged round the throw plane. The
+	// plane is drawn as a ring at the hand-off, the arrow's own length (both
+	// ride burnArrows' pixel scaling, the pink arrow being the longer of its
+	// pair). Grabbing the arrow, or the ring anywhere, sets the aim to the
+	// in-plane direction under the cursor; the speed stays the card's.
+	var throwDrag = null;   // { origin, arrow, ring, f, n } while a held card is drawn; else null
+	function addThrowRing(origin, arrow, dv) {
+		throwDrag = null;
+		if (!state.hold || !arrow || state.origin === "Moon") { return; }
+		var t = holdFrame(state.hold);
+		if (!t.ok) { return; }
+		var b = throwBasis(t.f, t.n), pts = [];
+		for (var i = 0; i < 96; i++) {
+			var a = i / 96 * 2 * Math.PI;
+			var p = O.vAdd(O.vScale(b.e1, Math.cos(a)), O.vScale(b.e2, Math.sin(a)));
+			pts.push(new THREE.Vector3(p[0], p[1], p[2]));
+		}
+		var ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),
+			new THREE.LineBasicMaterial({ color: DV_COLOR, transparent: true, opacity: 0.45,
+				depthTest: false, depthWrite: false }));
+		ring.renderOrder = 11;
+		ring.position.copy(origin);
+		frame.scene.add(ring); burnArrows.push(ring);
+		throwDrag = { origin: origin, arrow: arrow, ring: ring, f: t.f, n: t.n, e1: b.e1, e2: b.e2,
+		              dir: O.vUnit(dv) };
+	}
+
+	// Screen position (px, relative to the pane) of a scene point.
+	function toScreen(v) {
+		var rect = paneMainEl.getBoundingClientRect();
+		var q = v.clone().project(frame.camera);
+		return { x: (q.x + 1) / 2 * rect.width, y: (1 - q.y) / 2 * rect.height };
+	}
+	function mouseIn(e) {
+		var rect = paneMainEl.getBoundingClientRect();
+		return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+	}
+	function segDistPx(m, a, b) {
+		var dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+		var u = L2 > 0 ? Math.max(0, Math.min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / L2)) : 0;
+		return Math.hypot(m.x - a.x - u * dx, m.y - a.y - u * dy);
+	}
+	// Is the press on the pink arrow's outer half or on the ring?
+	var THROW_GRAB_PX = 9;
+	function throwHit(e) {
+		if (!throwDrag || pov || !state.hold) { return false; }
+		var d = throwDrag, s = d.ring.scale.x, m = mouseIn(e);
+		var o = d.origin;
+		function at(vec, k) { return toScreen(o.clone().add(new THREE.Vector3(vec[0], vec[1], vec[2]).multiplyScalar(k * s))); }
+		if (segDistPx(m, at(d.dir, 0.45), at(d.dir, 1)) <= THROW_GRAB_PX) { return true; }
+		var prev = null;
+		for (var i = 0; i <= 48; i++) {
+			var a = i / 48 * 2 * Math.PI;
+			var p = at(O.vAdd(O.vScale(d.e1, Math.cos(a)), O.vScale(d.e2, Math.sin(a))), 1);
+			if (prev && segDistPx(m, prev, p) <= THROW_GRAB_PX - 2) { return true; }
+			prev = p;
+		}
+		return false;
+	}
+	// The aim under the cursor. The ring is a few dozen pixels across, so its
+	// projection is an ellipse to good approximation: the mouse is solved as
+	// x·e1 + y·e2 on screen. Edge-on, where that has no answer, each axis is
+	// read on its own.
+	function throwAimAt(e) {
+		var d = throwDrag, s = d.ring.scale.x;
+		var o = toScreen(d.origin);
+		function axis(vec) {
+			var p = toScreen(d.origin.clone().add(new THREE.Vector3(vec[0], vec[1], vec[2]).multiplyScalar(s)));
+			return { x: p.x - o.x, y: p.y - o.y };
+		}
+		var a = axis(d.e1), b = axis(d.e2), m = mouseIn(e);
+		m = { x: m.x - o.x, y: m.y - o.y };
+		var det = a.x * b.y - a.y * b.x, na = Math.hypot(a.x, a.y), nb = Math.hypot(b.x, b.y);
+		var x, y;
+		if (Math.abs(det) > 0.08 * na * nb) {
+			x = (m.x * b.y - m.y * b.x) / det;
+			y = (a.x * m.y - a.y * m.x) / det;
+		} else {
+			x = (m.x * a.x + m.y * a.y) / Math.max(na * na, 1e-9);
+			y = (m.x * b.x + m.y * b.y) / Math.max(nb * nb, 1e-9);
+		}
+		var dir = O.vAdd(O.vScale(d.e1, x), O.vScale(d.e2, y));
+		return aimOfDirection(d.f, d.n, dir);
+	}
+	function onThrowDrag(e) {
+		var aim = throwDrag ? throwAimAt(e) : null;
+		if (aim == null || !state.hold) { return; }
+		state.hold.aimDeg = Math.round(aim * 10) / 10;
+		refresh();
+	}
+	paneMainEl.addEventListener("mousemove", function (e) {
+		if (e.buttons) { return; }
+		paneMainEl.classList.toggle("mp-throw-grab", throwHit(e));
+	});
 
 	function addBurnArrowsAt(r, vBefore, burn) {
 		var vAfter = O.applyOrbitBurn(r, vBefore, burn.pro || 0, burn.nrm || 0, burn.rad || 0);
@@ -1210,6 +1325,9 @@ export function createEphemerisView(opts) {
 		wpMarkers = [];
 		burnArrows.forEach(function (a) { frame.scene.remove(a); });
 		burnArrows = [];
+		// The ring is this file's own geometry, made fresh each draw.
+		if (throwDrag) { throwDrag.ring.geometry.dispose(); throwDrag.ring.material.dispose(); }
+		throwDrag = null;
 	}
 
 	// =======================================================================
@@ -3500,7 +3618,14 @@ export function createEphemerisView(opts) {
 				return null;
 			},
 			onPick: handlePick,
-			onDoubleClick: handleDoubleClick
+			onDoubleClick: handleDoubleClick,
+			captureDrag: function (e) {
+				if (e.button !== 0 || !throwHit(e)) { return null; }
+				onThrowDrag(e);
+				return "throw";
+			},
+			onCapturedMove: function (e, token) { if (token === "throw") { onThrowDrag(e); } },
+			onCapturedEnd: function () {}
 		};
 	});
 

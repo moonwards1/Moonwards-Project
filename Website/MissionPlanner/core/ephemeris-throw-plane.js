@@ -25,23 +25,79 @@
  * 18 h local solar time, or a sun-synchronous one, whose inclination follows
  * from the BP altitude. The plane is taken on the date asked for.
  *
+ * Or it is a SPACE ELEVATOR's, where one stands (Mars; Ceres and Vesta,
+ * modules/equatorial-elevator): the body's equator. An equatorial elevator
+ * releases in it exactly. Mars's stands off the equator, its release points
+ * some 280 km off the plane, so its released ship's orbit is tilted by
+ * atan(z / x) (z the point's height off the equator, x its distance from the
+ * spin axis: about 0.5°) and its departure heading lies off the equator by
+ *
+ *     asin(sin(i) / e)
+ *
+ *   i  that tilt
+ *   e  the escape hyperbola's eccentricity, 1 + r v∞² / GM
+ *
+ * under 0.3° for any release that escapes; the equator stands in for it.
+ * An elevator's release speed is set by where on the tether it lets go: a
+ * point at r from the centre moves at ω r, so the card's speed asks for the
+ * release radius at which
+ *
+ *     (ω r)² − 2 GM / r = v∞²
+ *
+ *   ω   the body's spin rate
+ *   GM  its gravitational parameter
+ *   v∞  the card's speed as hyperbolic excess
+ *
+ * (elevatorRelease).
+ *
  * Pure — no DOM — and Node-testable.
  */
 
 import { OrbitalMath } from "../../Shared/math-utils.js";
 import { systems } from "../../Shared/orbit.js";
 import { tiltedPlane, sunSyncFigures, sunSyncSupport } from "../modules/skyhook/skyhook.js";
+import { elevatorBody } from "../modules/equatorial-elevator/equatorial-elevator.js";
+import { MarsEphemeris } from "../../Shared/mars-ephemeris.js";
+import { CW_MAX as MARS_CW_MAX } from "../../Shared/mars-elevator.js";
 
 var O = OrbitalMath;
 var DEG = Math.PI / 180;
 
-export var THROW_PLANES = ["equatorial", "tilted", "sun-sync"];
+export var THROW_PLANES = ["equatorial", "tilted", "sun-sync", "elevator"];
 
 // The plane settings a fresh hold starts from: the skyhook's own defaults.
 export var THROW_PLANE_DEFAULTS = { plane: "equatorial", tiltDeg: 0, bpAlt: 2000e3 };
 
 // Can `body` hold a sun-synchronous plane? sunSyncSupport's answer.
 export function throwSunSyncSupport(body) { return sunSyncSupport(body); }
+
+// The space elevator that can stand at `body`, or null: { body, GM, omega
+// (rad/s), rMax (the farthest counterweight, m from the centre), offEquator }.
+export function throwElevator(body) {
+	if (body === "Mars") {
+		var sys = systems.get("Mars");
+		return { body: "Mars", GM: sys.GM, omega: Math.abs(MarsEphemeris.orientation(2451545).rate), R: +sys.radius,
+			rMax: MARS_CW_MAX, offEquator: true };
+	}
+	var b = elevatorBody(body);
+	return b ? { body: body, GM: b.GM, omega: b.omega, R: b.R, rMax: b.cwMax, offEquator: false } : null;
+}
+
+// Where on an elevator `el` (throwElevator) a release leaves with hyperbolic
+// excess `vInf` (m/s): { ok: true, r, alt } (m from the centre, m above the
+// mean surface), or { ok: false, r, alt, rMax } when that is beyond the
+// farthest counterweight the elevator can have.
+export function elevatorRelease(el, vInf) {
+	function f(r) { var v = el.omega * r; return v * v - 2 * el.GM / r - vInf * vInf; }
+	var lo = Math.cbrt(2 * el.GM / (el.omega * el.omega)), hi = lo;
+	while (f(hi) < 0 && hi < 1e12) { hi *= 2; }
+	for (var k = 0; k < 80; k++) {
+		var mid = 0.5 * (lo + hi);
+		if (f(mid) < 0) { lo = mid; } else { hi = mid; }
+	}
+	var r = 0.5 * (lo + hi);
+	return { ok: r <= el.rMax, r: r, alt: r - el.R, rMax: el.rMax };
+}
 
 // The unit normal of the throw plane for `body` on `jd`.
 // spec = { plane: "equatorial" | "tilted" | "sun-sync", tiltDeg, bpAlt (m) }.
@@ -53,6 +109,13 @@ export function throwPlaneNormal(body, spec, jd) {
 	if (!sys) { return { ok: false, reason: "no-body", why: "it is not a known body" }; }
 	var plane = spec && spec.plane;
 	var inc;
+	if (plane === "elevator") {
+		if (!throwElevator(body)) {
+			return { ok: false, reason: "no-elevator", why: "no space elevator stands at " + body };
+		}
+		var ep = sys.pole ? O.poleVectorEcliptic(sys.pole.ra, sys.pole.dec) : [0, 0, 1];
+		return { ok: true, normal: ep, inclinationDeg: 0 };
+	}
 	if (plane === "tilted") {
 		inc = isFinite(spec.tiltDeg) ? spec.tiltDeg : 0;
 	} else if (plane === "sun-sync") {
@@ -92,6 +155,15 @@ export function throwToCard(f, n, speed, aimDeg) {
 	var a = aimDeg * DEG;
 	var v = O.vScale(O.vAdd(O.vScale(b.e1, Math.cos(a)), O.vScale(b.e2, Math.sin(a))), speed);
 	return { pro: O.vDot(v, f.pro), rad: O.vDot(v, f.rad), nrm: O.vDot(v, f.nrm) };
+}
+
+// The aim (degrees) of a direction `d` (any length, ecliptic axes) in the
+// plane: its in-plane part's angle from e1 toward e2. Null for a direction
+// straight along the normal.
+export function aimOfDirection(f, n, d) {
+	var b = throwBasis(f, n);
+	var x = O.vDot(d, b.e1), y = O.vDot(d, b.e2);
+	return (Math.abs(x) + Math.abs(y) > 1e-12) ? Math.atan2(y, x) / DEG : null;
 }
 
 // The throw nearest a card { pro, rad, nrm }: its speed kept, its direction

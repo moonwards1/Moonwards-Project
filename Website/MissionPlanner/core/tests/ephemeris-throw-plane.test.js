@@ -100,3 +100,44 @@ test("a body without a sun-synchronous orbit says why", function () {
 	assert.equal(high.ok, false);
 	assert.equal(high.reason, "too-high");
 });
+
+test("space elevators stand at Mars, Ceres and Vesta, in the equator", async function () {
+	var m = await import("../ephemeris-throw-plane.js");
+	["Mars", "Ceres", "Vesta"].forEach(function (b) {
+		assert.ok(m.throwElevator(b), b);
+		var pl = throwPlaneNormal(b, { plane: "elevator" }, JUN_SOLSTICE);
+		var eq = throwPlaneNormal(b, { plane: "equatorial" }, JUN_SOLSTICE);
+		assert.ok(pl.ok);
+		assert.ok(O.vMag(O.vSub(pl.normal, eq.normal)) < 1e-12);
+	});
+	assert.equal(m.throwElevator("Earth"), null);
+	assert.equal(throwPlaneNormal("Earth", { plane: "elevator" }, JUN_SOLSTICE).ok, false);
+});
+
+test("an elevator's release radius gives the asked excess, and stops at the farthest counterweight", async function () {
+	var m = await import("../ephemeris-throw-plane.js");
+	var el = m.throwElevator("Mars");
+	[500, 1290, 3610].forEach(function (vInf) {
+		var rel = m.elevatorRelease(el, vInf);
+		var v = el.omega * rel.r;
+		assert.ok(Math.abs(Math.sqrt(v * v - 2 * el.GM / rel.r) - vInf) < 0.01);
+		assert.ok(rel.ok);
+	});
+	// The Mars System Traffic figures: ~1.29 km/s from 30,000 km, ~3.61 from 54,000.
+	assert.ok(Math.abs(m.elevatorRelease(el, 1290).r - 30000e3) < 200e3);
+	assert.ok(Math.abs(m.elevatorRelease(el, 3610).r - 54000e3) < 200e3);
+	assert.equal(m.elevatorRelease(el, 20000).ok, false);
+});
+
+test("the aim of a direction is the aim that throws along it", async function () {
+	var m = await import("../ephemeris-throw-plane.js");
+	var a = axesAt("Earth", SEP_EQUINOX);
+	var n = throwPlaneNormal("Earth", { plane: "tilted", tiltDeg: 30 }, SEP_EQUINOX).normal;
+	[-150, -40, 0, 75].forEach(function (aim) {
+		var v = vecOf(a.f, throwToCard(a.f, n, 2500, aim));
+		// a direction off the plane reads by its in-plane part
+		var off = O.vAdd(v, O.vScale(n, 900));
+		assert.ok(Math.abs(m.aimOfDirection(a.f, n, off) - aim) < 1e-6);
+	});
+	assert.equal(m.aimOfDirection(a.f, n, n), null);
+});

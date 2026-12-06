@@ -36,7 +36,7 @@ function vec(b) {
 
 function readHold(h) {
 	if (!h || typeof h !== "object") { return null; }
-	var plane = h.plane === "tilted" || h.plane === "sun-sync" ? h.plane : "equatorial";
+	var plane = h.plane === "tilted" || h.plane === "sun-sync" || h.plane === "elevator" ? h.plane : "equatorial";
 	return {
 		plane: plane,
 		tiltDeg: num(h.tiltDeg) ? Math.max(0, Math.min(180, h.tiltDeg)) : 0,
